@@ -1,0 +1,15 @@
+[Unit]
+Description=Claude Code Remote Control – Nahverkehr-Radar
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/nahverkehr-radar
+# Durch den absoluten CLI-Pfad aus command -v claude ersetzen, falls abweichend.
+ExecStart=%h/.local/bin/claude remote-control
+Restart=on-failure
+RestartSec=15
+UMask=0077
+
+[Install]
+WantedBy=default.target
