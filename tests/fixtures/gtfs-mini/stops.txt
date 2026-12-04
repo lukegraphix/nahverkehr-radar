@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,platform_code
+S1,Testhausen Markt,51.2000,11.9700,1,,
+S1a,Testhausen Markt,51.2001,11.9701,0,S1,A
+S2,Testhausen Bahnhof,51.2050,11.9800,1,,
+S2g1,Testhausen Bahnhof,51.2051,11.9801,0,S2,1
+S3,Beispielstadt Hbf,51.3400,12.3800,0,,

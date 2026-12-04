@@ -1,0 +1,33 @@
+# MOTIS v2.11.4 – Deutschlandprofil (Paket 1, Entscheidung 0003/0004)
+# Erwartet im Arbeitsverzeichnis des Datenstands:
+#   germany.osm.pbf  -> OSM-Deutschlandextrakt (Geofabrik, ODbL)
+#   gtfs.zip         -> nationaler Sollfahrplan (derzeit gtfs.de de_full, CC BY 4.0)
+#   tiles-profiles/  -> aus dem MOTIS-Release
+# Echtzeit ist hier bewusst nicht eingetragen (siehe 0004, Abschnitt Echtzeit).
+osm: germany.osm.pbf
+tiles:
+  profile: tiles-profiles/full.lua
+  db_size: 274877906944
+  flush_threshold: 100000
+timetable:
+  first_day: TODAY
+  num_days: 31
+  railviz: true
+  with_shapes: true
+  route_shapes:
+    mode: missing        # Feed hat keine shapes.txt -> Verläufe aus OSM berechnen
+    n_threads: 6
+  adjust_footpaths: true
+  extend_missing_footpaths: true
+  use_osm_stop_coordinates: true
+  max_footpath_length: 15
+  default_transfer_time: 2
+  datasets:
+    # Der Tag "de" ist Präfix aller Halte- und Fahrt-IDs. Er bleibt beim Quellwechsel gleich.
+    de:
+      path: gtfs.zip
+elevators: false
+street_routing: true
+osr_footpath: true
+geocoding: true
+reverse_geocoding: true

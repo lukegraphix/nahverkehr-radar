@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Baut einen MOTIS-Datenstand und misst Dauer, Spitzen-RAM und Plattenbedarf.
+#
+#   infra/router/import.sh <stand-name> <osm.pbf> <gtfs.zip>
+#
+# Umgebung:
+#   RADAR_DATA       Wurzel der Datenstände (Standard: ~/radar-data)
+#   MOTIS_DIR        entpacktes MOTIS-Release (Standard: $RADAR_DATA/motis/v2.11.4)
+#   IMPORT_MEM_MAX   harte RAM-Grenze für den Import (Standard: 11G), schützt andere Dienste auf dem Host
+#
+# Ergebnis: $RADAR_DATA/snapshots/<stand-name>/ mit data/, import.log, messung.txt
+# Der Stand wird NICHT aktiviert; das macht infra/router/aktivieren.sh nach der Prüfung.
+set -euo pipefail
+
+name=${1:?Stand-Name fehlt}
+osm=$(realpath "${2:?OSM-Datei fehlt}")
+gtfs=$(realpath "${3:?GTFS-Datei fehlt}")
+RADAR_DATA=${RADAR_DATA:-$HOME/radar-data}
+MOTIS_DIR=${MOTIS_DIR:-$RADAR_DATA/motis/v2.11.4}
+IMPORT_MEM_MAX=${IMPORT_MEM_MAX:-11G}
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+
+ziel=$RADAR_DATA/snapshots/$name
+if [[ -e $ziel/data ]]; then echo "Stand $name existiert bereits" >&2; exit 1; fi
+mkdir -p "$ziel"
+cd "$ziel"
+ln -sfn "$osm" germany.osm.pbf
+ln -sfn "$gtfs" gtfs.zip
+ln -sfn "$MOTIS_DIR/tiles-profiles" tiles-profiles
+cp "$repo/infra/router/config.de.yml" config.yml
+{
+  echo "stand=$name"
+  echo "start=$(date -Is)"
+  echo "motis=$("$MOTIS_DIR/motis" --version | head -1)"
+  echo "osm=$osm $(stat -c %s "$osm") Byte"
+  echo "gtfs=$gtfs $(stat -c %s "$gtfs") Byte $(sha256sum "$gtfs" | cut -c1-16)"
+  echo "mem_max=$IMPORT_MEM_MAX"
+} > messung.txt
+
+# Fahrplan vor dem teuren Import profilieren und gegen Mindestwerte prüfen.
+python3 -I "$repo/apps/worker/scripts/gtfs_profil.py" gtfs.zip --json gtfs-profil.json > /dev/null
+if ! python3 -I "$repo/apps/worker/scripts/stand_pruefen.py" gtfs-profil.json ${PRUEF_OPTS:-} | tee pruefung.txt; then
+  echo "pruefung=abgelehnt" >> messung.txt; echo "Fahrplan abgelehnt, kein Import" >&2; exit 2
+fi
+echo "pruefung=bestanden" >> messung.txt
+
+# Systemspeicher alle 30 s protokollieren (zeigt Druck auf andere Dienste).
+( while sleep 30; do echo "$(date +%T) $(free -m | awk '/Mem:/{print "used="$3"M avail="$7"M"} /Swap:/{print "swap="$3"M"}' | tr '\n' ' ') data=$(du -sm data 2>/dev/null | cut -f1)M"; done ) > speicher.log &
+sampler=$!
+trap 'kill $sampler 2>/dev/null || true' EXIT
+
+rc=0
+systemd-run --user --scope --quiet -p MemoryMax="$IMPORT_MEM_MAX" -p MemorySwapMax=2G \
+  /usr/bin/time -v -o zeit.txt "$MOTIS_DIR/motis" import > import.log 2>&1 || rc=$?
+
+{
+  echo "ende=$(date -Is)"
+  echo "exit=$rc"
+  grep -E 'Elapsed \(wall|Maximum resident|Exit status' zeit.txt | sed 's/^\s*//'
+  echo "data_groesse=$(du -sh data | cut -f1)"
+  echo "data_byte=$(du -sb data | cut -f1)"
+} >> messung.txt
+cat messung.txt
+exit $rc
