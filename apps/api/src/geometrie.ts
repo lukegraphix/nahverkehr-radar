@@ -89,9 +89,47 @@ export function stichwegeEntfernen(pts: LonLat[], maxM = 300, toleranzM = 20): {
   return { punkte: p, entfernt };
 }
 
-/** Nur Bus, Tram, U-Bahn: Züge wenden tatsächlich (Kopfbahnhöfe). */
-export function verlaufBereinigen(polyline: string, praezision: number, schienenfern: boolean): { polyline: string; entfernt: number } {
+/**
+ * Entfernt geschlossene Bögen: Der Weg kehrt nach 150–maxM Metern bis auf schliessM an einen früheren
+ * Punkt zurück, ohne dass im Bogen ein Halt liegt (Bus 65 Grünau-Nord: 207 m, 0007). Bögen mit Halt
+ * bleiben – das können echte Wendeschleifen sein.
+ */
+export function boegenEntfernen(pts: LonLat[], halte: LonLat[], maxM = 500, schliessM = 40, haltM = 30): { punkte: LonLat[]; entfernt: number } {
+  const p = pts.slice();
+  const cum = [0];
+  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1]! + meter(p[i - 1]!, p[i]!));
+  const raus = new Set<number>();
+  let entfernt = 0;
+  let i = 0;
+  while (i < p.length) {
+    let fund = -1;
+    for (let k = i + 3; k < p.length && cum[k]! - cum[i]! <= maxM; k++) {
+      if (cum[k]! - cum[i]! >= 150 && meter(p[i]!, p[k]!) <= schliessM) fund = k;
+    }
+    if (fund > 0) {
+      let mitHalt = false;
+      for (const h of halte) {
+        if (meter(h, p[i]!) <= haltM || meter(h, p[fund]!) <= haltM) continue; // Halte an den Enden zählen nicht
+        for (let x = i + 1; x < fund; x++) if (meter(h, p[x]!) <= haltM) { mitHalt = true; break; }
+        if (mitHalt) break;
+      }
+      if (!mitHalt) {
+        for (let x = i + 1; x < fund; x++) raus.add(x);
+        entfernt++;
+        i = fund;
+        continue;
+      }
+    }
+    i++;
+  }
+  return { punkte: raus.size ? p.filter((_, x) => !raus.has(x)) : p, entfernt };
+}
+
+/** Nur Bus und Tram: Züge wenden tatsächlich (Kopfbahnhöfe). */
+export function verlaufBereinigen(polyline: string, praezision: number, schienenfern: boolean, halte: LonLat[] = []): { polyline: string; entfernt: number } {
   if (!schienenfern || !polyline) return { polyline, entfernt: 0 };
-  const { punkte, entfernt } = stichwegeEntfernen(dekodieren(polyline, praezision));
-  return entfernt ? { polyline: kodieren(punkte, praezision), entfernt } : { polyline, entfernt: 0 };
+  const s = stichwegeEntfernen(dekodieren(polyline, praezision));
+  const b = boegenEntfernen(s.punkte, halte);
+  const entfernt = s.entfernt + b.entfernt;
+  return entfernt ? { polyline: kodieren(b.punkte, praezision), entfernt } : { polyline, entfernt: 0 };
 }

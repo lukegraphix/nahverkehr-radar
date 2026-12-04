@@ -20,6 +20,12 @@
 - **Grenze:** Andere Fehler der Verlaufsberechnung, etwa eine falsche Straße wegen fehlender Busspur in OSM, behebt das nicht. Echte Verlaufsdaten gibt es nur mit `shapes.txt` (DELFI oder gtfs.de „Vollständig Plus“).
 - **Tests:** Polyline-Referenz und Rundreise, Stichweg entfernt, langer Stichweg und Wendeschleife bleiben, Züge unverändert.
 
+### 2a. Nachtrag: geschlossene Bögen ohne Halt (Screenshot Bus 65 Grünau-Nord)
+- Der Bogen bei 51.3180/12.2681 läuft 104 m nach Norden und auf einer Parallelstraße zurück (207 m). Da der Rückweg nicht auf dem Hinweg liegt, erkannte der Stichweg-Filter ihn nicht.
+- Neu ist `boegenEntfernen`: Kehrt der Weg nach 150–500 m bis auf höchstens 40 m an einen früheren Punkt zurück und liegt **kein Halt** im Bogen (30 m), wird der Bogen entfernt. Bögen mit Halt bleiben, das können echte Wendeschleifen sein.
+- Ergebnis Linie 65 ✅: Grünau-Nord ist in allen drei Richtungen entfernt. Schönauer/Ratzelstr. hat in Richtung Markranstädt einen Halt im Bogen (214 m) und bleibt deshalb stehen.
+- ❓ Offen: Nördlich der Lützner Straße führt die berechnete 65 über eine Nebenstraße um einen Block. Ob das real ist, muss der Betreiber vor Ort bestätigen.
+
 ## 3. S- und U-Bahn-Schilder
 - Auf der Karte zeigen Halte und Fahrzeuge von S- und U-Bahn jetzt direkt das bekannte Schild: grüner Kreis mit weißem S, blaues Quadrat mit weißem U, jeweils mit weißem Rand.
 - In Liste und Filter waren die Schilder schon so gestaltet.

@@ -86,7 +86,8 @@ export function fahrtAus(leg: MotisLeg, steig: SteigLookup, jetzt: Date): Omit<F
   // Ein gerouteter Verlauf hat deutlich mehr Punkte als Halte (0004: S6 698 Punkte / 12 Halte).
   const herkunft = leg.legGeometry.length > halte.length * 2 ? "geroutet" : "schematisch";
   const vm = verkehrsmittelAus(leg.mode, linie);
-  const bereinigt = verlaufBereinigen(leg.legGeometry.points, leg.legGeometry.precision, herkunft === "geroutet" && ohneStichwege(vm));
+  const bereinigt = verlaufBereinigen(leg.legGeometry.points, leg.legGeometry.precision, herkunft === "geroutet" && ohneStichwege(vm),
+    halte.map((h) => [h.halt.lon, h.halt.lat] as [number, number]));
   return {
     fahrtId: leg.tripId ?? "",
     linie,

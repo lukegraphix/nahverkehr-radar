@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dekodieren, kodieren, meter, stichwegeEntfernen, verlaufBereinigen, type LonLat } from "./geometrie.ts";
+import { boegenEntfernen, dekodieren, kodieren, meter, stichwegeEntfernen, verlaufBereinigen, type LonLat } from "./geometrie.ts";
 
 describe("Polyline", () => {
   it("Referenzbeispiel und Rundreise", () => {
@@ -41,5 +41,23 @@ describe("stichwegeEntfernen", () => {
 
   it("meter: 0,001° Breite ≈ 110 m", () => {
     expect(meter([12, 51], [12, 51.001])).toBeCloseTo(110.5, 0);
+  });
+});
+
+describe("boegenEntfernen", () => {
+  // Bogen wie Bus 65 Grünau-Nord: von der Straße ~100 m nach Norden, auf Parallelstraße (> 20 m daneben) zurück
+  const bogen: LonLat[] = [[11.985, 51.2003], [11.985, 51.2009], [11.9854, 51.2009], [11.9854, 51.2003]];
+  const vor = [O(11.98), O(11.982), O(11.985)], nach = [O(11.9854), O(11.988), O(11.99)];
+  it("Bogen ohne Halt wird entfernt", () => {
+    const r = boegenEntfernen([...vor, ...bogen, ...nach], [[11.98, 51.2], [11.99, 51.2]]);
+    expect(r.entfernt).toBe(1);
+    expect(r.punkte.every(([, lat]) => lat < 51.2002)).toBe(true);
+  });
+  it("Bogen mit Halt (Wendeschleife) bleibt", () => {
+    const r = boegenEntfernen([...vor, ...bogen, ...nach], [[11.9852, 51.2009]]);
+    expect(r.entfernt).toBe(0);
+  });
+  it("gerade Strecke bleibt unverändert", () => {
+    expect(boegenEntfernen([...vor, ...nach], []).entfernt).toBe(0);
   });
 });

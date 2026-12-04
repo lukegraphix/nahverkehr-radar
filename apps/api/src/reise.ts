@@ -63,7 +63,8 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
     const echt = l.realTime;
     const vm = verkehrsmittelAus(l.mode, linie);
     const geroutet = l.legGeometry.length > halte * 2;
-    const bereinigt = verlaufBereinigen(l.legGeometry.points, l.legGeometry.precision, geroutet && ohneStichwege(vm));
+    const bereinigt = verlaufBereinigen(l.legGeometry.points, l.legGeometry.precision, geroutet && ohneStichwege(vm),
+      [l.from, ...(l.intermediateStops ?? []), l.to].map((h) => [h.lon, h.lat] as [number, number]));
     return {
       art: "fahrt",
       fahrtId: l.tripId,
@@ -176,7 +177,7 @@ export function fahrzeugAus(t: MotisMapTrip): FahrzeugAbschnitt | null {
   return {
     fahrtId: trip.tripId, linie, verkehrsmittel: vm,
     von: { name: t.from.name, lat: t.from.lat, lon: t.from.lon }, nach: { name: t.to.name, lat: t.to.lat, lon: t.to.lon },
-    abfahrt: t.departure, ankunft: t.arrival, typ: t.realTime ? "prognose" : "soll", polyline: verlaufBereinigen(t.polyline, 5, ohneStichwege(vm)).polyline, praezision: 5,
+    abfahrt: t.departure, ankunft: t.arrival, typ: t.realTime ? "prognose" : "soll", polyline: verlaufBereinigen(t.polyline, 5, ohneStichwege(vm), [[t.from.lon, t.from.lat], [t.to.lon, t.to.lat]]).polyline, praezision: 5,
   };
 }
 export type { MotisGeo, MotisMapTrip };
