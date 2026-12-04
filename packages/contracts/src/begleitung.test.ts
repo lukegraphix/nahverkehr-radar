@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alarmAnpassen, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
+import { alarmAnpassen, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
 import type { Reise } from "./index.ts";
 
 describe("Losgehzeit (ABNAHME.md)", () => {
@@ -99,5 +99,34 @@ describe("liveSchritte", () => {
     expect(s[2]!.titel).toBe("Gleich umsteigen");
     expect(s[3]!.text).toBe("Ab Leipzig Hbf um 08:21 · Steig B · 6 min Zeit");
     expect(s[4]!.titel).toBe("Gleich aussteigen");
+  });
+});
+
+describe("einstiegPruefen", () => {
+  // Strecke 2 km nach Osten, Halt am Anfang, Abfahrt 07:10
+  const STRECKE: LonLat[] = [[12.0, 51.2], [12.0287, 51.2]];
+  const HALT: LonLat = [12.0, 51.2];
+  const ab = Date.parse("2026-12-07T07:10:00Z");
+  const fix = (meterOst: number, sek: number, acc = 10): Messung => ({ lon: 12.0 + meterOst / 69_800, lat: 51.2, genauigkeitM: acc, zeit: ab + sek * 1000 });
+  it("pünktlich erkannt: am Halt bis Abfahrt, dann mit ~10 m/s entlang der Strecke", () => {
+    const r = einstiegPruefen(STRECKE, HALT, ab, [fix(0, -60), fix(5, -10), fix(10, 20), fix(220, 40), fix(450, 60)], ab + 60_000);
+    expect(r.status).toBe("erkannt");
+    expect(r.abweichungMin).toBe(1); // losgefahren ~07:10:30
+  });
+  it("+4 min verspätet erkannt", () => {
+    const r = einstiegPruefen(STRECKE, HALT, ab, [fix(0, 0), fix(3, 200), fix(0, 240), fix(260, 265), fix(520, 290)], ab + 300_000);
+    expect(r).toMatchObject({ status: "erkannt", abweichungMin: 4 });
+  });
+  it("zu Fuß weg vom Halt (2 m/s) ist kein Einstieg", () => {
+    expect(einstiegPruefen(STRECKE, HALT, ab, [fix(0, 0), fix(120, 60), fix(240, 120)], ab + 120_000).status).not.toBe("erkannt");
+  });
+  it("3 min nach Abfahrt noch am Halt -> nachfragen", () => {
+    expect(einstiegPruefen(STRECKE, HALT, ab, [fix(0, 100), fix(4, 150), fix(2, 200)], ab + 200_000).status).toBe("noch_am_halt");
+  });
+  it("kein brauchbares GPS -> unsicher statt fingiert", () => {
+    expect(einstiegPruefen(STRECKE, HALT, ab, [fix(0, 0, 300), fix(500, 60, 300)], ab + 240_000).status).toBe("unsicher");
+  });
+  it("vor dem Prüffenster: warten", () => {
+    expect(einstiegPruefen(STRECKE, HALT, ab, [], ab - 600_000).status).toBe("warten");
   });
 });

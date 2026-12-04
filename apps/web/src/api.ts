@@ -1,4 +1,4 @@
-import type { BoardAntwort, FahrtDetail, FahrzeugeAntwort, Fehlerantwort, NearbyAntwort, OrteAntwort, ReiseAntwort, ReiseSuche, StatusAntwort, Verkehrsmittel } from "@radar/contracts";
+import type { Wegpunkt, BoardAntwort, FahrtDetail, FahrzeugeAntwort, Fehlerantwort, NearbyAntwort, OrteAntwort, ReiseAntwort, ReiseSuche, StatusAntwort, Verkehrsmittel } from "@radar/contracts";
 
 export class ApiFehler extends Error {
   constructor(readonly antwort: Fehlerantwort | null, readonly status: number) {
@@ -79,3 +79,7 @@ export async function wacheLive(id: string, token: string, aktiv: boolean, schri
   const r = await fetch(`/api/wachen/${id}/live`, { method: "PUT", headers: { ...auth(token), "Content-Type": "application/json" }, body: JSON.stringify({ aktiv, schritte }) });
   if (!r.ok) throw new ApiFehler(null, r.status);
 }
+
+/** „Diese Fahrt nehmen“: Ausstieg auf der Fahrt oder beliebiges Ziel (bester Ausstieg wird gesucht). */
+export const mitFahrt = (b: { fahrtId: string; einstiegHaltId?: string; ausstiegHaltId?: string; nach?: Wegpunkt; umstiegsreserveMin?: number }) =>
+  hole<ReiseAntwort>("/api/reisen/mit-fahrt", undefined, { method: "POST", body: JSON.stringify(b) });

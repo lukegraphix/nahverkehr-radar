@@ -239,3 +239,28 @@ a { color: var(--akzent); }
 .filter-klappe[open] summary::after { content: "▴"; }
 .filter-zusammenfassung { font-weight: 500; color: var(--leise); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kopf-rechts { justify-content: flex-end; }
+
+/* Diese Fahrt nehmen */
+.nehmen { margin: 0.4rem 0; background: linear-gradient(135deg, #0f172a, #334155); box-shadow: 0 4px 12px rgb(15 23 42 / 0.3); }
+.nehmen-karte { display: grid; gap: 0.4rem; padding: 0.8rem; border-radius: 16px; background: var(--hg2); margin: 0.4rem 0; }
+.nehmen-plan { margin: 0.4rem 0 0.8rem; }
+.aussteigen { display: block; margin-top: 0.25rem; border: 0; border-radius: 9px; padding: 0.3rem 0.55rem; background: var(--akzent); color: var(--hg); font-weight: 700; font-size: 0.78rem; }
+.anweisungen { margin: 0.3rem 0 0.2rem 1.6rem; padding: 0; display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--text); }
+.anweisungen li { display: flex; justify-content: space-between; gap: 0.6rem; }
+.abschnitt.fuss details summary { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; list-style: none; }
+.abschnitt.fuss details summary::-webkit-details-marker { display: none; }
+.abschnitt.fuss details summary::after { content: "▾"; margin-left: auto; }
+.abschnitt.fuss details[open] summary::after { content: "▴"; }
+
+.legende-tabelle { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.legende-tabelle th { text-align: left; font-size: 0.75rem; color: var(--leise); font-weight: 700; padding: 0.2rem 0.3rem; }
+.legende-tabelle td { padding: 0.3rem; border-top: 1px solid var(--linie); vertical-align: middle; }
+.legende-tabelle img { display: block; }
+.legende-weiteres { list-style: none; padding: 0; display: grid; gap: 0.45rem; font-size: 0.88rem; }
+.legende-weiteres li { display: flex; align-items: center; gap: 0.6rem; }
+.leg-linie { width: 34px; height: 6px; border-radius: 3px; flex: none; }
+.leg-linie.fahrt { background: linear-gradient(90deg, #16a34a 50%, #ea580c 50%); }
+.leg-linie.fuss { background: radial-gradient(circle, #2563eb 2.4px, transparent 2.6px) 0 50% / 9px 6px repeat-x; }
+.leg-gleis { flex: none; font-weight: 800; font-size: 0.75rem; color: #fff; background: #1e3a8a; padding: 0.05rem 0.35rem; border-radius: 4px; }
+.leg-ich { flex: none; width: 16px; height: 16px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 0.15); margin: 0 9px; }
+.hinweis.ok-hinweis { background: var(--ok-hg); color: var(--ok); font-weight: 700; }

@@ -1,5 +1,7 @@
-import { useEffect, useRef } from "react";
-import { ALLE_VERKEHRSMITTEL, type BoardAntwort, type Ereignis, type FahrtDetail, type NearbyAntwort, type Verkehrsmittel } from "@radar/contracts";
+import { useEffect, useRef, useState } from "react";
+import { ALLE_VERKEHRSMITTEL, type BoardAntwort, type Ereignis, type FahrtDetail, type NearbyAntwort, type Reise, type ReiseAntwort, type Verkehrsmittel } from "@radar/contracts";
+import { ApiFehler, mitFahrt } from "./api.ts";
+import { OrtFeld, ReiseDetail, wegpunkt, type Ziel } from "./RouteAnsicht.tsx";
 import { ereignisText, herkunft, minutenBis, uhrzeit, verspaetungMin, VM_NAME } from "./format.ts";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 
@@ -48,7 +50,28 @@ export function EreignisZeile({ e, jetzt, onWahl }: { e: Ereignis; jetzt: number
   );
 }
 
-export function FahrtAnsicht({ f, onZurueck, jetzt }: { f: FahrtDetail; onZurueck: () => void; jetzt: number }) {
+export function FahrtAnsicht({ f, onZurueck, jetzt, einstiegHaltId, standort, onReise, onBegleiten }: {
+  f: FahrtDetail; onZurueck: () => void; jetzt: number;
+  /** Halt, an dem die Fahrt gewählt wurde (Abfahrtsliste); sonst nächster noch nicht abgefahrener Halt. */
+  einstiegHaltId?: string | null;
+  standort?: { lat: number; lon: number } | null;
+  onReise?: (r: Reise | null) => void;
+  onBegleiten?: (r: Reise) => void;
+}) {
+  const [nehmen, setNehmen] = useState(false);
+  const [ziel, setZiel] = useState<Ziel | null>(null);
+  const [plan, setPlan] = useState<ReiseAntwort | null>(null);
+  const [laedt, setLaedt] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  async function planen(b: { ausstiegHaltId?: string; nach?: Ziel }) {
+    setLaedt(true); setFehler(null); setPlan(null);
+    try {
+      const d = await mitFahrt({ fahrtId: f.fahrtId, einstiegHaltId: einstiegHaltId ?? undefined, ausstiegHaltId: b.ausstiegHaltId, nach: b.nach ? wegpunkt(b.nach) : undefined });
+      setPlan(d); onReise?.(d.reisen[0] ?? null);
+    } catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Planung fehlgeschlagen"); }
+    finally { setLaedt(false); }
+  }
+  const einstiegIndex = Math.max(0, einstiegHaltId ? f.halte.findIndex((h) => h.halt.id === einstiegHaltId) : -1);
   const naechster = f.halte.findIndex((h) => { const z = h.abfahrt ?? h.ankunft; return z ? Date.parse(z.erwartet ?? z.geplant) >= jetzt : false; });
   // Nur einmal beim Öffnen einer Fahrt zum aktuellen Halt springen – danach scrollt nur der Nutzer
   const listeRef = useRef<HTMLOListElement>(null);
@@ -62,6 +85,26 @@ export function FahrtAnsicht({ f, onZurueck, jetzt }: { f: FahrtDetail; onZuruec
       <h2 className="fahrt-titel"><LinienMarke vm={f.verkehrsmittel} linie={f.linie} /> <span>nach {f.richtung}</span></h2>
       <p className="klein">{VM_NAME[f.verkehrsmittel]} · {f.betreiber}{f.ausfall && <strong className="warn"> · Fahrt fällt aus</strong>}
         {f.verlauf.herkunft === "schematisch" && " · Verlauf schematisch (gestrichelt)"}</p>
+      {onBegleiten && !plan && (
+        nehmen ? (
+          <div className="nehmen-karte">
+            <strong>Wohin mit {f.linie}?</strong>
+            <p className="klein">Tippe unten bei einem Halt auf „Hier aussteigen“ – oder gib ein beliebiges Ziel ein, dann suchen wir den besten Ausstieg samt Fußweg und Umstieg.</p>
+            <OrtFeld label="Ziel" wert={ziel} onWahl={(z) => { setZiel(z); if (z) void planen({ nach: z }); }} bias={standort ?? null} standort={null} autoFokus />
+            {laedt && <p className="klein">Plane …</p>}
+            {fehler && <p className="hinweis fehler">{fehler}</p>}
+            <button className="link" onClick={() => setNehmen(false)}>Abbrechen</button>
+          </div>
+        ) : (
+          <button className="primaer nehmen" onClick={() => setNehmen(true)}><VmSymbol vm={f.verkehrsmittel} groesse={20} /> Diese Fahrt nehmen</button>
+        )
+      )}
+      {plan?.reisen[0] && (
+        <div className="nehmen-plan">
+          <ReiseDetail r={plan.reisen[0]} jetzt={jetzt} onFahrt={() => {}} onAlternativen={() => {}} onBegleiten={() => onBegleiten?.(plan.reisen[0]!)} />
+          <button className="link" onClick={() => { setPlan(null); onReise?.(null); }}>Anderes Ziel wählen</button>
+        </div>
+      )}
       <ol ref={listeRef} className={`verlauf vm-rand-${f.verkehrsmittel}`}>
         {f.halte.map((h, i) => (
           <li key={`${h.halt.id}-${i}`} className={`${i < naechster ? "vorbei" : ""}${i === naechster ? " naechster" : ""}${h.haltEntfaellt ? " entfaellt" : ""}`}
@@ -69,7 +112,8 @@ export function FahrtAnsicht({ f, onZurueck, jetzt }: { f: FahrtDetail; onZuruec
             <span className="punkt" aria-hidden />
             <span className="hname">{h.halt.name}{h.halt.steig && <span className="klein"> · Steig {h.halt.steig}</span>}
               {h.haltEntfaellt && <strong className="warn"> · Halt entfällt</strong>}</span>
-            <span className="hzeit">{h.ankunft && <>an {uhrzeit(h.ankunft.geplant)}<br /></>}{h.abfahrt && <>ab {uhrzeit(h.abfahrt.geplant)}</>}</span>
+            <span className="hzeit">{h.ankunft && <>an {uhrzeit(h.ankunft.geplant)}<br /></>}{h.abfahrt && <>ab {uhrzeit(h.abfahrt.geplant)}</>}
+              {nehmen && !plan && i > Math.max(einstiegIndex, naechster - 1) && <button className="aussteigen" onClick={() => void planen({ ausstiegHaltId: h.halt.id })}>Hier aussteigen</button>}</span>
           </li>
         ))}
       </ol>
@@ -95,7 +139,7 @@ export interface RadarProps {
   gpsHinweis: string | null;
   onStandort: () => void;
   onHaltZurueck: () => void;
-  onFahrt: (id: string) => void;
+  onFahrt: (id: string, einstiegHaltId?: string) => void;
 }
 
 export function RadarAnsicht(p: RadarProps) {
@@ -146,7 +190,7 @@ export function RadarAnsicht(p: RadarProps) {
           </div>
           {ereignisse.length === 0 && !p.laedt && <p className="leer">Keine Abfahrten im gewählten Zeitraum.</p>}
           <ul className="liste">
-            {ereignisse.map((e) => <EreignisZeile key={`${e.fahrtId}|${e.halt.id}`} e={e} jetzt={p.jetzt} onWahl={() => p.onFahrt(e.fahrtId)} />)}
+            {ereignisse.map((e) => <EreignisZeile key={`${e.fahrtId}|${e.halt.id}`} e={e} jetzt={p.jetzt} onWahl={() => p.onFahrt(e.fahrtId, e.halt.id)} />)}
           </ul>
         </section>
       )}

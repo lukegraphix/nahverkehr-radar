@@ -7,16 +7,16 @@ import { UiSymbol, VmSymbol } from "./symbole.tsx";
 
 export type Ziel = { art: "standort"; lat: number; lon: number } | { art: "ort"; ort: Ort };
 
-function zielName(z: Ziel | null): string {
+export function zielName(z: Ziel | null): string {
   if (!z) return "";
   return z.art === "standort" ? "Mein Standort" : `${z.ort.name}${z.ort.zusatz ? `, ${z.ort.zusatz}` : ""}`;
 }
-function wegpunkt(z: Ziel): Wegpunkt {
-  if (z.art === "standort") return { lat: z.lat, lon: z.lon };
-  return z.ort.haltId ? { haltId: z.ort.haltId } : { lat: z.ort.lat, lon: z.ort.lon };
+export function wegpunkt(z: Ziel): Wegpunkt {
+  if (z.art === "standort") return { lat: z.lat, lon: z.lon, name: "Mein Standort" };
+  return z.ort.haltId ? { haltId: z.ort.haltId } : { lat: z.ort.lat, lon: z.ort.lon, name: zielName(z) };
 }
 
-function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false }: {
+export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false }: {
   label: string; wert: Ziel | null; onWahl: (z: Ziel | null) => void;
   bias: { lat: number; lon: number } | null; standort: { lat: number; lon: number } | null; autoFokus?: boolean;
 }) {
@@ -82,7 +82,7 @@ function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: ()
   );
 }
 
-function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void; onBegleiten: () => void }) {
+export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void; onBegleiten: () => void }) {
   return (
     <>
     <button className="primaer begleiten" onClick={onBegleiten}><UiSymbol name="standort" groesse={20} /> Diese Verbindung begleiten</button>
@@ -90,7 +90,16 @@ function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: { r: Re
       {r.abschnitte.map((a, i) => {
         const umstieg = r.umstiegsbewertung.find((u) => u.nachAbschnitt === i);
         if (a.art === "fuss") {
-          return <li key={i} className="abschnitt fuss"><VmSymbol vm="fuss" groesse={20} /><span>{a.dauerMin} min zu Fuß{a.distanzM ? ` (${a.distanzM} m)` : ""} → {a.nach.name}</span></li>;
+          return (
+            <li key={i} className="abschnitt fuss">
+              <details>
+                <summary><VmSymbol vm="fuss" groesse={20} /><span><strong>{a.dauerMin} min zu Fuß</strong>{a.distanzM ? ` · ${a.distanzM} m` : ""} → {a.nach.name}</span></summary>
+                <ol className="anweisungen">
+                  {a.anweisungen.map((w, k) => <li key={k}><span>{w.text}</span>{w.distanzM > 0 && <span className="klein">{w.distanzM} m</span>}</li>)}
+                </ol>
+              </details>
+            </li>
+          );
         }
         return (
           <li key={i} className={`abschnitt fahrt vm-rand-${a.verkehrsmittel}`}>

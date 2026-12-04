@@ -7,7 +7,7 @@ import { FahrtAnsicht, LinienMarke, RadarAnsicht } from "./RadarAnsicht.tsx";
 import { RouteAnsicht } from "./RouteAnsicht.tsx";
 import { Begleitung } from "./Begleitung.tsx";
 import { Logo } from "./Logo.tsx";
-import { UiSymbol, VmSymbol, VM_FARBE } from "./symbole.tsx";
+import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 
 type Tab = "radar" | "route" | "info";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
@@ -74,6 +74,7 @@ export function App() {
   const [tafel, setTafel] = useState<BoardAntwort | null>(null);
   const [haltAuswahl, setHaltAuswahl] = useState<string | null>(null);
   const [fahrtId, setFahrtId] = useState<string | null>(null);
+  const [fahrtEinstieg, setFahrtEinstieg] = useState<string | null>(null);
   const [fahrtDetail, setFahrtDetail] = useState<FahrtDetail | null>(null);
   const [reise, setReise] = useState<Reise | null>(null);
   const [eigenePos, setEigenePos] = useState<{ lat: number; lon: number; genauigkeitM: number } | null>(null);
@@ -173,11 +174,12 @@ export function App() {
     <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); }} onPosition={setEigenePos} onLive={setLive}
       onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
   ) : fahrtDetail ? (
-    <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => setFahrtId(null)} />
+    <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => { setFahrtId(null); setReise(null); }} einstiegHaltId={fahrtEinstieg} standort={punkt}
+      onReise={setReise} onBegleiten={(r) => { setFahrtId(null); setBegleitung(r); setReise(r); }} />
   ) : tab === "radar" ? (
     <RadarAnsicht punkt={punkt} radius={radius} setRadius={setRadius} minuten={minuten} setMinuten={setMinuten} vm={vm} setVm={setVm}
       daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis}
-      onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onFahrt={(id) => setFahrtId(id)} />
+      onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onFahrt={(id, halt) => { setFahrtEinstieg(halt ?? null); setFahrtId(id); }} />
   ) : tab === "route" ? (
     <RouteAnsicht key={routeFokus} autoFokus={routeFokus > 0} standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
       onBegleiten={(r) => { setBegleitung(r); setReise(r); }} />
@@ -191,11 +193,11 @@ export function App() {
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
-        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" ? begleitung ?? reise : null}
+        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
         gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos}
         onPunkt={(lat, lon) => { if (tab !== "radar") return; setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null); }}
         onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); oeffnen(); }}
-        onFahrt={(id) => { setFahrtId(id); oeffnen(); }}
+        onFahrt={(id) => { setFahrtEinstieg(null); setFahrtId(id); oeffnen(); }}
       />
 
       {/* Kopfbereich: Suche, Status-Chips, Live-Leiste */}
@@ -277,10 +279,25 @@ function InfoAnsicht({ fahrzeugeAn, setFahrzeugeAn, datenstand }: { fahrzeugeAn:
   return (
     <section aria-label="Info und Einstellungen">
       <h2>Legende</h2>
-      <ul className="legende">
-        {(["fernzug", "regionalzug", "s_bahn", "u_bahn", "tram", "bus", "faehre"] as const).map((v) => (
-          <li key={v}><span className="legende-symbol" style={{ background: VM_FARBE[v] }}><VmSymbol vm={v} groesse={18} /></span>{VM_NAME[v]}</li>
-        ))}
+      {/* Dieselben Bilder wie auf der Karte (kartenbildSvg) – Legende und Karte können nicht auseinanderlaufen */}
+      <table className="legende-tabelle">
+        <thead><tr><th>Verkehrsmittel</th><th>Haltestelle</th><th>Fahrzeug</th><th>Linie</th></tr></thead>
+        <tbody>
+          {(["fernzug", "regionalzug", "s_bahn", "u_bahn", "tram", "bus", "faehre"] as const).map((v) => (
+            <tr key={v}>
+              <td>{VM_NAME[v]}</td>
+              <td><img alt="" width={30} height={30} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(kartenbildSvg(v, "kreis", 64))}`} /></td>
+              <td><img alt="" width={32} height={32} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(kartenbildSvg(v, "fahrzeug", 72))}`} /></td>
+              <td><LinienMarke vm={v} linie={{ fernzug: "ICE 28", regionalzug: "RE10", s_bahn: "S1", u_bahn: "U2", tram: "11", bus: "800", faehre: "F1", seilbahn: "", sonstiges: "" }[v]} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="legende-weiteres">
+        <li><span className="leg-linie fuss" /> Fußweg</li>
+        <li><span className="leg-linie fahrt" /> Fahrt (Farbe = Verkehrsmittel), gestrichelt = Verlauf nur geschätzt</li>
+        <li><span className="leg-gleis">Gl. 2</span> Gleis/Steig (ab starker Vergrößerung)</li>
+        <li><span className="leg-ich" /> Dein Standort (nur während der Begleitung, bleibt auf dem Gerät)</li>
       </ul>
       <h2>Fahrzeuge auf der Karte</h2>
       <label className="schalter"><input type="checkbox" checked={fahrzeugeAn} onChange={(e) => setFahrzeugeAn(e.target.checked)} /> Fahrzeuge anzeigen</label>

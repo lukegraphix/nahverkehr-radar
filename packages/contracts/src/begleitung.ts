@@ -173,3 +173,53 @@ export function liveSchritte(reise: Reise, losgehen: Date | null): LiveSchritt[]
   s.push({ zeit: reise.ende, art: "ankunft", titel: "Angekommen", text: "Gute Weiterreise!", linie: null, verkehrsmittel: null });
   return s.sort((a, b) => a.zeit.localeCompare(b.zeit));
 }
+
+// ---------- Einstiegserkennung (auf dem Gerät) ----------
+export type EinstiegStatus = "warten" | "erkannt" | "noch_am_halt" | "unsicher";
+export interface EinstiegErgebnis {
+  status: EinstiegStatus;
+  /** Gemessener Zeitpunkt des Losfahrens (erste Messung, die sich mit Fahrzeugtempo entlang der Strecke entfernt). */
+  losgefahrenUm: number | null;
+  /** Abweichung zur geplanten bzw. erwarteten Abfahrt in Minuten (gerundet), null wenn unbekannt. */
+  abweichungMin: number | null;
+}
+
+export const EINSTIEG = {
+  vorlaufMs: 2 * 60_000,       // ab 2 min vor Abfahrt prüfen
+  nachlaufMs: 10 * 60_000,     // bis 10 min nach Abfahrt
+  wegM: 150,                   // so weit entlang der Strecke vom Halt entfernt
+  tempoMs: 4,                  // m/s: schneller als zu Fuß
+  amHaltM: 100,                // noch am Halt
+  nachfragenNachMs: 3 * 60_000, // 3 min nach Abfahrt noch am Halt -> nachfragen
+} as const;
+
+/**
+ * Erkennt, ob man in die gewählte Fahrt eingestiegen ist: Das Gerät entfernt sich nach der Abfahrtszeit mit
+ * Fahrzeugtempo entlang der Strecke vom Einstiegshalt. Pünktlichkeit ergibt sich aus dem Zeitpunkt des Losfahrens.
+ */
+export function einstiegPruefen(strecke: LonLat[], halt: LonLat, abfahrtMs: number, messungen: Messung[], jetzt: number): EinstiegErgebnis {
+  const ok = messungen.filter((m) => m.genauigkeitM <= RICHTUNG.maxGenauigkeitM && m.zeit >= abfahrtMs - EINSTIEG.vorlaufMs).sort((a, b) => a.zeit - b.zeit);
+  const leer: EinstiegErgebnis = { status: "warten", losgefahrenUm: null, abweichungMin: null };
+  if (jetzt < abfahrtMs - EINSTIEG.vorlaufMs) return leer;
+  const startFortschritt = strecke.length > 1 ? projektion(strecke, halt).fortschrittM : 0;
+  for (let i = 1; i < ok.length; i++) {
+    const a = ok[i - 1]!, b = ok[i]!;
+    const dt = (b.zeit - a.zeit) / 1000;
+    if (dt <= 0) continue;
+    const tempo = meterZwischen([a.lon, a.lat], [b.lon, b.lat]) / dt;
+    const p = projektion(strecke, [b.lon, b.lat]);
+    const korridor = Math.max(60, 2 * b.genauigkeitM);
+    if (p.abstandM <= korridor && p.fortschrittM - startFortschritt >= EINSTIEG.wegM && tempo >= EINSTIEG.tempoMs) {
+      // Losfahren = letzte Messung, die noch am Halt war (sonst die erste bewegte)
+      const amHalt = ok.slice(0, i).filter((m) => meterZwischen([m.lon, m.lat], halt) <= EINSTIEG.amHaltM).at(-1);
+      const los = amHalt ? Math.round((amHalt.zeit + ok[ok.indexOf(amHalt) + 1]!.zeit) / 2) : a.zeit;
+      return { status: "erkannt", losgefahrenUm: los, abweichungMin: Math.round((los - abfahrtMs) / 60_000) };
+    }
+  }
+  const letzte = ok.at(-1);
+  if (!letzte || jetzt - letzte.zeit > 60_000) return { ...leer, status: jetzt > abfahrtMs + EINSTIEG.nachfragenNachMs ? "unsicher" : "warten" };
+  const amHalt = meterZwischen([letzte.lon, letzte.lat], halt) <= EINSTIEG.amHaltM;
+  if (amHalt && jetzt > abfahrtMs + EINSTIEG.nachfragenNachMs) return { ...leer, status: "noch_am_halt" };
+  if (jetzt > abfahrtMs + EINSTIEG.nachlaufMs) return { ...leer, status: "unsicher" };
+  return leer;
+}

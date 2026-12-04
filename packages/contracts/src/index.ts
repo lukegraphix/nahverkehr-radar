@@ -195,6 +195,8 @@ export interface Fussabschnitt {
   dauerMin: number;
   distanzM: number;
   verlauf: { polyline: string; praezision: number };
+  /** Abbiegehinweise aus dem Fußwegrouting (OSM), z. B. „Links in die Goethestraße“. */
+  anweisungen: { text: string; distanzM: number }[];
 }
 
 export interface Fahrtabschnitt {

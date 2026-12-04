@@ -3,7 +3,7 @@
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
+import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
 import { fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { dekodiere } from "./polyline.ts";
@@ -44,6 +44,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [zugangMin, setZugangMin] = useState(2);
   const [reserveMin, setReserveMin] = useState(3);
   const [frageBis, setFrageBis] = useState(0);
+  const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
   const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => lesen(`radar.wache.${reise.id}`));
   const [pushHinweis, setPushHinweis] = useState<string | null>(null);
   const [liveAn, setLiveAn] = useState<boolean>(() => lesen<boolean>(`radar.live.${reise.id}`) ?? false);
@@ -194,6 +195,9 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   }
 
   const schritte = liveSchritte(reise, losgehen);
+  // Einstieg erkennen: Gerät verlässt den Halt mit Fahrzeugtempo entlang der Strecke
+  const einstieg = einstiegPruefen(dekodiere(erste.verlauf.polyline, erste.verlauf.praezision), [erste.einstieg.lon, erste.einstieg.lat],
+    Date.parse(abfahrt), messungen, jetzt);
   const naechsterSchritt = schritte.find((x) => Date.parse(x.zeit) > jetzt - 30_000) ?? null;
   const frageOffen = kurs === "abweichung" && jetzt > frageBis && phase !== "beendet";
   const letzte = messungen.at(-1);
@@ -230,6 +234,28 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       </div>
 
       {losgehMin <= 0 && phase === "fussweg" && <p className="hinweis warnung" role="alert">Die Losgehzeit ist erreicht.</p>}
+
+      {(einstieg.status === "erkannt" || einstiegManuell === "drin") && (
+        <p className="hinweis ok-hinweis" role="status">
+          <LinienMarke vm={erste.verkehrsmittel} linie={erste.linie} />
+          {einstiegManuell === "drin" && einstieg.status !== "erkannt" ? " Eingestiegen (von dir bestätigt)" :
+            ` Eingestiegen – ${einstieg.abweichungMin === null ? "" : einstieg.abweichungMin <= 1 ? "pünktlich losgefahren" : `${einstieg.abweichungMin} min später losgefahren`} (per GPS erkannt)`}
+        </p>
+      )}
+      {einstieg.status === "noch_am_halt" && !einstiegManuell && (
+        <div className="frage" role="alertdialog" aria-label="Einstieg">
+          <strong>Hast du die {erste.linie} erwischt?</strong>
+          <p className="klein">Laut GPS bist du noch am Halt {erste.einstieg.name}, die Abfahrt war um {uhrzeit(abfahrt)}.</p>
+          <div className="frage-knoepfe">
+            <button onClick={() => setEinstiegManuell("drin")}>Ja, ich bin drin</button>
+            <button onClick={() => { setEinstiegManuell("verpasst"); const m = messungen.at(-1); if (m) onAlternative({ lat: m.lat, lon: m.lon }); }}>Nein – Alternative suchen</button>
+            <button onClick={() => setEinstiegManuell("drin")}>Fahrt hat Verspätung</button>
+          </div>
+        </div>
+      )}
+      {einstieg.status === "unsicher" && !einstiegManuell && phase !== "fussweg" && (
+        <p className="hinweis info klein">Einstieg nicht sicher erkannt (GPS ungenau oder pausiert). <button className="link" onClick={() => setEinstiegManuell("drin")}>Ich bin drin</button></p>
+      )}
 
       <div className="gps-zeile klein">
         <VmSymbol vm="fuss" groesse={16} />

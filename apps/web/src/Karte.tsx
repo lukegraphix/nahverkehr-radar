@@ -93,7 +93,8 @@ export function Karte(p: Props) {
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
       m.addLayer({ id: "reise-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({ id: "reise", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": ["get", "farbe"], "line-width": 5.5 } });
-      m.addLayer({ id: "reise-fuss", type: "line", source: "reise", layout: { "line-cap": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#475569", "line-width": 3.5, "line-dasharray": [0.1, 2] } });
+      m.addLayer({ id: "reise-fuss-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.9 } });
+      m.addLayer({ id: "reise-fuss", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#2563eb", "line-width": 5, "line-dasharray": [0.01, 1.8] } });
       m.addLayer({ id: "fahrt-hg", type: "line", source: "fahrt", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({
         id: "fahrt", type: "line", source: "fahrt", layout: { "line-cap": "round", "line-join": "round" },

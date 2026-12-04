@@ -20,12 +20,65 @@ export interface MotisPlanLeg {
   distance?: number;
   intermediateStops?: MotisPlace[];
   legGeometry: { points: string; precision: number; length: number };
+  steps?: MotisStep[];
   tripId?: string;
   routeShortName?: string;
   displayName?: string;
   headsign?: string;
   agencyName?: string;
   cancelled?: boolean;
+}
+
+export interface MotisStep { relativeDirection?: string; distance?: number; streetName?: string; fromLevel?: number; toLevel?: number; area?: boolean }
+
+const RICHTUNG: Record<string, string> = {
+  DEPART: "Losgehen", CONTINUE: "Geradeaus", LEFT: "Links", RIGHT: "Rechts", SLIGHTLY_LEFT: "Leicht links", SLIGHTLY_RIGHT: "Leicht rechts",
+  HARD_LEFT: "Scharf links", HARD_RIGHT: "Scharf rechts", UTURN_LEFT: "Wenden", UTURN_RIGHT: "Wenden", CIRCLE_CLOCKWISE: "Im Kreisverkehr",
+  CIRCLE_COUNTERCLOCKWISE: "Im Kreisverkehr", ELEVATOR: "Aufzug nehmen", STAIRS: "Treppe nehmen",
+};
+
+/**
+ * Fußweg-Schritte -> kurze deutsche Anweisungen. Geradeaus-Abschnitte werden zu „Weiter auf …“ zusammengefasst,
+ * Mini-Schritte unter 15 m gehen im nächsten Schritt auf; Ebenenwechsel bleiben immer sichtbar.
+ */
+export function anweisungen(steps: MotisStep[] | undefined, ziel: string): { text: string; distanzM: number }[] {
+  type A = { art: "weiter" | "abbiegen" | "ebene"; richtung: string; strasse: string; m: number; text?: string };
+  const roh: A[] = [];
+  for (const st of steps ?? []) {
+    const m = Math.round(st.distance ?? 0);
+    const strasse = (st.streetName ?? "").trim();
+    const rd = st.relativeDirection ?? "CONTINUE";
+    if (st.fromLevel !== undefined && st.toLevel !== undefined && st.fromLevel !== st.toLevel) {
+      roh.push({ art: "ebene", richtung: "", strasse, m, text: `Ebene wechseln (${st.toLevel > st.fromLevel ? "hoch" : "runter"}, Treppe/Aufzug)` });
+    } else if (rd === "CONTINUE" || rd === "DEPART" || !(rd in RICHTUNG)) {
+      roh.push({ art: "weiter", richtung: rd, strasse, m });
+    } else {
+      roh.push({ art: "abbiegen", richtung: RICHTUNG[rd]!, strasse, m });
+    }
+  }
+  // zusammenfassen
+  const z: A[] = [];
+  for (const x of roh) {
+    const l = z.at(-1);
+    if (l && x.art === "weiter" && l.art !== "ebene") { l.m += x.m; if (x.strasse) l.strasse = l.strasse || x.strasse; continue; }
+    if (l && l.art === "abbiegen" && l.m < 15 && x.art !== "ebene") { l.m += x.m; l.strasse = x.strasse || l.strasse; continue; }
+    z.push({ ...x });
+  }
+  const text = (x: A, erster: boolean) => x.text ?? (x.art === "weiter"
+    ? (erster ? (x.strasse ? `Losgehen auf ${x.strasse}` : "Losgehen") : (x.strasse ? `Weiter auf ${x.strasse}` : "Geradeaus weiter"))
+    : x.strasse ? `${x.richtung} in ${x.strasse}` : `${x.richtung} abbiegen`);
+  const liste = z.filter((x) => x.m >= 5 || x.art === "ebene").map((x, i) => ({ text: text(x, i === 0), distanzM: x.m }));
+  liste.push({ text: `Ziel: ${ziel}`, distanzM: 0 });
+  return liste;
+}
+
+/** MOTIS nennt Koordinaten-Start/-Ziel „START“/„END“; durch die Namen des Nutzers ersetzen. */
+export function platzhalterErsetzen<T>(r: T, start: string | null, ziel: string | null): T {
+  const j = JSON.stringify(r)
+    .replaceAll('"name":"START"', `"name":${JSON.stringify(start ?? "Start")}`)
+    .replaceAll('"name":"END"', `"name":${JSON.stringify(ziel ?? "Ziel")}`)
+    .replaceAll("Ziel: START", `Ziel: ${start ?? "Start"}`).replaceAll("Ziel: END", `Ziel: ${ziel ?? "Ziel"}`);
+  return JSON.parse(j) as T;
 }
 
 export interface MotisItinerary { startTime: string; endTime: string; duration: number; transfers: number; legs: MotisPlanLeg[] }
@@ -56,6 +109,7 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
         dauerMin: Math.max(1, Math.round(l.duration / 60)),
         distanzM: Math.round(l.distance ?? 0),
         verlauf: { polyline: l.legGeometry.points, praezision: l.legGeometry.precision },
+        anweisungen: anweisungen(l.steps, l.to.name),
       };
     }
     const linie = l.routeShortName || l.displayName || "";

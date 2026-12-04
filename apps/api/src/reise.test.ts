@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { erlaubt, motisModi, ortAus, reiseAus, sortieren, umstiegBewerten, type MotisItinerary, type MotisPlanLeg } from "./reise.ts";
+import { anweisungen, erlaubt, motisModi, ortAus, reiseAus, sortieren, umstiegBewerten, type MotisItinerary, type MotisPlanLeg } from "./reise.ts";
 
 const jetzt = new Date("2026-12-07T06:50:00Z");
 const steig = (id: string) => ({ de_A1: "1", de_B2: "4" })[id] ?? null;
@@ -80,5 +80,29 @@ describe("Filter und Orte", () => {
   it("ortAus: Adresse mit Straße und Stadt", () => {
     const o = ortAus({ type: "ADDRESS", name: "50", street: "Karl-Liebknecht-Straße", houseNumber: "50", lat: 51.3, lon: 12.37, areas: [{ name: "Leipzig", adminLevel: 6, default: true }] });
     expect(o).toMatchObject({ typ: "adresse", name: "Karl-Liebknecht-Straße 50", zusatz: "Leipzig", haltId: null });
+  });
+});
+
+describe("anweisungen", () => {
+  it("fasst Geradeaus zusammen, schluckt Mini-Schritte, zeigt Ebenen, endet mit Ziel", () => {
+    expect(anweisungen([
+      { relativeDirection: "DEPART", distance: 20, streetName: "Goethestraße" },
+      { relativeDirection: "CONTINUE", distance: 80, streetName: "Goethestraße" },
+      { relativeDirection: "CONTINUE", distance: 2 },
+      { relativeDirection: "LEFT", distance: 120, streetName: "Brühl" },
+      { relativeDirection: "RIGHT", distance: 6, streetName: "" },
+      { relativeDirection: "CONTINUE", distance: 40, streetName: "Nikolaistraße" },
+      { relativeDirection: "CONTINUE", distance: 15, fromLevel: 0, toLevel: -1 },
+    ], "Leipzig Hbf")).toEqual([
+      { text: "Losgehen auf Goethestraße", distanzM: 102 },
+      { text: "Links in Brühl", distanzM: 120 },
+      { text: "Rechts in Nikolaistraße", distanzM: 46 },
+      { text: "Ebene wechseln (runter, Treppe/Aufzug)", distanzM: 15 },
+      { text: "Ziel: Leipzig Hbf", distanzM: 0 },
+    ]);
+  });
+  it("Platzhalter START/END werden ersetzt", async () => {
+    const { platzhalterErsetzen } = await import("./reise.ts");
+    expect(platzhalterErsetzen({ a: { name: "END" }, t: "Ziel: END" }, null, "Karl-Liebknecht-Straße 50")).toEqual({ a: { name: "Karl-Liebknecht-Straße 50" }, t: "Ziel: Karl-Liebknecht-Straße 50" });
   });
 });

@@ -9,8 +9,9 @@ import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./a
 import { abgleichen, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
-import { erlaubt, fahrzeugAus, motisModi, ortAus, reiseAus, sortieren } from "./reise.ts";
+import { erlaubt, fahrzeugAus, motisModi, ortAus, platzhalterErsetzen, reiseAus, sortieren } from "./reise.ts";
 import type { Wachen } from "./wachen.ts";
+import { besterAusstieg, einstiegFinden, fahrtLeg, halteDerFahrt, itinerary } from "./mitfahrt.ts";
 
 export interface Abhaengigkeiten {
   halte: HalteIndex;
@@ -56,6 +57,14 @@ const ReiseBody = z.object({
   verkehrsmittel: z.array(z.enum(ALLE_VERKEHRSMITTEL as unknown as [Verkehrsmittel, ...Verkehrsmittel[]])).max(9).optional(),
   umstiegsreserveMin: z.number().int().min(0).max(15).optional(),
 }).strict();
+const MitFahrtBody = z.object({
+  fahrtId: z.string().min(1).max(128),
+  einstiegHaltId: z.string().min(1).max(64).optional(),
+  ausstiegHaltId: z.string().min(1).max(64).optional(),
+  nach: Wegpunkt.optional(),
+  umstiegsreserveMin: z.number().int().min(0).max(15).optional(),
+}).strict().refine((b) => Boolean(b.ausstiegHaltId) !== Boolean(b.nach), "entweder ausstiegHaltId oder nach angeben");
+
 const OrteQuery = z.object({
   q: z.string().trim().min(2).max(100),
   lat: z.coerce.number().min(47).max(55.5).optional(),
@@ -297,7 +306,9 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     const alleIds = roh.itineraries.flatMap((i) => i.legs.flatMap((l) => [l.from.stopId ?? "", l.to.stopId ?? ""]));
     await d.halte.steigeLaden(stand, alleIds);
     const t = jetzt();
-    const reisen = sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)));
+    const name = (w: typeof b.von) => ("name" in w && w.name ? w.name : null);
+    const reisen = sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)))
+      .map((r) => platzhalterErsetzen(r, name(b.von), name(b.nach)));
     const direkt = roh.direct?.find((x) => x.legs.every((l) => l.mode === "WALK"));
     const antwort: ReiseAntwort = {
       vertrag: VERTRAGSVERSION,
@@ -308,6 +319,47 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     };
     reply.header("cache-control", "no-store");
     return antwort;
+  });
+
+  // „Diese Fahrt nehmen“: feste Fahrt, Ziel = Ausstiegshalt oder beliebiger Ort (bester Ausstieg wird gesucht)
+  app.post("/api/reisen/mit-fahrt", async (req, reply) => {
+    const p = MitFahrtBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const b = p.data;
+    const stand = await d.halte.aktiverStand();
+    if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen", await quellen(null)));
+    const t = jetzt();
+    const reserve = b.umstiegsreserveMin ?? 2;
+    try {
+      const leg = await d.motis.fahrt(b.fahrtId);
+      if (!leg) return reply.code(404).send(fehler("nicht_gefunden", "Fahrt nicht gefunden"));
+      const halte = halteDerFahrt(leg);
+      const i = einstiegFinden(halte, b.einstiegHaltId, t);
+      if (i < 0) return reply.code(400).send(fehler("ungueltige_anfrage", "Diese Fahrt ist bereits vorbei"));
+      let it;
+      if (b.ausstiegHaltId) {
+        const j = halte.findIndex((h, k) => k > i && ((h.parentId ?? h.stopId) === b.ausstiegHaltId || h.stopId === b.ausstiegHaltId));
+        if (j < 0) return reply.code(400).send(fehler("ungueltige_anfrage", "Ausstieg liegt nicht hinter dem Einstieg"));
+        it = itinerary([fahrtLeg(leg, i, j)]);
+      } else {
+        const w = b.nach!;
+        const ziel = "haltId" in w ? (w.haltId.startsWith(stand.prefix) ? w.haltId : null) : `${Math.round(w.lat * 1e5) / 1e5},${Math.round(w.lon * 1e5) / 1e5}`;
+        if (!ziel) return reply.code(400).send(fehler("ungueltige_anfrage", "Halt gehört nicht zum aktuellen Fahrplan"));
+        it = await besterAusstieg(leg, i, async (von, ab) => {
+          const r = await d.motis.plan({ von, nach: ziel, zeit: ab, ankunft: false, modi: [], reserveMin: reserve });
+          return [...(r.direct ?? []).filter((x) => x.legs.every((l) => l.mode === "WALK")), ...r.itineraries];
+        });
+        if (!it) return reply.code(404).send(fehler("nicht_gefunden", "Mit dieser Fahrt ist das Ziel nicht erreichbar"));
+      }
+      await d.halte.steigeLaden(stand, it.legs.flatMap((l) => [l.from.stopId ?? "", l.to.stopId ?? ""]));
+      const zielName = b.nach && "name" in b.nach && b.nach.name ? b.nach.name : null;
+      const antwort: ReiseAntwort = { vertrag: VERTRAGSVERSION, reisen: [platzhalterErsetzen(reiseAus(it, d.halte.steig, t, reserve), null, zielName)], fussweg: null, datenstand: stand.name, quellen: await quellen(stand, true) };
+      reply.header("cache-control", "no-store");
+      return antwort;
+    } catch (e) {
+      if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Planung derzeit nicht verfügbar", await quellen(stand, false)));
+      throw e;
+    }
   });
 
   // Fahrzeuge auf Fahrplanposition. Kartenausschnitt verrät grob den Ort: kein Logging, kleine Flächen, kurzer Cache.

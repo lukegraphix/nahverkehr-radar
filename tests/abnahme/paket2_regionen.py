@@ -59,10 +59,11 @@ def main():
     ap.add_argument("--api", default="http://127.0.0.1:4310")
     ap.add_argument("--json")
     ap.add_argument("--ohne-dbf", action="store_true")
+    ap.add_argument("--zeit", default="2026-12-07T07:00:00.000Z", help="Abfragezeit für /api/nearby (fest, damit ländliche Halte nachts nicht leer sind); 'jetzt' = aktuelle Zeit")
     a = ap.parse_args()
     erg, fehler = [], []
     for name, lat, lon, bahnhof in REGIONEN:
-        code, b, ms = hole(a.api, "/api/nearby", lat=lat, lon=lon)
+        code, b, ms = hole(a.api, "/api/nearby", lat=lat, lon=lon, **({} if a.zeit == "jetzt" else {"zeit": a.zeit}))
         r = {"region": name, "nearby_http": code, "nearby_ms": ms}
         if code != 200:
             fehler.append(f"{name}: nearby HTTP {code}")
