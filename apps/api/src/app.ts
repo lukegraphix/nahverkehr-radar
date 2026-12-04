@@ -80,6 +80,10 @@ const WacheBody = z.object({
   abo: z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }) }),
 }).strict();
 const GehzeitBody = z.object({ gehMin: z.number().int().min(0).max(60) }).strict();
+const LiveBody = z.object({
+  aktiv: z.boolean(),
+  schritte: z.array(z.object({ zeit: z.iso.datetime(), titel: z.string().min(1).max(60), text: z.string().max(140) }).strict()).max(12).optional(),
+}).strict();
 
 const BoardQuery = z.object({
   halt: z.string().min(1).max(64).optional(),
@@ -385,6 +389,15 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
     const s = await d.wachen.gehzeitAendern(req.params.id, t, p.data.gehMin, jetzt());
     return s ? s : reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+  });
+  // Optionale Live-Updates (Linie/Halt auf dem Sperrbildschirm) – nur mit ausdrücklichem Opt-in
+  app.put<{ Params: { id: string } }>("/api/wachen/:id/live", { logLevel: "warn" }, async (req, reply) => {
+    const t = token(req.headers.authorization);
+    const p = LiveBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+    const n = await d.wachen.liveSetzen(req.params.id, t, p.data.aktiv ? p.data.schritte ?? [] : null, jetzt());
+    return n === null ? reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden")) : { aktiv: p.data.aktiv, geplant: n };
   });
   app.delete<{ Params: { id: string } }>("/api/wachen/:id", { logLevel: "warn" }, async (req, reply) => {
     const t = token(req.headers.authorization);

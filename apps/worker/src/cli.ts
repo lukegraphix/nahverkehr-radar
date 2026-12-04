@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import { migrieren, pool } from "./db.ts";
 import { aktivieren, aufraeumen, halteImportieren } from "./halte-import.ts";
 import { bahnsteigeImportieren } from "./bahnsteige.ts";
-import { aufraeumen as wachenAufraeumen, faelligeVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
+import { aufraeumen as wachenAufraeumen, faelligeVersenden, liveVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
 import * as webpush from "web-push";
 
 /** Offizielle Prognose aus dem eigenen Router (nur Echtzeitwerte, keine Planzeiten). */
@@ -98,7 +98,8 @@ async function main(): Promise<void> {
           try {
             if (runde % 4 === 0) await prognosenAktualisieren(db, routerPrognose, jetzt);
             const e = await faelligeVersenden(db, senden, jetzt);
-            if (e.versendet || e.fehlgeschlagen || e.verpasst) console.log(JSON.stringify({ zeit: jetzt.toISOString(), ...e }));
+            const l = await liveVersenden(db, senden, jetzt);
+            if (e.versendet || e.fehlgeschlagen || e.verpasst || l.versendet || l.entfallen) console.log(JSON.stringify({ zeit: jetzt.toISOString(), ...e, live: l }));
             if (runde % 240 === 0) await wachenAufraeumen(db, jetzt);
           } catch (err) {
             console.error("Wecker-Fehler:", (err as Error).message);

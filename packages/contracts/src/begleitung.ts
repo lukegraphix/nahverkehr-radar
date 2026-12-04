@@ -1,3 +1,5 @@
+import type { Reise, Verkehrsmittel } from "./index.ts";
+
 /**
  * Reisebegleitung (Paket 4): Losgehzeit, Alarmregel, Richtungsprüfung und Phasen.
  * Reine Funktionen ohne I/O – laufen auf dem Gerät (Position verlässt es nicht) und im Worker.
@@ -129,4 +131,45 @@ export function phase(abschnitte: PhasenAbschnitt[], jetzt: number, amEinstiegsh
   if (laufend) return { phase: "fahrt", index: laufend.i };
   const naechste = fahrten.find((f) => f.start > jetzt);
   return naechste ? { phase: "umstieg", index: naechste.i } : { phase: "fussweg", index: abschnitte.length - 1 };
+}
+
+// ---------- Live-Schritte (Live-Leiste in der App, optionale Sperrbildschirm-Updates) ----------
+
+export interface LiveSchritt {
+  zeit: string;
+  art: "losgehen" | "einsteigen" | "aussteigen" | "umstieg" | "ankunft";
+  titel: string;
+  text: string;
+  linie: string | null;
+  verkehrsmittel: Verkehrsmittel | null;
+}
+
+const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+const hhmm = (iso: string) => UHR.format(new Date(iso));
+const gleis = (s: string | null, vm: Verkehrsmittel) => (s ? ` · ${/^\d/.test(s) && (vm === "fernzug" || vm === "regionalzug" || vm === "s_bahn") ? "Gl." : "Steig"} ${s}` : "");
+
+/** Schritte einer Reise in zeitlicher Reihenfolge; vergangene werden mitgeliefert (Filter beim Aufrufer). */
+export function liveSchritte(reise: Reise, losgehen: Date | null): LiveSchritt[] {
+  type F = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
+  const fahrten = reise.abschnitte.filter((a): a is F => a.art === "fahrt");
+  const z = (w: { geplant: string; erwartet: string | null }) => w.erwartet ?? w.geplant;
+  const minus = (iso: string, min: number) => new Date(Date.parse(iso) - min * 60_000).toISOString();
+  const s: LiveSchritt[] = [];
+  const erste = fahrten[0];
+  if (erste && losgehen) {
+    s.push({ zeit: losgehen.toISOString(), art: "losgehen", titel: "Losgehen", text: `Zu ${erste.einstieg.name}: ${erste.linie} ab ${hhmm(z(erste.einstieg.zeit))}${gleis(erste.einstieg.steig, erste.verkehrsmittel)}`, linie: erste.linie, verkehrsmittel: erste.verkehrsmittel });
+  }
+  fahrten.forEach((f, i) => {
+    const ab = z(f.einstieg.zeit), an = z(f.ausstieg.zeit);
+    if (i === 0) {
+      s.push({ zeit: minus(ab, 2), art: "einsteigen", titel: `${f.linie} kommt gleich`, text: `Richtung ${f.richtung}, ab ${hhmm(ab)}${gleis(f.einstieg.steig, f.verkehrsmittel)}`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
+    } else {
+      const vorher = fahrten[i - 1]!;
+      const puffer = Math.round((Date.parse(ab) - Date.parse(z(vorher.ausstieg.zeit))) / 60_000);
+      s.push({ zeit: z(vorher.ausstieg.zeit), art: "umstieg", titel: `Umstieg in ${f.linie}`, text: `Ab ${f.einstieg.name} um ${hhmm(ab)}${gleis(f.einstieg.steig, f.verkehrsmittel)} · ${puffer} min Zeit`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
+    }
+    s.push({ zeit: minus(an, 2), art: "aussteigen", titel: i === fahrten.length - 1 ? "Gleich aussteigen" : "Gleich umsteigen", text: `${f.ausstieg.name} um ${hhmm(an)}`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
+  });
+  s.push({ zeit: reise.ende, art: "ankunft", titel: "Angekommen", text: "Gute Weiterreise!", linie: null, verkehrsmittel: null });
+  return s.sort((a, b) => a.zeit.localeCompare(b.zeit));
 }

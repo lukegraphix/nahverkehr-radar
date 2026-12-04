@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ALLE_VERKEHRSMITTEL, type BoardAntwort, type Ereignis, type FahrtDetail, type NearbyAntwort, type Verkehrsmittel } from "@radar/contracts";
 import { ereignisText, herkunft, minutenBis, uhrzeit, verspaetungMin, VM_NAME } from "./format.ts";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
@@ -49,16 +50,22 @@ export function EreignisZeile({ e, jetzt, onWahl }: { e: Ereignis; jetzt: number
 
 export function FahrtAnsicht({ f, onZurueck, jetzt }: { f: FahrtDetail; onZurueck: () => void; jetzt: number }) {
   const naechster = f.halte.findIndex((h) => { const z = h.abfahrt ?? h.ankunft; return z ? Date.parse(z.erwartet ?? z.geplant) >= jetzt : false; });
+  // Nur einmal beim Öffnen einer Fahrt zum aktuellen Halt springen – danach scrollt nur der Nutzer
+  const listeRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const el = listeRef.current?.querySelector<HTMLElement>("li.naechster");
+    el?.scrollIntoView({ block: "center" });
+  }, [f.fahrtId]);
   return (
     <section aria-label={`Fahrtverlauf ${f.linie}`}>
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Zurück</button>
       <h2 className="fahrt-titel"><LinienMarke vm={f.verkehrsmittel} linie={f.linie} /> <span>nach {f.richtung}</span></h2>
       <p className="klein">{VM_NAME[f.verkehrsmittel]} · {f.betreiber}{f.ausfall && <strong className="warn"> · Fahrt fällt aus</strong>}
         {f.verlauf.herkunft === "schematisch" && " · Verlauf schematisch (gestrichelt)"}</p>
-      <ol className={`verlauf vm-rand-${f.verkehrsmittel}`}>
+      <ol ref={listeRef} className={`verlauf vm-rand-${f.verkehrsmittel}`}>
         {f.halte.map((h, i) => (
           <li key={`${h.halt.id}-${i}`} className={`${i < naechster ? "vorbei" : ""}${i === naechster ? " naechster" : ""}${h.haltEntfaellt ? " entfaellt" : ""}`}
-            ref={i === naechster ? (el) => el?.scrollIntoView({ block: "center", behavior: "smooth" }) : undefined}>
+>
             <span className="punkt" aria-hidden />
             <span className="hname">{h.halt.name}{h.halt.steig && <span className="klein"> · Steig {h.halt.steig}</span>}
               {h.haltEntfaellt && <strong className="warn"> · Halt entfällt</strong>}</span>
@@ -96,12 +103,21 @@ export function RadarAnsicht(p: RadarProps) {
   const haltName = p.haltAuswahl ? (p.tafel?.halt.name ?? p.daten?.halte.find((h) => h.id === p.haltAuswahl)?.name) : null;
   return (
     <>
-      <div className="aktionen">
-        <button className="primaer" onClick={p.onStandort}><UiSymbol name="standort" groesse={20} /> Mein Standort</button>
-      </div>
-      <p className="klein erkl">Standort wird nur auf ca. 100 m gerundet übertragen. Alternativ einen Punkt auf der Karte antippen.</p>
+      {!p.punkt && (
+        <>
+          <div className="aktionen">
+            <button className="primaer" onClick={p.onStandort}><UiSymbol name="standort" groesse={20} /> Mein Standort</button>
+          </div>
+          <p className="klein erkl">Standort wird nur auf ca. 100 m gerundet übertragen. Alternativ einen Punkt auf der Karte antippen.</p>
+        </>
+      )}
       {p.gpsHinweis && <p className="hinweis info" role="status">{p.gpsHinweis}</p>}
-      {p.punkt && (
+      {p.punkt && !p.haltAuswahl && (
+        <details className="filter-klappe">
+          <summary>
+            <UiSymbol name="ebenen" groesse={18} /> Filter
+            <span className="filter-zusammenfassung">{p.radius >= 1000 ? `${p.radius / 1000} km` : `${p.radius} m`} · {p.minuten} min · {p.vm.length ? p.vm.map((v) => VM_NAME[v]).join(", ") : "alle Verkehrsmittel"}</span>
+          </summary>
         <div className="filter" role="group" aria-label="Filter">
           <label>Umkreis
             <select value={p.radius} onChange={(e) => p.setRadius(Number(e.target.value))}>{RADIEN.map((r) => <option key={r} value={r}>{r >= 1000 ? `${r / 1000} km` : `${r} m`}</option>)}</select>
@@ -118,16 +134,15 @@ export function RadarAnsicht(p: RadarProps) {
             ))}
           </div>
         </div>
+        </details>
       )}
-      {!p.punkt ? (
-        <p className="leer">Standort freigeben oder einen Punkt auf der Karte antippen, um Abfahrten in der Nähe zu sehen.</p>
-      ) : (
+      {!p.punkt ? null : (
         <section aria-label="Abfahrtsliste">
           <div className="kopf">
             {haltName
               ? <><button className="zurueck" onClick={p.onHaltZurueck}><UiSymbol name="links" groesse={18} /> Alle Halte</button><h2>{haltName}</h2></>
-              : <h2>{p.daten?.halte.length ?? 0} Halte · {p.minuten} min</h2>}
-            <span className="klein" aria-live="polite">{p.laedt ? "lädt …" : p.alterSek !== null ? `vor ${p.alterSek} s` : ""}</span>
+              : null}
+            {p.laedt && <span className="klein" aria-live="polite">lädt …</span>}
           </div>
           {ereignisse.length === 0 && !p.laedt && <p className="leer">Keine Abfahrten im gewählten Zeitraum.</p>}
           <ul className="liste">

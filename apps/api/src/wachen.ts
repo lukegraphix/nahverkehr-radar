@@ -101,6 +101,37 @@ export class Wachen {
     return status(r.rows[0] ?? z, jetzt);
   }
 
+  /**
+   * Live-Updates setzen oder abschalten (Opt-in). Ersetzt alle noch nicht versendeten Schritte.
+   * Nur Schritte zwischen jetzt − 1 min und Reiseende + 30 min; höchstens 12.
+   */
+  async liveSetzen(id: string, token: string, schritte: { zeit: string; titel: string; text: string }[] | null, jetzt: Date): Promise<number | null> {
+    const z = await this.mitToken(id, token);
+    if (!z) return null;
+    const c = await this.db.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("DELETE FROM wache_live WHERE wache_id = $1 AND status = 'geplant'", [id]);
+      let n = 0;
+      if (schritte && z.status !== "abgebrochen") {
+        const ende = (await c.query<{ reise_ende: Date }>("SELECT reise_ende FROM wache WHERE id = $1", [id])).rows[0]!.reise_ende;
+        const gueltig = schritte.filter((x) => Date.parse(x.zeit) >= jetzt.getTime() - 60_000 && Date.parse(x.zeit) <= ende.getTime() + 30 * 60_000).slice(0, 12);
+        const start = (await c.query<{ m: number }>("SELECT coalesce(max(nr), -1)::int AS m FROM wache_live WHERE wache_id = $1", [id])).rows[0]!.m + 1;
+        for (const [i, x] of gueltig.entries()) {
+          await c.query("INSERT INTO wache_live (wache_id, nr, zeit, titel, text) VALUES ($1, $2, $3, $4, $5)", [id, start + i, x.zeit, x.titel.slice(0, 60), x.text.slice(0, 140)]);
+          n++;
+        }
+      }
+      await c.query("COMMIT");
+      return n;
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
   /** Widerruf: Job abbrechen und Push-Ziel sofort löschen (Opt-out löscht Subscription und Jobs, MODELL.md). */
   async abbrechen(id: string, token: string): Promise<boolean> {
     const z = await this.mitToken(id, token);
@@ -108,6 +139,7 @@ export class Wachen {
     await this.db.query(
       `UPDATE wache SET status = CASE WHEN status = 'geplant' THEN 'abgebrochen' ELSE status END,
          abo_endpoint = NULL, abo_p256dh = NULL, abo_auth = NULL, geaendert_um = now() WHERE id = $1`, [id]);
+    await this.db.query("UPDATE wache_live SET status = 'entfallen' WHERE wache_id = $1 AND status = 'geplant'", [id]);
     return true;
   }
 }

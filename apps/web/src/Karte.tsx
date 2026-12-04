@@ -35,6 +35,8 @@ const RANG: Verkehrsmittel[] = ["fernzug", "regionalzug", "s_bahn", "u_bahn", "t
 /** Kartenrand so wählen, dass Panel und Navigation nichts verdecken. */
 function kartenRand(): { top: number; bottom: number; left: number; right: number } {
   const r = { top: 40, bottom: 40, left: 40, right: 40 };
+  const oben = document.querySelector(".oben")?.getBoundingClientRect();
+  if (oben && oben.height > 0 && innerWidth < 768) r.top = Math.max(40, oben.bottom + 12);
   const panel = document.querySelector(".panel")?.getBoundingClientRect();
   if (!panel || panel.height === 0) return r;
   if (innerWidth < 768) r.bottom = Math.max(40, innerHeight - panel.top + 16);

@@ -9,4 +9,5 @@ docker compose exec -T db psql -U radar -d radar -qtc "SELECT 1 FROM pg_database
 env_file=$(mktemp); trap 'rm -f "$env_file"' EXIT
 printf 'RADAR_TEST_DATABASE_URL=postgres://radar:%s@127.0.0.1:%s/radar_test\nRADAR_ROUTER_URL=http://127.0.0.1:%s\nRADAR_INTEGRATION=1\n' \
   "$POSTGRES_PASSWORD" "${DB_DEV_PORT:-5433}" "${ROUTER_DEV_PORT:-8091}" > "$env_file"
-NODE_ENV_FILE=$env_file exec scripts/node.sh npx vitest run "$@"
+# Integrationstests teilen eine Datenbank: Dateien nacheinander ausführen
+NODE_ENV_FILE=$env_file exec scripts/node.sh npx vitest run --no-file-parallelism "$@"

@@ -74,3 +74,8 @@ export async function wacheGehzeit(id: string, token: string, gehMin: number): P
 export async function wacheLoeschen(id: string, token: string): Promise<void> {
   await fetch(`/api/wachen/${id}`, { method: "DELETE", headers: auth(token) });
 }
+
+export async function wacheLive(id: string, token: string, aktiv: boolean, schritte: { zeit: string; titel: string; text: string }[]): Promise<void> {
+  const r = await fetch(`/api/wachen/${id}/live`, { method: "PUT", headers: { ...auth(token), "Content-Type": "application/json" }, body: JSON.stringify({ aktiv, schritte }) });
+  if (!r.ok) throw new ApiFehler(null, r.status);
+}

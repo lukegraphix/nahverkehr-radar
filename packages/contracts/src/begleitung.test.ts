@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { alarmAnpassen, kursPruefen, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
+import { alarmAnpassen, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
+import type { Reise } from "./index.ts";
 
 describe("Losgehzeit (ABNAHME.md)", () => {
   it("08:15 Abfahrt, 8 min Gehweg, 2 min Zugang, 3 min Reserve -> 08:02", () => {
@@ -74,5 +75,29 @@ describe("phase", () => {
     [1, false, "fussweg"], [1, true, "warten"], [7, false, "fahrt"], [17, false, "umstieg"], [30, false, "fahrt"], [41, false, "beendet"],
   ] as const)("nach %i min (am Halt %s) -> %s", (min, amHalt, p) => {
     expect(phase(ab, t0 + min * 60_000, amHalt).phase).toBe(p);
+  });
+});
+
+describe("liveSchritte", () => {
+  const zw = (g: string) => ({ geplant: g, erwartet: null, typ: "soll" as const, quelle: "fahrplan" as const, beobachtetUm: null, gueltigBis: null });
+  const halt = (name: string, zeit: string, steig: string | null = null) => ({ haltId: "x", name, lat: 51, lon: 12, steig, zeit: zw(zeit) });
+  const fahrt = (linie: string, vm: "s_bahn" | "tram", von: ReturnType<typeof halt>, nach: ReturnType<typeof halt>) => ({
+    art: "fahrt" as const, fahrtId: linie, linie, verkehrsmittel: vm, richtung: nach.name, betreiber: "", einstieg: von, ausstieg: nach,
+    zwischenhalte: [], ausfall: false, verlauf: { polyline: "", praezision: 6, herkunft: "geroutet" as const } });
+  const reise: Reise = {
+    id: "r", start: "2026-12-07T07:00:00Z", ende: "2026-12-07T07:40:00Z", dauerMin: 40, umstiege: 1, fussMin: 5, bewertung: "sicher", umstiegsbewertung: [],
+    abschnitte: [
+      fahrt("S1", "s_bahn", halt("Leipzig MDR", "2026-12-07T07:05:00Z", "2"), halt("Leipzig Hbf", "2026-12-07T07:15:00Z")),
+      fahrt("15", "tram", halt("Leipzig Hbf", "2026-12-07T07:21:00Z", "B"), halt("Meusdorf", "2026-12-07T07:40:00Z")),
+    ],
+  };
+  it("Reihenfolge, Texte mit Gleis/Steig und Puffer", () => {
+    const s = liveSchritte(reise, new Date("2026-12-07T06:55:00Z"));
+    expect(s.map((x) => x.art)).toEqual(["losgehen", "einsteigen", "aussteigen", "umstieg", "aussteigen", "ankunft"]);
+    expect(s[0]!.text).toBe("Zu Leipzig MDR: S1 ab 08:05 · Gl. 2");
+    expect(s[1]).toMatchObject({ zeit: "2026-12-07T07:03:00.000Z", titel: "S1 kommt gleich" });
+    expect(s[2]!.titel).toBe("Gleich umsteigen");
+    expect(s[3]!.text).toBe("Ab Leipzig Hbf um 08:21 · Steig B · 6 min Zeit");
+    expect(s[4]!.titel).toBe("Gleich aussteigen");
   });
 });

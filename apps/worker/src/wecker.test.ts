@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import pg from "pg";
 import { migrieren } from "./db.ts";
-import { aufraeumen, faelligeVersenden, NEUTRALER_TEXT, prognosenAktualisieren, type PushSender } from "./wecker.ts";
+import { aufraeumen, faelligeVersenden, liveVersenden, NEUTRALER_TEXT, prognosenAktualisieren, type PushSender } from "./wecker.ts";
 import { pushEndpointErlaubt, Wachen } from "../../api/src/wachen.ts";
 
 const URL = process.env.RADAR_TEST_DATABASE_URL;
@@ -97,6 +97,33 @@ describe.skipIf(!URL)("Erinnerungen (PostGIS)", () => {
     await wachen.anlegen(eingabe(), T("06:30"));
     expect(await aufraeumen(db, new Date("2026-12-08T07:59:00Z"))).toBe(0);
     expect(await aufraeumen(db, new Date("2026-12-08T08:01:00Z"))).toBe(1);
+  });
+
+  it("Live-Updates: nur mit Opt-in, ersetzen sich (gleiches tag), Abschalten und Widerruf, verspätete entfallen", async () => {
+    const r = await wachen.anlegen(eingabe(), T("06:30"));
+    if ("fehler" in r) throw new Error(r.fehler);
+    expect((await liveVersenden(db, sender, T("07:20"))).versendet).toBe(0); // ohne Opt-in nichts
+    const schritte = [
+      { zeit: "2026-12-07T07:13:00Z", titel: "S6 kommt gleich", text: "ab 08:15 · Gl. 2" },
+      { zeit: "2026-12-07T07:28:00Z", titel: "Gleich aussteigen", text: "Leipzig Hbf um 08:30" },
+      { zeit: "2026-12-07T09:30:00Z", titel: "zu spät", text: "nach Reiseende + 30 min" },
+    ];
+    expect(await wachen.liveSetzen(r.status.id, r.token, schritte, T("06:40"))).toBe(2);
+    expect((await liveVersenden(db, sender, T("07:13"))).versendet).toBe(1);
+    expect((await liveVersenden(db, sender, T("07:13"))).versendet).toBe(0);
+    const n = JSON.parse(gesendet.at(-1)!);
+    expect(n).toMatchObject({ titel: "S6 kommt gleich", tag: `live-${r.status.id}` });
+    // Worker lag still: Schritt 07:28 erst um 07:40 -> entfällt statt verspätet
+    expect(await liveVersenden(db, sender, T("07:40"))).toEqual({ versendet: 0, entfallen: 1 });
+    // Abschalten
+    await wachen.liveSetzen(r.status.id, r.token, schritte.slice(0, 1).map((x) => ({ ...x, zeit: "2026-12-07T07:14:00Z" })), T("07:00"));
+    expect(await wachen.liveSetzen(r.status.id, r.token, null, T("07:00"))).toBe(0);
+    expect((await liveVersenden(db, sender, T("07:14"))).versendet).toBe(0);
+    // Widerruf lässt geplante Live-Schritte entfallen
+    await wachen.liveSetzen(r.status.id, r.token, [{ zeit: "2026-12-07T07:20:00Z", titel: "x", text: "y" }], T("07:00"));
+    await wachen.abbrechen(r.status.id, r.token);
+    expect((await db.query("SELECT count(*)::int AS n FROM wache_live WHERE status = 'geplant'")).rows[0].n).toBe(0);
+    expect(await wachen.liveSetzen(r.status.id, "falsch", [], T("07:00"))).toBeNull();
   });
 
   it("höchstens 5 aktive Erinnerungen je Gerät", async () => {

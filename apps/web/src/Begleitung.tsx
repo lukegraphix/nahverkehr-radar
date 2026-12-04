@@ -3,8 +3,8 @@
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { kursPruefen, losgehzeit, phase as phaseVon, type Kurs, type LonLat, type Messung, type Reise } from "@radar/contracts";
-import { fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLoeschen, type WacheAntwort } from "./api.ts";
+import { kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
+import { fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { dekodiere } from "./polyline.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
@@ -14,6 +14,8 @@ type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
 
 function lesen<T>(k: string): T | null { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } }
 function merken(k: string, v: unknown) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* privat */ } }
+
+const losgehzeitSchluessel = (r: Reise, g: number | null, z: number, res: number) => `${r.id}|${g}|${z}|${res}`;
 
 function base64UrlZuBytes(s: string): Uint8Array {
   const pad = "=".repeat((4 - (s.length % 4)) % 4);
@@ -26,7 +28,13 @@ const istInstalliert = () => matchMedia("(display-mode: standalone)").matches ||
 
 const PHASE_TEXT = { fussweg: "Fußweg zum Einstieg", warten: "Warten am Halt", fahrt: "Unterwegs", umstieg: "Umstieg", beendet: "Angekommen" } as const;
 
-export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { reise: Reise; onBeenden: () => void; onAlternative: (von: { lat: number; lon: number }) => void; onPosition?: (p: { lat: number; lon: number; genauigkeitM: number } | null) => void }) {
+export interface LiveMeldung { schritt: LiveSchritt | null; erinnerungUm: string | null; erinnerungStatus: string | null }
+
+export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive }: {
+  reise: Reise; onBeenden: () => void; onAlternative: (von: { lat: number; lon: number }) => void;
+  onPosition?: (p: { lat: number; lon: number; genauigkeitM: number } | null) => void;
+  onLive?: (l: LiveMeldung) => void;
+}) {
   const [jetzt, setJetzt] = useState(Date.now());
   const [messungen, setMessungen] = useState<Messung[]>([]);
   const [gpsStatus, setGpsStatus] = useState<"aus" | "aktiv" | "verweigert" | "pausiert">("aus");
@@ -38,9 +46,11 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { re
   const [frageBis, setFrageBis] = useState(0);
   const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => lesen(`radar.wache.${reise.id}`));
   const [pushHinweis, setPushHinweis] = useState<string | null>(null);
+  const [liveAn, setLiveAn] = useState<boolean>(() => lesen<boolean>(`radar.live.${reise.id}`) ?? false);
   const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
   const letzteGehAbfrage = useRef<{ zeit: number; pos: LonLat } | null>(null);
   const watchId = useRef<number | null>(null);
+  const frageRef = useRef<HTMLDivElement>(null);
 
   const fahrten = reise.abschnitte.filter((a): a is Fahrt => a.art === "fahrt");
   const erste = fahrten[0];
@@ -73,6 +83,10 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { re
     document.addEventListener("visibilitychange", sicht);
     return () => { document.removeEventListener("visibilitychange", sicht); stoppen(); };
   }, [pausiert]);
+
+  // Abweichungsfrage nur beim Erscheinen in den Blick holen, nicht bei jeder Aktualisierung
+  const frageSichtbar = kurs === "abweichung";
+  useEffect(() => { if (frageSichtbar) frageRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [frageSichtbar]);
 
   // Eigene Position nur lokal auf der Karte zeichnen
   useEffect(() => { const m = messungen.at(-1); onPosition?.(m ? { lat: m.lat, lon: m.lon, genauigkeitM: m.genauigkeitM } : null); }, [messungen]);
@@ -122,6 +136,18 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { re
   }, [wache?.id]);
   useEffect(() => { merken(`radar.wache.${reise.id}`, wache); }, [wache, reise.id]);
 
+  // Live-Leiste der App versorgen (nächster Schritt, Erinnerung)
+  const liveTextSchluessel = `${losgehzeitSchluessel(reise, gehMin, zugangMin, reserveMin)}|${Math.floor(jetzt / 30_000)}|${wache?.daten.status ?? ""}|${wache?.daten.alarmUm ?? ""}`;
+  useEffect(() => {
+    if (!erste) return;
+    const ab = erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant;
+    const g = gehMin ?? 0;
+    const los = losgehzeit({ abfahrt: ab, gehMin: g, zugangMin, reserveMin });
+    const sch = liveSchritte(reise, Date.parse(ab) > Date.now() ? los : null).find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? null;
+    onLive?.({ schritt: sch, erinnerungUm: wache?.daten.alarmUm ?? null, erinnerungStatus: wache?.daten.status ?? null });
+  }, [liveTextSchluessel]);
+  useEffect(() => { merken(`radar.live.${reise.id}`, liveAn); }, [liveAn, reise.id]);
+
   if (!erste) return <p className="leer">Diese Verbindung hat keine Fahrt zum Begleiten.</p>;
   const abfahrt = erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant;
   const gehAnnahme = gehMin ?? reise.abschnitte.filter((a) => a.art === "fuss" && Date.parse(a.ende) <= Date.parse(abfahrt) + 60_000).reduce((s, a) => s + (a.art === "fuss" ? a.dauerMin : 0), 0);
@@ -147,9 +173,19 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { re
         gehMin: gehAnnahme, zugangMin, reserveMin, reiseEnde: reise.ende, abo: { endpoint: j.endpoint, keys: j.keys },
       });
       setWache({ id: d.id, token: d.token!, daten: d });
+      if (liveAn) {
+        const zukunft = schritte.filter((x) => Date.parse(x.zeit) > Date.now());
+        await wacheLive(d.id, d.token!, true, zukunft.map(({ zeit, titel, text }) => ({ zeit, titel, text }))).catch(() => {});
+      }
     } catch (e) {
       setPushHinweis(`Erinnerung konnte nicht eingerichtet werden: ${(e as Error).message}`);
     }
+  }
+  async function liveUmschalten(an: boolean) {
+    setLiveAn(an);
+    if (!wache) return;
+    const zukunft = schritte.filter((x) => Date.parse(x.zeit) > Date.now());
+    await wacheLive(wache.id, wache.token, an, zukunft.map(({ zeit, titel, text }) => ({ zeit, titel, text }))).catch(() => setPushHinweis("Live-Updates konnten nicht geändert werden."));
   }
   async function pushAbbrechen() {
     if (!wache) return;
@@ -157,18 +193,19 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { re
     setWache(null);
   }
 
+  const schritte = liveSchritte(reise, losgehen);
+  const naechsterSchritt = schritte.find((x) => Date.parse(x.zeit) > jetzt - 30_000) ?? null;
   const frageOffen = kurs === "abweichung" && jetzt > frageBis && phase !== "beendet";
   const letzte = messungen.at(-1);
 
   return (
     <section aria-label="Reisebegleitung" className="begleitung">
-      <div className="kopf">
-        <h2>Begleitung</h2>
-        <button className="link" onClick={() => { void pushAbbrechen(); onBeenden(); }}>Beenden</button>
+      <div className="kopf kopf-rechts">
+        <button className="link" onClick={() => { void pushAbbrechen(); onBeenden(); }}>Begleitung beenden</button>
       </div>
 
       {frageOffen && (
-        <div className="frage" role="alertdialog" aria-labelledby="frage-titel" ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>
+        <div className="frage" role="alertdialog" aria-labelledby="frage-titel" ref={frageRef}>
           <strong id="frage-titel">Fährst du noch mit dieser Verbindung?</strong>
           <p className="klein">{kursDetail?.grund ?? "Deine Position passt nicht mehr zum gewählten Weg."} Vielleicht hast du den Einstieg verpasst.</p>
           <div className="frage-knoepfe">
@@ -229,6 +266,10 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { re
             <button className="link" onClick={() => void pushAbbrechen()}>Erinnerung abbrechen</button>
           </>
         )}
+        <label className="schalter live-schalter">
+          <input type="checkbox" checked={liveAn} onChange={(e) => void liveUmschalten(e.target.checked)} />
+          <span><strong>Live-Updates auf dem Sperrbildschirm</strong><br /><span className="klein">Fortlaufende Mitteilungen (Losgehen, Einsteigen, Umstieg, Aussteigen), jede ersetzt die vorige. Zeigt Linie und Halt auf dem Sperrbildschirm.</span></span>
+        </label>
         {pushHinweis && <p className="hinweis info">{pushHinweis}</p>}
       </div>
       <p className="klein">Planzeiten; der Server kann einen geänderten Aufenthaltsort bei gesperrtem Gerät nicht berücksichtigen.</p>

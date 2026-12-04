@@ -16,9 +16,9 @@ function wegpunkt(z: Ziel): Wegpunkt {
   return z.ort.haltId ? { haltId: z.ort.haltId } : { lat: z.ort.lat, lon: z.ort.lon };
 }
 
-function OrtFeld({ label, wert, onWahl, bias, standort }: {
+function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false }: {
   label: string; wert: Ziel | null; onWahl: (z: Ziel | null) => void;
-  bias: { lat: number; lon: number } | null; standort: { lat: number; lon: number } | null;
+  bias: { lat: number; lon: number } | null; standort: { lat: number; lon: number } | null; autoFokus?: boolean;
 }) {
   const [text, setText] = useState(zielName(wert));
   const [vorschlaege, setVorschlaege] = useState<Ort[]>([]);
@@ -34,7 +34,7 @@ function OrtFeld({ label, wert, onWahl, bias, standort }: {
   return (
     <div className="ortfeld">
       <label htmlFor={id.current}>{label}</label>
-      <input id={id.current} value={text} autoComplete="off" placeholder="Haltestelle, Adresse oder Ort"
+      <input id={id.current} value={text} autoComplete="off" placeholder="Haltestelle, Adresse oder Ort" autoFocus={autoFokus}
         role="combobox" aria-expanded={vorschlaege.length > 0} aria-controls={`${id.current}-liste`}
         onChange={(e) => { setText(e.target.value); setOffen(true); if (!e.target.value) onWahl(null); }}
         onFocus={() => setOffen(true)} onBlur={() => setTimeout(() => setOffen(false), 150)} />
@@ -115,7 +115,8 @@ function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: { r: Re
   );
 }
 
-export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBegleiten }: {
+export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBegleiten, autoFokus = false }: {
+  autoFokus?: boolean;
   standort: { lat: number; lon: number } | null;
   bias: { lat: number; lon: number } | null;
   jetzt: number;
@@ -181,7 +182,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
       <div className="route-felder">
         <OrtFeld label="Von" wert={von} onWahl={setVon} bias={bias} standort={standort} />
         <button className="tauschen" aria-label="Start und Ziel tauschen" onClick={() => { setVon(nach); setNach(von); }}><UiSymbol name="tauschen" groesse={20} /></button>
-        <OrtFeld label="Nach" wert={nach} onWahl={setNach} bias={bias} standort={standort} />
+        <OrtFeld label="Nach" wert={nach} onWahl={setNach} bias={bias} standort={standort} autoFokus={autoFokus} />
       </div>
       <div className="filter">
         <div className="segment" role="radiogroup" aria-label="Zeit">

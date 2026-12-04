@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="hg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#064e3b"/></linearGradient>
+<radialGradient id="st2" cx="32" cy="33" r="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#a7f3d0" stop-opacity=".6"/><stop offset="1" stop-color="#a7f3d0" stop-opacity="0"/></radialGradient></defs>
+<rect width="64" height="64" rx="15" fill="url(#hg2)"/>
+<circle cx="32" cy="33" r="23" fill="none" stroke="#d1fae5" stroke-width="2.4"/>
+<path d="M32.00 10.00L32.00 14.50" stroke="#d1fae5" stroke-width="2.6" stroke-linecap="round"/><path d="M55.00 33.00L50.50 33.00" stroke="#d1fae5" stroke-width="2.6" stroke-linecap="round"/><path d="M32.00 56.00L32.00 51.50" stroke="#d1fae5" stroke-width="2.6" stroke-linecap="round"/><path d="M9.00 33.00L13.50 33.00" stroke="#d1fae5" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M32 33L32.00 11.00A22 22 0 0 1 50.02 20.38Z" fill="url(#st2)"/>
+<path d="M32 33L49.20 20.95" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+<path d="M32 33L21.61 27.00" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+<circle cx="40.03" cy="21.53" r="3" fill="#fb923c" stroke="#064e3b" stroke-width="1.6"/><circle cx="42.93" cy="46.02" r="3" fill="#c084fc" stroke="#064e3b" stroke-width="1.6"/><circle cx="26.26" cy="41.19" r="3" fill="#fb7185" stroke="#064e3b" stroke-width="1.6"/>
+<circle cx="32" cy="33" r="3.4" fill="#fff"/></svg>

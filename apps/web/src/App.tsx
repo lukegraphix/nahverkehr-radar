@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BoardAntwort, FahrtDetail, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
+import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
-import { statusHinweise, VM_NAME } from "./format.ts";
+import { statusHinweise, uhrzeit, VM_NAME } from "./format.ts";
 import { Karte } from "./Karte.tsx";
-import { FahrtAnsicht, RadarAnsicht } from "./RadarAnsicht.tsx";
+import { FahrtAnsicht, LinienMarke, RadarAnsicht } from "./RadarAnsicht.tsx";
 import { RouteAnsicht } from "./RouteAnsicht.tsx";
 import { Begleitung } from "./Begleitung.tsx";
+import { Logo } from "./Logo.tsx";
 import { UiSymbol, VmSymbol, VM_FARBE } from "./symbole.tsx";
 
 type Tab = "radar" | "route" | "info";
-type Stufe = "klein" | "mittel" | "gross";
-type Punkt = { lat: number; lon: number; quelle: "gps" | "karte" };
+/** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
+type Panel = "zu" | "auf" | "gross";
+type Punkt = { lat: number; lon: number; quelle: "gps" | "karte"; genauigkeitM?: number };
 
 const AKTUALISIERUNG_MS = 30_000;
 const TABS: { id: Tab; name: string; symbol: string }[] = [
-  { id: "radar", name: "Radar", symbol: "radar" },
+  { id: "radar", name: "In der Nähe", symbol: "radar" },
   { id: "route", name: "Route", symbol: "route" },
   { id: "info", name: "Info", symbol: "info" },
 ];
@@ -38,39 +40,29 @@ function useBreit(): boolean {
   return breit;
 }
 
-/** Handy: Blatt am unteren Rand, ziehbar zwischen drei Stufen. */
-function useBlatt(stufe: Stufe, setStufe: (s: Stufe) => void) {
-  const start = useRef<{ y: number; h: number } | null>(null);
-  const [zug, setZug] = useState<number | null>(null);
-  const hoehe: Record<Stufe, number> = { klein: 0.24, mittel: 0.52, gross: 0.9 };
-  const onPointerDown = (e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    start.current = { y: e.clientY, h: hoehe[stufe] * innerHeight };
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!start.current) return;
-    setZug(Math.min(innerHeight * 0.92, Math.max(innerHeight * 0.18, start.current.h + (start.current.y - e.clientY))));
-  };
-  const onPointerUp = (e: React.PointerEvent) => {
-    const s = start.current;
-    start.current = null;
-    if (!s) return;
-    if (Math.abs(e.clientY - s.y) < 6) { setStufe(stufe === "klein" ? "mittel" : stufe === "mittel" ? "gross" : "klein"); setZug(null); return; }
-    const anteil = (zug ?? s.h) / innerHeight;
-    const naechste = (Object.entries(hoehe) as [Stufe, number][]).reduce((a, b) => (Math.abs(b[1] - anteil) < Math.abs(a[1] - anteil) ? b : a));
-    setStufe(naechste[0]);
-    setZug(null);
-  };
-  const style = { height: zug !== null ? `${zug}px` : `${hoehe[stufe] * 100}dvh` };
-  return { griff: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp }, style, ziehen: zug !== null };
+export interface LiveStatus { schritt: LiveSchritt | null; erinnerungUm: string | null; erinnerungStatus: string | null }
+
+function LiveLeiste({ live, jetzt, onOeffnen }: { live: LiveStatus; jetzt: number; onOeffnen: () => void }) {
+  const s = live.schritt;
+  if (!s) return null;
+  const min = Math.round((Date.parse(s.zeit) - jetzt) / 60_000);
+  return (
+    <button className="live-leiste" onClick={onOeffnen} aria-label={`Live: ${s.titel}, ${s.text}, ${min > 0 ? `in ${min} Minuten` : "jetzt"}. Begleitung öffnen`}>
+      <span className="live-punkt" aria-hidden />
+      <span className="live-inhalt">
+        <span className="live-titel">{s.linie && s.verkehrsmittel ? <LinienMarke vm={s.verkehrsmittel} linie={s.linie} /> : null} {s.titel}</span>
+        <span className="live-text">{s.text}</span>
+      </span>
+      <span className="live-zeit"><strong>{min > 0 ? min : "jetzt"}</strong>{min > 0 && <span>min</span>}</span>
+    </button>
+  );
 }
 
 export function App() {
   const breit = useBreit();
   const [tab, setTab] = useState<Tab>("radar");
   const [navOffen, setNavOffen] = useState(() => lesen("radar.nav", true));
-  const [panelOffen, setPanelOffen] = useState(true);
-  const [stufe, setStufe] = useState<Stufe>("mittel");
+  const [panel, setPanel] = useState<Panel>("auf");
   const [fahrzeugeAn, setFahrzeugeAn] = useState(() => lesen("radar.fahrzeuge", true));
   const [fzStatus, setFzStatus] = useState<{ anzahl: number; hinweis: string | null }>({ anzahl: 0, hinweis: null });
 
@@ -85,22 +77,28 @@ export function App() {
   const [fahrtDetail, setFahrtDetail] = useState<FahrtDetail | null>(null);
   const [reise, setReise] = useState<Reise | null>(null);
   const [eigenePos, setEigenePos] = useState<{ lat: number; lon: number; genauigkeitM: number } | null>(null);
-  // Laufende Begleitung überdauert einen Neustart der App (z. B. Tipp auf die Mitteilung)
   const [begleitung, setBegleitung] = useState<Reise | null>(() => {
     const r = lesen<Reise | null>("radar.begleitung", null);
     return r && Date.parse(r.ende) > Date.now() - 30 * 60_000 ? r : null;
   });
+  const [begleitungSicht, setBegleitungSicht] = useState(false);
+  const [live, setLive] = useState<LiveStatus>({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
+  const [routeFokus, setRouteFokus] = useState(0);
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [gpsHinweis, setGpsHinweis] = useState<string | null>(null);
   const [geladenUm, setGeladenUm] = useState<number | null>(null);
-  const jetzt = useJetzt();
+  const jetzt = useJetzt(5_000);
   const abbruch = useRef<AbortController | null>(null);
-  const blatt = useBlatt(stufe, setStufe);
 
   useEffect(() => merken("radar.nav", navOffen), [navOffen]);
   useEffect(() => merken("radar.fahrzeuge", fahrzeugeAn), [fahrzeugeAn]);
-  useEffect(() => { merken("radar.begleitung", begleitung); if (begleitung) setTab("route"); }, [begleitung]);
+  useEffect(() => {
+    merken("radar.begleitung", begleitung);
+    if (begleitung) { setTab("route"); setBegleitungSicht(true); } else setLive({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
+  }, [begleitung]);
+  // Tipp auf eine Mitteilung öffnet die Begleitung
+  useEffect(() => { if (new URLSearchParams(location.search).has("begleitung") && begleitung) { setBegleitungSicht(true); setTab("route"); } }, []);
 
   const laden = useCallback(async () => {
     if (!punkt) return;
@@ -146,21 +144,33 @@ export function App() {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         setGpsHinweis(p.coords.accuracy > 200 ? `Standort ungenau (±${Math.round(p.coords.accuracy)} m)` : null);
-        setPunkt({ lat: p.coords.latitude, lon: p.coords.longitude, quelle: "gps" });
-        setHaltAuswahl(null); setFahrtId(null);
+        setPunkt({ lat: p.coords.latitude, lon: p.coords.longitude, quelle: "gps", genauigkeitM: p.coords.accuracy });
+        setHaltAuswahl(null); setFahrtId(null); setTab("radar");
+        if (panel === "zu") setPanel("auf");
       },
       (e) => setGpsHinweis(e.code === e.PERMISSION_DENIED ? "Standort nicht freigegeben. Tippe stattdessen auf die Karte." : "Standort nicht verfügbar. Tippe auf die Karte."),
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 },
     );
   }
 
-  const zeigePanel = () => { if (breit) setPanelOffen(true); else if (stufe === "klein") setStufe("mittel"); };
+  const oeffnen = () => setPanel((p) => (p === "zu" ? "auf" : p));
   const quellen = (tafel ?? daten)?.quellen ?? [];
-  const hinweise = useMemo(() => statusHinweise(quellen), [quellen]);
+  const hinweise = useMemo(() => statusHinweise(quellen).filter((h) => h.schwere !== "info"), [quellen]);
+  const echtzeitAus = quellen.find((q) => q.id === "echtzeit")?.zustand !== "ok";
+  const routerAus = quellen.find((q) => q.id === "router")?.zustand === "ausgefallen";
   const alterSek = geladenUm ? Math.max(0, Math.round((jetzt - geladenUm) / 1000)) : null;
+  const zeigeBegleitung = Boolean(begleitung && begleitungSicht && !fahrtDetail);
 
-  const inhalt = begleitung && tab === "route" && !fahrtDetail ? (
-    <Begleitung reise={begleitung} onBeenden={() => setBegleitung(null)} onPosition={setEigenePos}
+  // Panelkopf: wo bin ich, was sehe ich
+  const kopf = zeigeBegleitung ? { titel: "Begleitung", info: live.schritt ? live.schritt.titel : "läuft" }
+    : fahrtDetail ? { titel: `${fahrtDetail.linie} → ${fahrtDetail.richtung}`, info: VM_NAME[fahrtDetail.verkehrsmittel] }
+    : tab === "radar" ? (haltAuswahl ? { titel: tafel?.halt.name ?? "Haltestelle", info: `${tafel?.ereignisse.length ?? 0} Abfahrten` }
+      : { titel: "In der Nähe", info: punkt ? `${daten?.halte.length ?? 0} Halte · ${minuten} min${alterSek !== null ? ` · vor ${alterSek} s` : ""}` : "Standort wählen" })
+    : tab === "route" ? { titel: "Route", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
+    : { titel: "Info", info: "Legende, Quellen, Einstellungen" };
+
+  const inhalt = zeigeBegleitung ? (
+    <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); }} onPosition={setEigenePos} onLive={setLive}
       onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
   ) : fahrtDetail ? (
     <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => setFahrtId(null)} />
@@ -169,22 +179,59 @@ export function App() {
       daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis}
       onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onFahrt={(id) => setFahrtId(id)} />
   ) : tab === "route" ? (
-    <RouteAnsicht standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
+    <RouteAnsicht key={routeFokus} autoFokus={routeFokus > 0} standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
       onBegleiten={(r) => { setBegleitung(r); setReise(r); }} />
   ) : (
     <InfoAnsicht fahrzeugeAn={fahrzeugeAn} setFahrzeugeAn={setFahrzeugeAn} datenstand={daten?.datenstand ?? null} />
   );
 
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setBegleitungSicht(false); if (panel === "zu") setPanel("auf"); };
+
   return (
-    <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} ${panelOffen ? "panel-offen" : "panel-zu"}`}>
+    <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" ? begleitung ?? reise : null}
         gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos}
         onPunkt={(lat, lon) => { if (tab !== "radar") return; setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null); }}
-        onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); zeigePanel(); }}
-        onFahrt={(id) => { setFahrtId(id); zeigePanel(); }}
+        onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); oeffnen(); }}
+        onFahrt={(id) => { setFahrtId(id); oeffnen(); }}
       />
+
+      {/* Kopfbereich: Suche, Status-Chips, Live-Leiste */}
+      <div className="oben">
+        <div className="suchzeile">
+          {!breit && <span className="suche-logo"><Logo groesse={34} /></span>}
+          <button className="suchfeld" onClick={() => { setTab("route"); setBegleitungSicht(false); setFahrtId(null); setRouteFokus((n) => n + 1); if (panel === "zu") setPanel("auf"); }}>
+            <UiSymbol name="suche" groesse={20} /><span>Wohin?</span>
+          </button>
+        </div>
+        <div className="chips-oben" role="toolbar" aria-label="Status und Schnellfunktionen">
+          <button className={`status-chip ${routerAus ? "rot" : echtzeitAus ? "neutral" : "gruen"}`} onClick={() => tabWahl("info")}
+            title={routerAus ? "Fahrplanauskunft gestört" : echtzeitAus ? "Angezeigt werden Planzeiten" : "Echtzeit aktiv"}>
+            <span className="chip-punkt" />{routerAus ? "Störung" : echtzeitAus ? "Planzeiten" : "Echtzeit"}
+          </button>
+          <button className={`status-chip ${punkt?.quelle === "gps" ? "aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden">
+            <UiSymbol name="standort" groesse={16} />{punkt?.quelle === "gps" ? (punkt.genauigkeitM && punkt.genauigkeitM > 100 ? "ungenau" : "Standort") : "Standort"}
+          </button>
+          <button className={`status-chip ${fahrzeugeAn ? "aktiv lila" : ""}`} aria-pressed={fahrzeugeAn} onClick={() => setFahrzeugeAn(!fahrzeugeAn)}
+            title={fzStatus.hinweis ?? "Fahrzeuge nach Fahrplan"}>
+            <VmSymbol vm="bus" groesse={16} />{fahrzeugeAn ? (fzStatus.anzahl ? `${fzStatus.anzahl}` : "an") : "aus"}
+          </button>
+          {begleitung && (
+            <button className="status-chip aktiv gruen-voll" onClick={() => { setBegleitungSicht(true); setTab("route"); if (panel === "zu") setPanel("auf"); }}>
+              <UiSymbol name="route" groesse={16} />Begleitung
+            </button>
+          )}
+          {live.erinnerungUm && (
+            <button className="status-chip aktiv" onClick={() => { setBegleitungSicht(true); setTab("route"); if (panel === "zu") setPanel("auf"); }}
+              title={`Erinnerung ${live.erinnerungStatus ?? ""}`}>
+              <UiSymbol name="glocke" groesse={16} />{live.erinnerungStatus === "versendet" ? "✓" : uhrzeit(live.erinnerungUm)}
+            </button>
+          )}
+        </div>
+        {begleitung && <LiveLeiste live={live} jetzt={jetzt} onOeffnen={() => { setBegleitungSicht(true); setTab("route"); setFahrtId(null); if (panel === "zu") setPanel("auf"); }} />}
+      </div>
 
       <nav className="navigation" aria-label="Hauptnavigation">
         {breit && (
@@ -192,31 +239,33 @@ export function App() {
             <UiSymbol name={navOffen ? "links" : "rechts"} />
           </button>
         )}
-        {breit && navOffen && <div className="marke"><span className="marke-logo"><UiSymbol name="radar" /></span> Nahverkehr-Radar</div>}
+        {breit && <div className="marke"><Logo groesse={36} />{navOffen && <span>Nahverkehr-Radar</span>}</div>}
         {TABS.map((t) => (
-          <button key={t.id} className={`nav-tab${tab === t.id ? " aktiv" : ""}`} aria-current={tab === t.id ? "page" : undefined}
-            onClick={() => { setTab(t.id); setFahrtId(null); if (breit) setPanelOffen(true); else if (stufe === "klein") setStufe("mittel"); }}>
+          <button key={t.id} className={`nav-tab${tab === t.id && !zeigeBegleitung ? " aktiv" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => tabWahl(t.id)}>
             <UiSymbol name={t.symbol} /><span className="nav-text">{t.name}</span>
           </button>
         ))}
-        <button className={`nav-tab fz-schalter${fahrzeugeAn ? " aktiv-an" : ""}`} aria-pressed={fahrzeugeAn} onClick={() => setFahrzeugeAn(!fahrzeugeAn)}
-          title="Fahrzeuge nach Fahrplan anzeigen">
-          <VmSymbol vm="bus" groesse={22} /><span className="nav-text">Fahrzeuge</span>
-        </button>
       </nav>
 
-      <aside className={`panel${blatt.ziehen ? " zieht" : ""}`} aria-label={TABS.find((t) => t.id === tab)?.name} style={breit ? undefined : blatt.style}>
-        {!breit && <div className="griff" role="button" tabIndex={0} aria-label="Liste größer oder kleiner" {...blatt.griff}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStufe(stufe === "klein" ? "mittel" : stufe === "mittel" ? "gross" : "klein"); }}><span /></div>}
-        {breit && (
-          <button className="panel-schalter" onClick={() => setPanelOffen(!panelOffen)} aria-label={panelOffen ? "Bereich einklappen" : "Bereich ausklappen"} aria-expanded={panelOffen}>
-            <UiSymbol name={panelOffen ? "links" : "rechts"} groesse={18} />
+      <aside className="panel" aria-label={kopf.titel}>
+        <div className="panel-kopf">
+          <button className="panel-kopf-text" onClick={() => setPanel(panel === "zu" ? "auf" : "zu")} aria-expanded={panel !== "zu"} aria-controls="panel-inhalt">
+            <span className="panel-titel">{kopf.titel}</span>
+            <span className="panel-info">{kopf.info}</span>
           </button>
-        )}
-        <div className="panel-inhalt">
+          {panel !== "zu" && (
+            <button className="panel-knopf" onClick={() => setPanel(panel === "gross" ? "auf" : "gross")} aria-label={panel === "gross" ? "Bereich verkleinern" : "Bereich vergrößern"}>
+              <UiSymbol name={panel === "gross" ? "verkleinern" : "vergroessern"} groesse={18} />
+            </button>
+          )}
+          <button className="panel-knopf haupt" onClick={() => setPanel(panel === "zu" ? "auf" : "zu")} aria-expanded={panel !== "zu"}
+            aria-label={panel === "zu" ? (breit ? "Bereich ausklappen" : "Liste anzeigen") : (breit ? "Bereich einklappen" : "Karte anzeigen")}>
+            <UiSymbol name={panel === "zu" ? (breit ? "rechts" : "hoch") : (breit ? "links" : "runter")} groesse={20} />
+          </button>
+        </div>
+        <div className="panel-inhalt" id="panel-inhalt" hidden={panel === "zu"} key={`${kopf.titel}|${tab}|${fahrtId ?? ""}`}>
           {hinweise.map((h, i) => <p key={i} className={`hinweis ${h.schwere}`} role={h.schwere === "fehler" ? "alert" : "status"}>{h.text}</p>)}
           {fehler && <p className="hinweis fehler" role="alert">{fehler} <button className="link" onClick={() => { setFehler(null); void laden(); }}>Erneut versuchen</button></p>}
-          {fahrzeugeAn && fzStatus.hinweis && tab === "radar" && <p className="hinweis info klein">{fzStatus.hinweis}</p>}
           {inhalt}
         </div>
       </aside>

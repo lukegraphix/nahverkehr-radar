@@ -96,7 +96,55 @@ export async function faelligeVersenden(db: pg.Pool, senden: PushSender, jetzt: 
 /** Löscht Erinnerungen samt Push-Ziel spätestens 24 h nach Reiseende (MODELL.md: Fahrtalarm Ende der Reise + max. 24 h). */
 export async function aufraeumen(db: pg.Pool, jetzt: Date): Promise<number> {
   const r = await db.query("DELETE FROM wache WHERE loeschen_nach < $1", [jetzt]);
-  // Push-Ziele nach Versand nicht länger als nötig aufbewahren
-  await db.query("UPDATE wache SET abo_endpoint = NULL, abo_p256dh = NULL, abo_auth = NULL WHERE status <> 'geplant' AND abo_endpoint IS NOT NULL AND reise_ende < $1", [jetzt]);
+  // Push-Ziele nach der Reise nicht länger als nötig aufbewahren (Live-Updates brauchen sie bis Reiseende)
+  await db.query("UPDATE wache SET abo_endpoint = NULL, abo_p256dh = NULL, abo_auth = NULL WHERE abo_endpoint IS NOT NULL AND reise_ende < $1::timestamptz - interval '30 minutes'", [jetzt]);
   return r.rowCount ?? 0;
+}
+
+/**
+ * Live-Updates versenden (Opt-in): gleiches tag je Reise, damit jede Mitteilung die vorige ersetzt.
+ * Schritte, deren Zeit mehr als 3 min vorbei ist (Worker lag still), entfallen statt verspätet zu kommen.
+ */
+export async function liveVersenden(db: pg.Pool, senden: PushSender, jetzt: Date): Promise<{ versendet: number; entfallen: number }> {
+  const erg = { versendet: 0, entfallen: 0 };
+  for (;;) {
+    const c = await db.connect();
+    try {
+      await c.query("BEGIN");
+      const l = (await c.query<{ wache_id: string; nr: number; zeit: Date; titel: string; text: string; abo_endpoint: string | null; abo_p256dh: string | null; abo_auth: string | null; status: string; reise_ende: Date }>(
+        `SELECT l.wache_id, l.nr, l.zeit, l.titel, l.text, w.abo_endpoint, w.abo_p256dh, w.abo_auth, w.status, w.reise_ende
+           FROM wache_live l JOIN wache w ON w.id = l.wache_id
+          WHERE l.status = 'geplant' AND l.zeit <= $1 ORDER BY l.zeit LIMIT 1 FOR UPDATE OF l SKIP LOCKED`, [jetzt])).rows[0];
+      if (!l) { await c.query("COMMIT"); break; }
+      const zuSpaet = jetzt.getTime() - l.zeit.getTime() > 3 * 60_000;
+      if (zuSpaet || w_ohneAbo(l) || l.status === "abgebrochen") {
+        await c.query("UPDATE wache_live SET status = 'entfallen' WHERE wache_id = $1 AND nr = $2", [l.wache_id, l.nr]);
+        await c.query("COMMIT");
+        erg.entfallen++;
+        continue;
+      }
+      let status = "versendet";
+      try {
+        const ttl = Math.max(60, Math.round((l.reise_ende.getTime() - jetzt.getTime()) / 1000) + 600);
+        const r = await senden({ endpoint: l.abo_endpoint!, keys: { p256dh: l.abo_p256dh!, auth: l.abo_auth! } },
+          JSON.stringify({ titel: l.titel, text: l.text, url: "/?begleitung=1", tag: `live-${l.wache_id}`, leise: true }), ttl);
+        if (r.status >= 400) status = "fehlgeschlagen";
+      } catch {
+        status = "fehlgeschlagen";
+      }
+      await c.query("UPDATE wache_live SET status = $3, versendet_um = CASE WHEN $3 = 'versendet' THEN now() END WHERE wache_id = $1 AND nr = $2", [l.wache_id, l.nr, status]);
+      await c.query("COMMIT");
+      if (status === "versendet") erg.versendet++;
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+  return erg;
+}
+
+function w_ohneAbo(l: { abo_endpoint: string | null; abo_p256dh: string | null; abo_auth: string | null }) {
+  return !l.abo_endpoint || !l.abo_p256dh || !l.abo_auth;
 }

@@ -74,6 +74,11 @@ const UI: Record<string, string> = {
   schliessen: `<path d="M6 6l12 12M18 6 6 18"/>`,
   ebenen: `<path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5"/>`,
   suche: `<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>`,
+  glocke: `<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>`,
+  hoch: `<path d="M6 15l6-6 6 6"/>`,
+  runter: `<path d="M6 9l6 6 6-6"/>`,
+  vergroessern: `<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>`,
+  verkleinern: `<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>`,
 };
 export function UiSymbol({ name, groesse = 22 }: { name: keyof typeof UI | string; groesse?: number }) {
   return (
