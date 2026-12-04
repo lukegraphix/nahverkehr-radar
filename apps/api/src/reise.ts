@@ -60,7 +60,8 @@ export function anweisungen(steps: MotisStep[] | undefined, ziel: string): { tex
   const z: A[] = [];
   for (const x of roh) {
     const l = z.at(-1);
-    if (l && x.art === "weiter" && l.art !== "ebene") { l.m += x.m; if (x.strasse) l.strasse = l.strasse || x.strasse; continue; }
+    // Geradeaus zusammenfassen, solange die Straße gleich bleibt (oder unbenannt ist); Straßenwechsel = neuer Schritt
+    if (l && x.art === "weiter" && l.art !== "ebene" && (!x.strasse || !l.strasse || x.strasse === l.strasse)) { l.m += x.m; if (x.strasse) l.strasse = l.strasse || x.strasse; continue; }
     if (l && l.art === "abbiegen" && l.m < 15 && x.art !== "ebene") { l.m += x.m; l.strasse = x.strasse || l.strasse; continue; }
     z.push({ ...x });
   }

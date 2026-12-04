@@ -101,6 +101,13 @@ describe("anweisungen", () => {
       { text: "Ziel: Leipzig Hbf", distanzM: 0 },
     ]);
   });
+  it("Straßenwechsel beim Geradeausgehen bleibt als eigener Schritt", () => {
+    expect(anweisungen([
+      { relativeDirection: "DEPART", distance: 100, streetName: "Pfennigbrücke" },
+      { relativeDirection: "CONTINUE", distance: 300, streetName: "Hauptstraße" },
+    ], "Ziel").map((x) => x.text)).toEqual(["Losgehen auf Pfennigbrücke", "Weiter auf Hauptstraße", "Ziel: Ziel"]);
+  });
+
   it("Platzhalter START/END werden ersetzt", async () => {
     const { platzhalterErsetzen } = await import("./reise.ts");
     expect(platzhalterErsetzen({ a: { name: "END" }, t: "Ziel: END" }, null, "Karl-Liebknecht-Straße 50")).toEqual({ a: { name: "Karl-Liebknecht-Straße 50" }, t: "Ziel: Karl-Liebknecht-Straße 50" });
