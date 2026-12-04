@@ -6,7 +6,7 @@
 #
 # Layout: $RADAR_DATA/aktiv -> snapshots/<neu>, $RADAR_DATA/vorher -> snapshots/<alt>
 # Der Router (und später der Haltestellenindex) liest immer über "aktiv".
-# Nach dem Umschalten muss der Router neu gestartet werden.
+# Nach dem Umschalten den Router neu starten: docker compose restart router (ca. 4 s)
 set -euo pipefail
 RADAR_DATA=${RADAR_DATA:-$HOME/radar-data}
 cd "$RADAR_DATA"

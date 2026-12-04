@@ -112,7 +112,7 @@ Ergebnis ✅: **HTTP 500** nach 2,1 s. Der Body ist JSON: `{"api_version":"2.04"
 | A3 | SIRI-ET-Bahndaten als Fernverkehrsquelle bewerten, falls GTFS-RT keine ICE/IC-Prognosen liefert | Claude | Fernverkehr-Abnahme |
 | A4 | Live-Server: freier RAM, Platte, I/O und Backupplatz | Betreiber (Zugang) | Paket 6 |
 | A5 | DBF: Image-Digest und Konfiguration der laufenden Instanz, `COPYING` prüfen | Betreiber + Claude | Pinnen in Paket 2 |
-| A6 | Platz auf dem Entwicklungsrechner: Volume erweitern, falls der Import aus Paket 1 > ~50 GB braucht | Betreiber | Paket 1 |
+| A6 | Platz auf dem Entwicklungsrechner: Volume erweitern, falls der Import aus Paket 1 > ~50 GB braucht | Betreiber | ✅ erledigt 04.12.2026: LV per `lvextend -r` auf 194 GB, 132 GB frei (0004) |
 
 Bis A1/A2 erledigt sind, laufen Entwicklung und CI mit synthetischen Fixtures. Die Adapter für DELFI-GTFS und GTFS-RT bleiben deaktiviert und melden „Quelle nicht konfiguriert“ (`DELFI_GTFS_URL`, `DELFI_RT_URL` leer).
 

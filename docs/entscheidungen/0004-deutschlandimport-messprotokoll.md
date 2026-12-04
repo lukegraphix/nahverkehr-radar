@@ -80,6 +80,14 @@ Die ersten Abfragen nach dem Start sind langsamer (erste Route 3,8 s). Das bleib
 
 Die Unterbrechung beim Wechsel liegt also bei rund 6 s. Für unterbrechungsfreies Umschalten wäre ein zweiter Router auf eigenem Port nötig, allerdings mit doppeltem RAM. Das bewertet Paket 6.
 
+## 6a. Router als Compose-Dienst ✅
+- Image `nahverkehr-radar/router:motis-v2.11.4` aus `infra/router/container/` (MOTIS-Release per sha256 geprüft). Build 54 s, 343 MB.
+- `compose.yaml`: Dienst `router` mit `restart: unless-stopped`, schreibgeschütztem Container-Dateisystem, `mem_limit` 9g, Healthcheck `/api/v1/health`. Der Datenstand kommt über `ROUTER_DATA_DIR` (Link `aktiv`). Er muss beschreibbar eingehängt sein, weil LMDB (Kacheln, Linienverläufe) Lock-Dateien anlegt. Schreibgeschützt bricht der Start mit „loading tiles failed: Read-only file system“ ab.
+- `compose.dev.yaml` bindet den Port nur an `127.0.0.1:8091`.
+- Gemessen: Start bis bereit 4 s, `healthy`, 4,3 GiB RAM nach dem Start. Smoke-Test bestanden.
+- Umschalten mit `aktivieren.sh` + `docker compose restart router`, getestet mit einer Hardlink-Kopie in beide Richtungen: jeweils 3,9 s, der richtige Stand war eingehängt, Smoke-Test bestanden.
+- Der Router startet jetzt nach einem Neustart der VM von selbst (Docker-Dienst `enabled`). Die vorübergehende User-Unit `radar-motis` ist abgelöst.
+
 ## 7. Echtzeit (Prognosen) – technisch kompatibel, rechtlich noch offen
 Ein einzelner Abruf von `https://realtime.gtfs.de/realtime-free.pb` (04.12.2026 14:23, 23,5 MB, 22 s):
 
@@ -103,7 +111,8 @@ Damit passen gtfs.de-Sollplan und gtfs.de-Echtzeit zusammen. Der Strom ist aber 
 | **zwei Datenstände + Eingangsdaten** | **≈ 51 GB**, gemessen: 16 GB frei (84 % belegt) |
 | ein Stand + Eingangsdaten (Normalbetrieb) | 39 GB frei (59 % belegt) |
 
-- **A6 aus 0001 ist ausgelöst:** Zwei Stände brauchen mehr als 50 GB. Für regelmäßige Updates mit Rücksprung und Puffer sollte das Volume um mindestens 50 GB wachsen, oder `~/radar-data` kommt auf ein eigenes Datenvolume. Entscheidung durch den Betreiber.
+- **A6 aus 0001 war ausgelöst** (zwei Stände > 50 GB) und ist erledigt: Die virtuelle Platte war bereits 200 GB groß, das LV nutzte nur 98,5 GB. Der Betreiber hat es am 04.12.2026 mit `sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv` auf 194 GB erweitert, jetzt 132 GB frei (29 %).
+- **Live-Server (Angabe des Betreibers, ungeprüft):** ca. 150 GB, davon 57,7 GB frei, 16 GB RAM, Nextcloud ~3 GB. Ein Stand (23 GB) passt, ein Import dort nicht (10,5 GB RAM). Plan: auf dem Entwicklungsrechner importieren, den geprüften Stand per `rsync` übertragen, den Rücksprung-Stand nur auf dem Entwicklungsrechner halten.
 - RAM: Import und Server laufen **nicht gleichzeitig** auf dem Entwicklungsrechner, sonst wären es ca. 10,5 + 5–7 GB. Updates laufen deshalb als Import → Umschalten → Neustart, oder der Import findet auf einem anderen Rechner statt (DATEN.md, Betreiberbedarf).
 - Wöchentliches Update: Der nächste gtfs.de-Stand misst den echten Update-Pfad (Wiederverwendung von OSM-Teilen bei neuem GTFS).
 - ❓ Kapazität des Live-Servers (A4) für 23 GB + ~7 GB RAM im Betrieb.
@@ -128,9 +137,11 @@ python3 -I apps/worker/scripts/stand_pruefen.py /tmp/profil.json
 systemd-run --user --unit=radar-import-<stand> --working-directory=$PWD --collect \
   bash infra/router/import.sh <stand> ~/radar-data/downloads/germany-<datum>.osm.pbf ~/radar-data/downloads/gtfs-de-full-<datum>.zip
 
-# Aktivieren, Server, Smoke-Test, Rücksprung
+# Aktivieren, Router (Compose), Smoke-Test, Rücksprung
 infra/router/aktivieren.sh <stand>
-systemctl --user stop radar-motis; systemd-run --user --unit=radar-motis --working-directory=$HOME/radar-data/aktiv --collect ~/radar-data/motis/v2.11.4/motis server
+echo "ROUTER_DATA_DIR=$HOME/radar-data/aktiv/data" > .env   # einmalig, .env bleibt außerhalb von Git
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build router
+docker compose restart router   # nach jedem Umschalten
 python3 -I infra/router/smoke.py
 infra/router/aktivieren.sh --zurueck
 
@@ -144,7 +155,7 @@ python3 -I -m unittest discover -s tests/worker -v
 ```
 
 ## 10. Nächste Arbeit
-1. **Betreiber:** Plattenplatz entscheiden (A6), Kapazität des Live-Servers (A4).
-2. **Paket 1 Rest:** Update mit dem nächsten gtfs.de-Stand messen. Compose-Dienst `router` mit diesem Profil anlegen (Port nur intern).
+1. **Betreiber:** Kapazität des Live-Servers bestätigen, sobald ein Zugang für Paket 6 besteht (A4).
+2. **Paket 1 Rest:** Update mit dem nächsten gtfs.de-Stand messen (wiederverwendete OSM-Teile, Dauer, RAM).
 3. **Paket 2:** API über MOTIS (`stoptimes`, `plan`, `geocode`) mit Fernverkehrserkennung über die Gattung, Haltestellen-Zuordnung über Name + Koordinate, DBF-Adapter für RE/RB-Echtzeit.
 4. **Echtzeit:** Lizenzliste je Betreiber für den gtfs.de-Strom erstellen, danach als zuschaltbare Quelle mit Positivliste anbinden.

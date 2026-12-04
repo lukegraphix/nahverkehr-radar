@@ -1,0 +1,26 @@
+# Nahverkehr-Radar – Dienste. Wird in den Paketen 1–2 schrittweise ergänzt (app, worker, db).
+# Ports nur über compose.dev.yaml (Loopback) bzw. Coolify freigeben.
+name: nahverkehr-radar
+
+services:
+  router:
+    build: infra/router/container
+    image: nahverkehr-radar/router:motis-v2.11.4
+    restart: unless-stopped
+    user: "${RADAR_UID:-1000}:${RADAR_GID:-1000}"
+    # Aktiver Datenstand (Link "aktiv" aus infra/router/aktivieren.sh). Nach dem Umschalten:
+    #   docker compose restart router
+    volumes:
+      - ${ROUTER_DATA_DIR:?ROUTER_DATA_DIR setzen, z. B. ~/radar-data/aktiv/data}:/data   # beschreibbar: LMDB (Kacheln, Linienverläufe) legt Lock-Dateien an
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/motis:uid=${RADAR_UID:-1000},gid=${RADAR_GID:-1000}
+    mem_limit: ${ROUTER_MEM_LIMIT:-9g}
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 60s
