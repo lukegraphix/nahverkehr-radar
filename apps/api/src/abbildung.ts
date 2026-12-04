@@ -1,6 +1,10 @@
 /** Reine Abbildung Router-Antwort -> Vertrag. Ohne I/O, damit sie mit synthetischen Beispielen testbar ist. */
 import { verkehrsmittelAus, type Ereignis, type FahrtDetail, type FahrtHalt, type QuellenId, type Zeitwert } from "@radar/contracts";
 import type { MotisLeg, MotisPlace, MotisStopTime } from "./motis.ts";
+import { verlaufBereinigen } from "./geometrie.ts";
+
+/** Verläufe von Bus und Tram werden von Stichwegen bereinigt (0007). */
+export const ohneStichwege = (vm: string) => vm === "bus" || vm === "tram";
 
 /** Steig je (Router-)Halt-ID aus dem eigenen Index; MOTIS liefert für diesen Feed keinen track. */
 export type SteigLookup = (stopId: string) => string | null;
@@ -81,14 +85,16 @@ export function fahrtAus(leg: MotisLeg, steig: SteigLookup, jetzt: Date): Omit<F
   const linie = leg.routeShortName || leg.displayName || "";
   // Ein gerouteter Verlauf hat deutlich mehr Punkte als Halte (0004: S6 698 Punkte / 12 Halte).
   const herkunft = leg.legGeometry.length > halte.length * 2 ? "geroutet" : "schematisch";
+  const vm = verkehrsmittelAus(leg.mode, linie);
+  const bereinigt = verlaufBereinigen(leg.legGeometry.points, leg.legGeometry.precision, herkunft === "geroutet" && ohneStichwege(vm));
   return {
     fahrtId: leg.tripId ?? "",
     linie,
-    verkehrsmittel: verkehrsmittelAus(leg.mode, linie),
+    verkehrsmittel: vm,
     richtung: leg.headsign ?? leg.to.name,
     betreiber: leg.agencyName ?? "",
     ausfall: Boolean(leg.cancelled),
     halte,
-    verlauf: { polyline: leg.legGeometry.points, praezision: leg.legGeometry.precision, herkunft },
+    verlauf: { polyline: bereinigt.polyline, praezision: leg.legGeometry.precision, herkunft },
   };
 }

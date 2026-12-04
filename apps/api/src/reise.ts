@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import {
   verkehrsmittelAus, type Abschnitt, type FahrzeugAbschnitt, type Ort, type Reise, type Umstieg, type Verkehrsmittel,
 } from "@radar/contracts";
-import { zeitwert, type SteigLookup } from "./abbildung.ts";
+import { ohneStichwege, zeitwert, type SteigLookup } from "./abbildung.ts";
+import { verlaufBereinigen } from "./geometrie.ts";
 import type { MotisPlace } from "./motis.ts";
 
 export interface MotisPlanLeg {
@@ -60,11 +61,14 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
     const linie = l.routeShortName || l.displayName || "";
     const halte = (l.intermediateStops?.length ?? 0) + 2;
     const echt = l.realTime;
+    const vm = verkehrsmittelAus(l.mode, linie);
+    const geroutet = l.legGeometry.length > halte * 2;
+    const bereinigt = verlaufBereinigen(l.legGeometry.points, l.legGeometry.precision, geroutet && ohneStichwege(vm));
     return {
       art: "fahrt",
       fahrtId: l.tripId,
       linie,
-      verkehrsmittel: verkehrsmittelAus(l.mode, linie),
+      verkehrsmittel: vm,
       richtung: l.headsign ?? l.to.name,
       betreiber: l.agencyName ?? "",
       einstieg: {
@@ -77,7 +81,7 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
       },
       zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null })),
       ausfall: Boolean(l.cancelled),
-      verlauf: { polyline: l.legGeometry.points, praezision: l.legGeometry.precision, herkunft: l.legGeometry.length > halte * 2 ? "geroutet" : "schematisch" },
+      verlauf: { polyline: bereinigt.polyline, praezision: l.legGeometry.precision, herkunft: geroutet ? "geroutet" : "schematisch" },
     };
   });
 
@@ -168,10 +172,11 @@ export function fahrzeugAus(t: MotisMapTrip): FahrzeugAbschnitt | null {
   const trip = t.trips[0];
   if (!trip) return null;
   const linie = trip.displayName ?? "";
+  const vm = verkehrsmittelAus(t.mode, linie);
   return {
-    fahrtId: trip.tripId, linie, verkehrsmittel: verkehrsmittelAus(t.mode, linie),
+    fahrtId: trip.tripId, linie, verkehrsmittel: vm,
     von: { name: t.from.name, lat: t.from.lat, lon: t.from.lon }, nach: { name: t.to.name, lat: t.to.lat, lon: t.to.lon },
-    abfahrt: t.departure, ankunft: t.arrival, typ: t.realTime ? "prognose" : "soll", polyline: t.polyline, praezision: 5,
+    abfahrt: t.departure, ankunft: t.arrival, typ: t.realTime ? "prognose" : "soll", polyline: verlaufBereinigen(t.polyline, 5, ohneStichwege(vm)).polyline, praezision: 5,
   };
 }
 export type { MotisGeo, MotisMapTrip };

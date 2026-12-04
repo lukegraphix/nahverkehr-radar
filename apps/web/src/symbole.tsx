@@ -41,14 +41,25 @@ export function VmSymbol({ vm, groesse = 20, titel }: { vm: Verkehrsmittel | "fu
   );
 }
 
-/** Rundes Kartenbild: farbiger Kreis mit weißem Fahrzeugsymbol (für Halte und Fahrzeuge). */
+/**
+ * Kartenbild für Halte (Kreis) und Fahrzeuge (abgerundetes Quadrat) mit weißem Fahrzeugsymbol.
+ * S-Bahn und U-Bahn zeigen stattdessen direkt das bekannte Schild: grüner Kreis mit S, blaues Quadrat mit U.
+ */
 export function kartenbildSvg(vm: Verkehrsmittel | "fuss", form: "kreis" | "fahrzeug", px = 64): string {
   const f = VM_FARBE[vm];
+  const kopf = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 64 64">`;
+  if (vm === "s_bahn" || vm === "u_bahn") {
+    const rand = vm === "s_bahn"
+      ? `<circle cx="32" cy="32" r="29" fill="#ffffff"/>`
+      : `<rect x="3" y="3" width="58" height="58" rx="13" fill="#ffffff"/>`;
+    // Symbol 24er-Raster (Schild füllt 2,5–21,5) auf 6–58 skalieren
+    return `${kopf}${rand}<g transform="translate(-1.4 -1.4) scale(2.7)">${fuellen(SYMBOL_PFADE[vm], f, "#ffffff")}</g></svg>`;
+  }
   const innen = fuellen(SYMBOL_PFADE[vm], "#ffffff", f);
   const grund = form === "kreis"
     ? `<circle cx="32" cy="32" r="27" fill="${f}" stroke="#ffffff" stroke-width="5"/>`
     : `<rect x="5" y="5" width="54" height="54" rx="16" fill="${f}" stroke="#ffffff" stroke-width="5"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 64 64">${grund}<g transform="translate(16 16) scale(1.333)">${innen}</g></svg>`;
+  return `${kopf}${grund}<g transform="translate(16 16) scale(1.333)">${innen}</g></svg>`;
 }
 
 /** Einfache Bediensymbole (Linien, currentColor). */

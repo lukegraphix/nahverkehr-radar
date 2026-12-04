@@ -1,3 +1,4 @@
+import http from "node:http";
 /**
  * Schmaler Client für den internen MOTIS-Router. Nur Felder, die die API wirklich nutzt.
  * Das MOTIS-Schema verlässt diesen Dienst nie (PLAN.md: API verbirgt interne Router-Schemata).
@@ -51,22 +52,33 @@ export class RouterFehler extends Error {
 }
 
 export class Motis {
+  private readonly agent = new http.Agent({ keepAlive: true, maxSockets: 16, timeout: 30_000 });
   private gesundUm = 0;
   private gesund = false;
 
   constructor(private readonly basis: string, private readonly timeoutMs = 4000) {}
 
-  private async hole<T>(pfad: string, params: Record<string, string | number | boolean>): Promise<T> {
+  /**
+   * Interner Router über node:http mit eigenem Keep-Alive-Pool. Nodes eingebautes fetch (undici) brach
+   * beim Schließen von Keep-Alive-Verbindungen durch MOTIS mit einer nicht abfangbaren Assertion ab
+   * und beendete den Prozess (0007).
+   */
+  private hole<T>(pfad: string, params: Record<string, string | number | boolean>): Promise<T> {
     const url = new URL(pfad, this.basis);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
-    let r: Response;
-    try {
-      r = await fetch(url, { signal: AbortSignal.timeout(this.timeoutMs) });
-    } catch (e) {
-      throw new RouterFehler(`Router nicht erreichbar: ${(e as Error).name}`);
-    }
-    if (!r.ok) throw new RouterFehler(`Router antwortet ${r.status}`, r.status);
-    return (await r.json()) as T;
+    return new Promise<T>((ok, fehler) => {
+      const req = http.get(url, { agent: this.agent, headers: { accept: "application/json" } }, (res) => {
+        const teile: Buffer[] = [];
+        res.on("data", (c: Buffer) => teile.push(c));
+        res.on("error", () => fehler(new RouterFehler("Router-Antwort abgebrochen")));
+        res.on("end", () => {
+          if ((res.statusCode ?? 500) >= 400) return fehler(new RouterFehler(`Router antwortet ${res.statusCode}`, res.statusCode));
+          try { ok(JSON.parse(Buffer.concat(teile).toString("utf8")) as T); } catch { fehler(new RouterFehler("Router-Antwort unlesbar")); }
+        });
+      });
+      req.setTimeout(this.timeoutMs, () => req.destroy(new Error("Timeout")));
+      req.on("error", (e) => fehler(new RouterFehler(`Router nicht erreichbar: ${e.message}`)));
+    });
   }
 
   async abfahrten(stopId: string, zeit: Date, fensterSek: number, ankunft = false): Promise<MotisStopTime[]> {
