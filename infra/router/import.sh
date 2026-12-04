@@ -27,6 +27,7 @@ cd "$ziel"
 ln -sfn "$osm" germany.osm.pbf
 ln -sfn "$gtfs" gtfs.zip
 ln -sfn "$MOTIS_DIR/tiles-profiles" tiles-profiles
+ln -sfn "$MOTIS_DIR/ui" ui
 cp "$repo/infra/router/config.de.yml" config.yml
 {
   echo "stand=$name"

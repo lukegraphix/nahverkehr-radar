@@ -107,7 +107,7 @@ Ergebnis ✅: **HTTP 500** nach 2,1 s. Der Body ist JSON: `{"api_version":"2.04"
 
 | # | Was | Wer | Blockiert |
 |---|---|---|---|
-| A1 | Konto auf opendata-oepnv.de anlegen, Lizenzdialog des GTFS-Downloads sichern (Lizenzname, Attribution) | Betreiber | Paket 1 (DE-Import) |
+| A1 | Konto auf opendata-oepnv.de anlegen, Lizenzdialog des GTFS-Downloads sichern (Lizenzname, Attribution) | Betreiber | ~~Paket 1~~ blockiert nicht mehr: Sollfahrplan vorerst von gtfs.de ([0003](0003-sollfahrplan-gtfs-de.md)); Aktivierungsmail bis 04.12.2026 nicht erhalten |
 | A2 | GTFS-RT Trip Updates: Bezugsweg über Mobilithek klären (Konto/Abo, URL, Intervall, Lizenz, passender Sollstand) | Betreiber + Claude | Prognosen in Paket 1/2 |
 | A3 | SIRI-ET-Bahndaten als Fernverkehrsquelle bewerten, falls GTFS-RT keine ICE/IC-Prognosen liefert | Claude | Fernverkehr-Abnahme |
 | A4 | Live-Server: freier RAM, Platte, I/O und Backupplatz | Betreiber (Zugang) | Paket 6 |

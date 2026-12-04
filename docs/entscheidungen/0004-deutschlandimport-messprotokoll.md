@@ -1,0 +1,150 @@
+# 0004 – Deutschlandimport: Messprotokoll (Paket 1)
+
+- **Datum:** 04.12.2026, 14:17–16:10 MEZ
+- **Branch:** `feature/daten-import`
+- **Host:** dem Entwicklungsrechner (8 vCPU, 15 GiB RAM, 4 GiB Swap, LVM-Root 97 GB; parallel laufen andere Container)
+- **Datenstand:** `20261204-gtfsde` = OSM Deutschland vom 04.12.2026 + gtfs.de `de_full` vom 28.11.2026 ([0003](0003-sollfahrplan-gtfs-de.md))
+- **Router:** MOTIS v2.11.4 (`motis-linux-amd64.tar.bz2`, sha256 `b521bb29c961a3b994ff4dac663778ba64fee7b4cfaf3f2b20ff1d5e1d15e0dc`), Profil `infra/router/config.de.yml`
+- **Legende:** ✅ gemessen · 📄 laut Quelle · ❓ offen
+
+## 1. Ergebnis
+✅ Der vollständige Deutschlandimport ist durchgelaufen. Der Router beantwortet alle Abnahmefälle aus ABNAHME.md, die sich ohne App prüfen lassen (Abschnitt 5). Umschalten und Rücksprung zwischen zwei Datenständen funktionieren. Offen für das Release bleiben der Plattenplatz (A6) und die Echtzeit (Abschnitt 7).
+
+## 2. Eingangsdaten ✅
+| Datei | Größe | Download | Prüfung |
+|---|---|---|---|
+| `germany-latest.osm.pbf` (Geofabrik, Stand 04.12.2026 02:19 UTC) | 4.896.300.076 B | 1.668 s (~2,9 MB/s) | MD5 `996884ea17d82334f1a1f8740915342b` = Geofabrik-`.md5` |
+| gtfs.de `de_full` `latest.zip` (Last-Modified 28.11.2026) | 350.755.309 B | 64,5 s | sha256 beginnt mit `dbf6d4d7ce20db64` |
+
+## 3. Fahrplanprofil ✅
+Erzeugt mit `apps/worker/scripts/gtfs_profil.py` (117 s, 0,65 GB RSS) und geprüft mit `stand_pruefen.py`: **bestanden**.
+
+| Kennzahl | Wert |
+|---|---|
+| Betreiber (`agency.txt`) | 548 |
+| Stationen / Steige | 250.835 / 443.063 |
+| Linien | 24.947, davon Bus 23.192, Bahn 1.159, Tram 424, U-Bahn 104, Fähre 59, Seilbahnen 9 |
+| Fahrten | 2.383.157, davon Bus 1.901.027, Tram 225.993, Bahn 147.050, U-Bahn 96.763, Fähre 7.709 |
+| Halteereignisse (`stop_times`) | 49.419.875 |
+| Gültig | 28.11.2026 – 28.12.2026 (31 Tage). Am stärksten Werktag 857.036 Fahrten, an Sonntagen ca. 256.000–375.000 |
+| Fernverkehr | ICE 51 Linien, IC 25, EC 22, EN 8, ECE 6, RJ/RJX 8, NJ 2. Betreiber u. a. DB Fernverkehr (67), ÖBB, SBB, ČD, PKP |
+| Späteste Zeit | 67:40 (Fahrten über mehrere Betriebstage) |
+| Halte außerhalb des DE-Rechtecks | 3.806 (grenzüberschreitende Linien) |
+| Datenfehler | 0 Fahrten ohne Halte, 0 ohne Betriebstag, 0 Halte ohne Zeit |
+
+**Befunde zum Feedformat** (wichtig für Paket 2):
+- `trips.txt` enthält nur `route_id, service_id, trip_id`. Es gibt **keine Zugnummer** (`trip_short_name`) und kein `trip_headsign`. Das Fahrtziel steht in `stop_headsign`. Für den Abgleich mit DBF (Zugnummer + Gattung + Planzeit + Halt) muss Paket 2 deshalb über Linie, Planzeit, Halt und Ziel zuordnen.
+- `stops.txt` hat kurze gtfs.de-IDs (`3dkk`) und **keine DHID**. MOTIS stellt den Datensatz-Tag voran (`de_…`). Diese IDs sind nicht über Feedstände hinweg garantiert. Favoriten und Reisen dürfen sie nicht dauerhaft speichern. Stattdessen Name + Koordinate speichern und beim Laden neu zuordnen (Paket 2).
+- Alle Bahnlinien haben `route_type 2`. MOTIS meldet daher ICE/IC als `REGIONAL_RAIL`. Die API muss Fernverkehr über die Gattung im Liniennamen (`ICE`, `IC`, `EC` …) erkennen.
+- `attributions.txt` nennt DELFI e.V., gtfs.de und „OpenStreetMap contributors“. Die Quellenseite (Paket 7) muss alle drei aufführen.
+
+## 4. MOTIS-Import ✅
+`infra/router/import.sh` (systemd-User-Unit, RAM-Grenze `MemoryMax=11G`, `MemorySwapMax=2G`):
+
+| Messgröße | Wert |
+|---|---|
+| Dauer gesamt | **56:57 min** (14:45:27 – 15:44:22). Straßennetz, Fußwege, Fahrplan und Adressen waren nach ca. 15 min fertig, den Rest brauchten Linienverläufe und Kacheln |
+| Spitzen-RAM (max RSS MOTIS) | **10,47 GiB** (10.975.768 kB), knapp unter der 11G-Grenze |
+| Systemdruck | min. 7,5 GiB verfügbar (15:41), Swap bis 3,2 GiB. andere Container auf dem Host blieben `healthy`, die App antwortete während des Imports mit HTTP 200 in 0,26 s |
+| Datenstand `data/` | **23 GB** (24.508.694.072 B): Kacheln 7,7 G, Linienverläufe 4,5 G, Straßengraph `osr` 4,5 G, Adressen 2,6 G, Way-Matches 1,2 G, Fahrplan `tt` + `tt_ext` 2,2 G |
+| Erneuter Import mit unveränderten Eingaben | 0,8 s. MOTIS erkennt die Eingaben per Hash und baut nichts neu |
+| Kopie eines Stands | 84 s |
+
+## 5. Router-Server und Abnahmefälle ✅
+`motis server` auf `127.0.0.1:8091` (nur lokal). Der Start dauert **4–6 s**. RAM im Betrieb **5,0 GB** direkt nach dem Start, 7,4 GB nach den Tests (cgroup-Wert inkl. Seitencache der eingeblendeten Dateien).
+
+Ergebnis von `python3 -I infra/router/smoke.py` (Abfragezeit Mo 07.12.2026 08:00 MEZ, warme Zeiten): **bestanden**.
+
+| Fall (ABNAHME.md) | Ergebnis | Antwortzeit |
+|---|---|---|
+| Weißenfels Bahnhof | S6, RE15, RE16, RB25, RB76 | 2 ms |
+| Weißenfels, Markt (PVG-Bus) | Linien 201–209 | 3 ms |
+| Leipzig Augustusplatz (Tram) | Linien 4, 7, 8, 10–12, 14–16 | 3 ms |
+| Leipzig Hbf (Fernverkehr) | ICE 11/28/50, IC 55, EC 97, FLX10, RE/RB | 2 ms |
+| Berlin Alexanderplatz | S3/5/7/9, U2/U5/U8 | 3 ms |
+| München Marienplatz (U-Bahn) | S1–S8, U3, U6 | 2 ms |
+| Ländlicher Bus außerhalb Mitteldeutschlands: Schönecken (Eifel) | 440, 441, 442, 497 RufBus | 2 ms |
+| Regionalfahrt Weißenfels → Leipzig Hbf | 39 min, direkt mit der S6, 5 Verbindungen | 100 ms |
+| Fernfahrt mit Zubringer Berlin Alexanderplatz → München Marienplatz | 4 h 59 min: S5 → ICE 29 → S5, 2 Umstiege | 731 ms |
+| Linienverläufe | alle Abschnitte geroutet: S6 698 Punkte/12 Halte, ICE 29 7.618 Punkte/7 Halte | – |
+| Ortssuche | 6–23 ms | – |
+
+Die ersten Abfragen nach dem Start sind langsamer (erste Route 3,8 s). Das bleibt ein eigener Kaltstart-Messpunkt für den Performance-Test.
+
+## 6. Umschalten und Rücksprung ✅
+`infra/router/aktivieren.sh` setzt `aktiv` und `vorher` als symbolische Links (atomar per `mv -T`). Die Prüfung verweigert Stände, deren Import nicht mit `exit=0` endete.
+
+1. Kopie `20261204-kopie` aktiviert, Router neu gestartet: bereit nach 6,2 s, Smoke-Test bestanden.
+2. `aktivieren.sh --zurueck` auf `20261204-gtfsde`: bereit nach 5,7 s, Smoke-Test bestanden.
+3. Die Kopie ist danach wieder gelöscht.
+
+Die Unterbrechung beim Wechsel liegt also bei rund 6 s. Für unterbrechungsfreies Umschalten wäre ein zweiter Router auf eigenem Port nötig, allerdings mit doppeltem RAM. Das bewertet Paket 6.
+
+## 7. Echtzeit (Prognosen) – technisch kompatibel, rechtlich noch offen
+Ein einzelner Abruf von `https://realtime.gtfs.de/realtime-free.pb` (04.12.2026 14:23, 23,5 MB, 22 s):
+
+| Messgröße ✅ | Wert |
+|---|---|
+| TripUpdates / Alerts | 126.096 / 408 (407 `UNKNOWN_EFFECT`, 1 `NO_SERVICE`) |
+| `trip_id` passend zum Sollstand | **100 %**, `stop_id` ebenfalls 100 % |
+| Betreiber mit Echtzeit | 459 von 548 |
+| Abdeckung Bahn | ICE 173 und IC 32 Fahrten, aber **DB-Regio-RE/RB kaum** (nur einzelne S-Bahnen) |
+| Verteilung je Halt | 0 min 297k, 1–5 min 297k, 6–15 min 86k, >15 min 12k, verfrüht 56k, ausgelassene Halte 37k |
+
+Damit passen gtfs.de-Sollplan und gtfs.de-Echtzeit zusammen. Der Strom ist aber 📄 BETA, steht unter CC BY-SA 4.0, und für einige Betreiber gilt eine „gesonderte Vereinbarung“ (u. a. VRS, VRR, DEFAS Bayern). Für Hamburg und Münster ist die Lizenz ungeklärt. Bei einem Abruf pro Minute kämen ca. 34 GB Download am Tag zusammen.
+
+**Folge:** Echtzeit bleibt deaktiviert (`DELFI_RT_URL` leer, App zeigt „Fahrplan“). Vor dem Zuschalten sind nötig: Lizenzprüfung je Betreiber mit einer Positivliste, ein Abrufintervall, das gtfs.de akzeptiert, und die SA-Folgen für abgeleitete Daten. Für RE/RB bleibt DBF die Ergänzung ([0002](0002-dbf-nur-ergaenzung.md)).
+
+## 8. Plattenbedarf und offene Punkte
+| Posten | Größe |
+|---|---|
+| Eingangsdaten (OSM + GTFS) | 5,2 GB |
+| ein Datenstand | 23 GB |
+| **zwei Datenstände + Eingangsdaten** | **≈ 51 GB**, gemessen: 16 GB frei (84 % belegt) |
+| ein Stand + Eingangsdaten (Normalbetrieb) | 39 GB frei (59 % belegt) |
+
+- **A6 aus 0001 ist ausgelöst:** Zwei Stände brauchen mehr als 50 GB. Für regelmäßige Updates mit Rücksprung und Puffer sollte das Volume um mindestens 50 GB wachsen, oder `~/radar-data` kommt auf ein eigenes Datenvolume. Entscheidung durch den Betreiber.
+- RAM: Import und Server laufen **nicht gleichzeitig** auf dem Entwicklungsrechner, sonst wären es ca. 10,5 + 5–7 GB. Updates laufen deshalb als Import → Umschalten → Neustart, oder der Import findet auf einem anderen Rechner statt (DATEN.md, Betreiberbedarf).
+- Wöchentliches Update: Der nächste gtfs.de-Stand misst den echten Update-Pfad (Wiederverwendung von OSM-Teilen bei neuem GTFS).
+- ❓ Kapazität des Live-Servers (A4) für 23 GB + ~7 GB RAM im Betrieb.
+
+## 9. Reproduzierbare Befehle
+```bash
+# Download
+mkdir -p ~/radar-data/downloads && cd ~/radar-data/downloads
+curl -sS --fail -L -R -o gtfs-de-full-20261128.zip https://download.gtfs.de/germany/free/latest.zip
+curl -sS --fail -L -R -o germany-20261204.osm.pbf https://download.geofabrik.de/europe/germany/germany-latest.osm.pbf
+curl -sS -L https://download.geofabrik.de/europe/germany/germany-latest.osm.pbf.md5; md5sum germany-20261204.osm.pbf
+
+# MOTIS v2.11.4
+mkdir -p ~/radar-data/motis/v2.11.4 && cd ~/radar-data/motis/v2.11.4
+curl -sSfLO https://github.com/motis-project/motis/releases/download/v2.11.4/motis-linux-amd64.tar.bz2
+sha256sum motis-linux-amd64.tar.bz2 && tar xjf motis-linux-amd64.tar.bz2
+
+# Profil, Prüfung, Import (unabhängig von der Claude-Sitzung)
+cd ~/projects/nahverkehr-radar
+python3 -I apps/worker/scripts/gtfs_profil.py ~/radar-data/downloads/gtfs-de-full-20261128.zip --json /tmp/profil.json
+python3 -I apps/worker/scripts/stand_pruefen.py /tmp/profil.json
+systemd-run --user --unit=radar-import-<stand> --working-directory=$PWD --collect \
+  bash infra/router/import.sh <stand> ~/radar-data/downloads/germany-<datum>.osm.pbf ~/radar-data/downloads/gtfs-de-full-<datum>.zip
+
+# Aktivieren, Server, Smoke-Test, Rücksprung
+infra/router/aktivieren.sh <stand>
+systemctl --user stop radar-motis; systemd-run --user --unit=radar-motis --working-directory=$HOME/radar-data/aktiv --collect ~/radar-data/motis/v2.11.4/motis server
+python3 -I infra/router/smoke.py
+infra/router/aktivieren.sh --zurueck
+
+# Echtzeit-Abgleich (einzelner Abruf, keine Schleife)
+curl -sS --fail -o rt.pb https://realtime.gtfs.de/realtime-free.pb
+~/radar-data/motis/v2.11.4/motis pb2json -p rt.pb > rt.json
+python3 -I apps/worker/scripts/rt_abgleich.py ~/radar-data/downloads/gtfs-de-full-20261128.zip rt.json
+
+# Tests
+python3 -I -m unittest discover -s tests/worker -v
+```
+
+## 10. Nächste Arbeit
+1. **Betreiber:** Plattenplatz entscheiden (A6), Kapazität des Live-Servers (A4).
+2. **Paket 1 Rest:** Update mit dem nächsten gtfs.de-Stand messen. Compose-Dienst `router` mit diesem Profil anlegen (Port nur intern).
+3. **Paket 2:** API über MOTIS (`stoptimes`, `plan`, `geocode`) mit Fernverkehrserkennung über die Gattung, Haltestellen-Zuordnung über Name + Koordinate, DBF-Adapter für RE/RB-Echtzeit.
+4. **Echtzeit:** Lizenzliste je Betreiber für den gtfs.de-Strom erstellen, danach als zuschaltbare Quelle mit Positivliste anbinden.

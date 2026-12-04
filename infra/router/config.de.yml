@@ -31,3 +31,7 @@ street_routing: true
 osr_footpath: true
 geocoding: true
 reverse_geocoding: true
+server:
+  host: 127.0.0.1      # nur lokal; die öffentliche API ist der einzige Zugang (PLAN.md)
+  port: 8091           # 8080 ist auf dem Entwicklungsrechner belegt
+  web_folder: ui
