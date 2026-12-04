@@ -1,0 +1,29 @@
+import pg from "pg";
+import { buildApp } from "./app.ts";
+import { DbfClient } from "./dbf.ts";
+import { HalteIndex } from "./halte.ts";
+import { Motis } from "./motis.ts";
+
+function pflicht(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} ist nicht gesetzt`);
+  return v;
+}
+
+const db = new pg.Pool({ connectionString: pflicht("DATABASE_URL"), max: 10 });
+const app = buildApp({
+  halte: new HalteIndex(db),
+  motis: new Motis(pflicht("ROUTER_BASE_URL")),
+  // Eigene DBF-Instanz; ohne Angabe bleibt die Fähigkeit aus (keine Anfragen an fremde Installationen).
+  dbf: new DbfClient(process.env.DBF_BASE_URL || null),
+});
+
+const port = Number(process.env.API_PORT ?? 3000);
+const host = process.env.API_HOST ?? "0.0.0.0";
+await app.listen({ port, host });
+
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => {
+    void app.close().then(() => db.end()).then(() => process.exit(0));
+  });
+}

@@ -10,3 +10,5 @@ backups/
 .claude/settings.local.json
 __pycache__/
 *.pyc
+node_modules/
+.tsbuild/

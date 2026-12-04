@@ -1,0 +1,25 @@
+{
+  "name": "nahverkehr-radar",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "workspaces": [
+    "packages/contracts",
+    "apps/api",
+    "apps/worker"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p packages/contracts && tsc -p apps/worker && tsc -p apps/api",
+    "test": "vitest run",
+    "test:integration": "RADAR_INTEGRATION=1 vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "tsx": "^4.23.15",
+    "@types/node": "^26.6.11"
+  }
+}

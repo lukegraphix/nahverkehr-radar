@@ -1,0 +1,140 @@
+import { Writable } from "node:stream";
+import { describe, expect, it } from "vitest";
+import type { BoardAntwort, FahrtDetail, Halt, NearbyAntwort, StatusAntwort } from "@radar/contracts";
+import { buildApp, zelle } from "./app.ts";
+import { DbfClient } from "./dbf.ts";
+import type { AktiverStand, HalteIndex } from "./halte.ts";
+import { RouterFehler, type Motis, type MotisStopTime } from "./motis.ts";
+import { FAHRT, stopTime } from "./testdaten.ts";
+
+const STAND: AktiverStand = { name: "test-stand", prefix: "de_", gueltigBis: "2026-12-28", feedQuelle: "synthetisch", feedLizenz: "CC0" };
+const HALT: Halt = { id: "de_S2", schluessel: "Testhausen Bahnhof@51.2050,11.9800", name: "Testhausen Bahnhof", lat: 51.205, lon: 11.98, verkehrsmittel: ["regionalzug", "bus"], luftlinieM: 120 };
+
+function app(opts: { stand?: AktiverStand | null; motis?: Partial<Motis>; jetzt?: string; log?: string[] } = {}) {
+  const aufrufe: { umkreis: unknown[][] } = { umkreis: [] };
+  const halte = {
+    aktiverStand: async () => (opts.stand === undefined ? STAND : opts.stand),
+    imUmkreis: async (...a: unknown[]) => { aufrufe.umkreis.push(a); return [HALT]; },
+    perId: async (_s: AktiverStand, id: string) => (id === "de_S2" ? HALT : null),
+    ausSchluessel: async (_s: AktiverStand, k: string) => (k === HALT.schluessel ? HALT : null),
+    steigeLaden: async () => {},
+    steig: () => "1",
+  } as unknown as HalteIndex;
+  const motis = {
+    istGesund: async () => true,
+    abfahrten: async (): Promise<MotisStopTime[]> => [
+      stopTime({ zeit: "2026-12-07T07:20:00Z", linie: "S6" }),
+      stopTime({ zeit: "2026-12-07T07:05:00Z", linie: "250", modus: "BUS" }),
+      stopTime({ zeit: "2026-12-07T08:30:00Z", linie: "RE10" }), // außerhalb 30-min-Fenster
+    ],
+    fahrt: async (id: string) => (id === FAHRT.tripId ? FAHRT : null),
+    ...opts.motis,
+  } as unknown as Motis;
+  const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: Boolean(opts.log), ...(opts.log ? { logStream: new Writable({ write(c, _e, cb) { opts.log!.push(String(c)); cb(); } }) } : {}), jetzt: () => new Date(opts.jetzt ?? "2026-12-07T07:00:00Z") });
+  return { a, aufrufe };
+}
+
+describe("zelle", () => {
+  it("rundet auf ca. 100 m", () => expect(zelle(51.339712, 12.374733)).toEqual({ lat: 51.34, lon: 12.375 }));
+});
+
+describe("GET /api/nearby", () => {
+  it("liefert Halte und chronologische Ereignisse im Zeitfenster, Position nur gerundet", async () => {
+    const { a, aufrufe } = app();
+    const r = await a.inject({ url: "/api/nearby?lat=51.205123&lon=11.980456" });
+    expect(r.statusCode).toBe(200);
+    const b = r.json<NearbyAntwort>();
+    expect(b.zelle).toEqual({ lat: 51.205, lon: 11.98, radiusM: 1000 });
+    expect(aufrufe.umkreis[0]!.slice(1, 3)).toEqual([51.205, 11.98]); // Index sieht nur die Zelle
+    expect(b.ereignisse.map((e) => e.linie)).toEqual(["250", "S6"]);
+    expect(b.ereignisse.map((e) => e.verkehrsmittel)).toEqual(["bus", "s_bahn"]);
+    expect(b.quellen.map((q) => [q.id, q.zustand])).toEqual([["fahrplan", "ok"], ["router", "ok"], ["echtzeit", "deaktiviert"], ["dbf", "nicht_konfiguriert"]]);
+  });
+
+  it("filtert nach Verkehrsmittel", async () => {
+    const r = await app().a.inject({ url: "/api/nearby?lat=51.2&lon=11.98&vm=bus" });
+    expect(r.json<NearbyAntwort>().ereignisse.map((e) => e.linie)).toEqual(["250"]);
+  });
+
+  it.each([
+    ["lat=40&lon=11", "außerhalb Deutschlands"],
+    ["lat=51.2&lon=11.9&radius=50000", "zu großer Radius"],
+    ["lat=51.2&lon=11.9&vm=rakete", "unbekanntes Verkehrsmittel"],
+    ["lon=11.9", "fehlende Breite"],
+  ])("400 bei %s (%s)", async (q) => {
+    const r = await app().a.inject({ url: `/api/nearby?${q}` });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().code).toBe("ungueltige_anfrage");
+  });
+
+  it("Routerausfall: Halte bleiben sichtbar, expliziter Status statt Fehler", async () => {
+    const { a } = app({ motis: { abfahrten: async () => { throw new RouterFehler("weg"); }, istGesund: async () => false } });
+    const r = await a.inject({ url: "/api/nearby?lat=51.2&lon=11.98" });
+    expect(r.statusCode).toBe(200);
+    const b = r.json<NearbyAntwort>();
+    expect(b.halte).toHaveLength(1);
+    expect(b.ereignisse).toEqual([]);
+    expect(b.quellen.find((q) => q.id === "router")?.zustand).toBe("ausgefallen");
+  });
+
+  it("ohne geladenen Fahrplan 503 mit Status", async () => {
+    const r = await app({ stand: null }).a.inject({ url: "/api/nearby?lat=51.2&lon=11.98" });
+    expect(r.statusCode).toBe(503);
+    expect(r.json().quellen[0]).toMatchObject({ id: "fahrplan", zustand: "ausgefallen" });
+  });
+
+  it("Fahrplan läuft bald ab -> eingeschränkt", async () => {
+    const r = await app({ jetzt: "2026-12-27T10:00:00Z" }).a.inject({ url: "/api/nearby?lat=51.2&lon=11.98&zeit=2026-12-07T07:00:00Z" });
+    expect(r.json<NearbyAntwort>().quellen[0]).toMatchObject({ zustand: "eingeschraenkt", gueltigBis: "2026-12-28" });
+  });
+});
+
+describe("GET /api/board", () => {
+  it("per ID und per stabilem Schlüssel", async () => {
+    const { a } = app();
+    expect((await a.inject({ url: "/api/board?halt=de_S2" })).json<BoardAntwort>().halt.name).toBe("Testhausen Bahnhof");
+    const r = await a.inject({ url: `/api/board?schluessel=${encodeURIComponent(HALT.schluessel)}` });
+    expect(r.json<BoardAntwort>().ereignisse.length).toBe(2); // 60-min-Fenster 07:00–08:00, RE10 um 08:30 fällt heraus
+  });
+  it("404 für unbekannten Halt", async () => {
+    expect((await app().a.inject({ url: "/api/board?halt=de_XYZ" })).statusCode).toBe(404);
+  });
+});
+
+describe("GET /api/trips/:id", () => {
+  it("Fahrtverlauf mit Halten und Verlauf", async () => {
+    const r = await app().a.inject({ url: `/api/trips/${encodeURIComponent(FAHRT.tripId!)}` });
+    expect(r.statusCode).toBe(200);
+    const f = r.json<FahrtDetail>();
+    expect(f.halte).toHaveLength(3);
+    expect(f.verlauf.praezision).toBe(5);
+  });
+  it("404 und 503", async () => {
+    expect((await app().a.inject({ url: "/api/trips/gibtsnicht" })).statusCode).toBe(404);
+    const { a } = app({ motis: { fahrt: async () => { throw new RouterFehler("weg"); } } });
+    expect((await a.inject({ url: "/api/trips/x" })).statusCode).toBe(503);
+  });
+});
+
+describe("GET /api/status", () => {
+  it("bereit mit Stand und Router", async () => {
+    const s = (await app().a.inject({ url: "/api/status" })).json<StatusAntwort>();
+    expect([s.bereit, s.datenstand]).toEqual([true, "test-stand"]);
+  });
+  it("nicht bereit ohne Router", async () => {
+    const s = (await app({ motis: { istGesund: async () => false } }).a.inject({ url: "/api/status" })).json<StatusAntwort>();
+    expect(s.bereit).toBe(false);
+  });
+});
+
+describe("Datenschutz", () => {
+  it("Logs enthalten Route und Status, aber keine Koordinaten oder Haltewahl", async () => {
+    const log: string[] = [];
+    const { a } = app({ log });
+    await a.inject({ url: "/api/nearby?lat=51.205123&lon=11.980456" });
+    await a.inject({ url: `/api/board?schluessel=${encodeURIComponent(HALT.schluessel)}` });
+    const text = log.join("");
+    expect(text).toContain("/api/nearby");
+    expect(text).not.toMatch(/51\.20|11\.98|Testhausen|lat=|schluessel=/);
+  });
+});

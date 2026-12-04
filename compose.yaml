@@ -3,6 +3,22 @@
 name: nahverkehr-radar
 
 services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD setzen (nur in .env, nie in Git)}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U radar -d radar"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
   router:
     build: infra/router/container
     image: nahverkehr-radar/router:motis-v2.11.4
@@ -24,3 +40,6 @@ services:
       interval: 30s
       timeout: 3s
       start_period: 60s
+
+volumes:
+  db-data:
