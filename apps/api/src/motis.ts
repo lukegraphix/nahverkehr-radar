@@ -86,6 +86,29 @@ export class Motis {
     }
   }
 
+  /** Verbindungssuche. Umstiegswege immer über echte Straßen (sonst fehlen z. B. Bf -> Busbahnhof Weißenfels, 0006). */
+  async plan(p: { von: string; nach: string; zeit: Date; ankunft: boolean; modi: string[]; reserveMin: number; rollstuhl?: boolean }) {
+    const params: Record<string, string | number | boolean> = {
+      fromPlace: p.von, toPlace: p.nach, time: p.zeit.toISOString(), arriveBy: p.ankunft,
+      useRoutedTransfers: true, numItineraries: 5, searchWindow: 3600, maxPreTransitTime: 1200, maxPostTransitTime: 1200,
+      additionalTransferTime: p.reserveMin, pedestrianProfile: p.rollstuhl ? "WHEELCHAIR" : "FOOT",
+    };
+    if (p.modi.length) params.transitModes = p.modi.join(",");
+    return this.hole<{ itineraries: import("./reise.ts").MotisItinerary[]; direct: import("./reise.ts").MotisItinerary[] }>("/api/v6/plan", params);
+  }
+
+  async orte(text: string, bias: { lat: number; lon: number } | null): Promise<import("./reise.ts").MotisGeo[]> {
+    const params: Record<string, string> = { text, language: "de" };
+    if (bias) params.place = `${bias.lat},${bias.lon}`;
+    return this.hole("/api/v1/geocode", params);
+  }
+
+  async fahrzeuge(min: [number, number], max: [number, number], zoom: number, von: Date, bis: Date): Promise<import("./reise.ts").MotisMapTrip[]> {
+    return this.hole("/api/v5/map/trips", {
+      min: `${min[0]},${min[1]}`, max: `${max[0]},${max[1]}`, zoom, startTime: von.toISOString(), endTime: bis.toISOString(),
+    });
+  }
+
   /** Gesundheitsprüfung, 10 s zwischengespeichert. */
   async istGesund(): Promise<boolean> {
     if (Date.now() - this.gesundUm < 10_000) return this.gesund;

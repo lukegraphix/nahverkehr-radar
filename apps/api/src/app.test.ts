@@ -18,6 +18,7 @@ function app(opts: { stand?: AktiverStand | null; motis?: Partial<Motis>; jetzt?
     perId: async (_s: AktiverStand, id: string) => (id === "de_S2" ? HALT : null),
     ausSchluessel: async (_s: AktiverStand, k: string) => (k === HALT.schluessel ? HALT : null),
     steigeLaden: async () => {},
+    steigeVon: async () => new Map([["de_S2", [{ id: "de_S2g1", bezeichnung: "1", lat: 51.2051, lon: 11.9801 }]]]),
     steig: () => "1",
   } as unknown as HalteIndex;
   const motis = {
@@ -28,6 +29,9 @@ function app(opts: { stand?: AktiverStand | null; motis?: Partial<Motis>; jetzt?
       stopTime({ zeit: "2026-12-07T08:30:00Z", linie: "RE10" }), // außerhalb 30-min-Fenster
     ],
     fahrt: async (id: string) => (id === FAHRT.tripId ? FAHRT : null),
+    plan: async () => ({ itineraries: [], direct: [{ startTime: "2026-12-07T07:00:00Z", endTime: "2026-12-07T07:12:00Z", duration: 720, transfers: 0, legs: [{ mode: "WALK", distance: 900 }] }] }),
+    orte: async () => [{ type: "STOP", id: "de_S2", name: "Testhausen Bahnhof", lat: 51.2, lon: 11.98, modes: ["BUS"] }],
+    fahrzeuge: async () => [],
     ...opts.motis,
   } as unknown as Motis;
   const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: Boolean(opts.log), ...(opts.log ? { logStream: new Writable({ write(c, _e, cb) { opts.log!.push(String(c)); cb(); } }) } : {}), jetzt: () => new Date(opts.jetzt ?? "2026-12-07T07:00:00Z") });
@@ -136,5 +140,35 @@ describe("Datenschutz", () => {
     const text = log.join("");
     expect(text).toContain("/api/nearby");
     expect(text).not.toMatch(/51\.20|11\.98|Testhausen|lat=|schluessel=/);
+  });
+});
+
+describe("Paket 3: Orte, Reisen, Fahrzeuge", () => {
+  it("nearby liefert Steige der Station", async () => {
+    const b = (await app().a.inject({ url: "/api/nearby?lat=51.2&lon=11.98" })).json<NearbyAntwort>();
+    expect(b.halte[0]!.steige).toEqual([{ id: "de_S2g1", bezeichnung: "1", lat: 51.2051, lon: 11.9801 }]);
+  });
+  it("orte: Validierung und Ergebnis", async () => {
+    const { a } = app();
+    expect((await a.inject({ url: "/api/orte?q=a" })).statusCode).toBe(400);
+    const r = await a.inject({ url: "/api/orte?q=Testhausen&lat=51.2&lon=11.98" });
+    expect(r.json().orte[0]).toMatchObject({ typ: "halt", haltId: "de_S2", verkehrsmittel: ["bus"] });
+  });
+  it("reisen: Start/Ziel nur im Body, Validierung, Fußweg", async () => {
+    const { a } = app();
+    expect((await a.inject({ method: "GET", url: "/api/reisen/suche" })).statusCode).toBe(404);
+    const bad = await a.inject({ method: "POST", url: "/api/reisen/suche", payload: { von: { lat: 10, lon: 10 }, nach: { haltId: "de_S2" } } });
+    expect(bad.statusCode).toBe(400);
+    const fremd = await a.inject({ method: "POST", url: "/api/reisen/suche", payload: { von: { haltId: "xx_1" }, nach: { haltId: "de_S2" } } });
+    expect(fremd.statusCode).toBe(400);
+    const ok = await a.inject({ method: "POST", url: "/api/reisen/suche", payload: { von: { lat: 51.2, lon: 11.97 }, nach: { haltId: "de_S2" } } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().fussweg).toEqual({ dauerMin: 12, distanzM: 900 });
+  });
+  it("fahrzeuge: zu große Fläche abgelehnt, sonst Fahrplanposition", async () => {
+    const { a } = app();
+    expect((await a.inject({ url: "/api/fahrzeuge?bbox=50,10,52,13&zoom=12" })).statusCode).toBe(400);
+    const r = await a.inject({ url: "/api/fahrzeuge?bbox=51.19,11.95,51.21,11.99&zoom=14" });
+    expect(r.json()).toMatchObject({ art: "fahrplanposition", abschnitte: [] });
   });
 });

@@ -2,13 +2,14 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   ALLE_VERKEHRSMITTEL, VERTRAGSVERSION,
-  type BoardAntwort, type Ereignis, type FahrtDetail, type Fehlerantwort, type NearbyAntwort, type Quellenstatus,
-  type StatusAntwort, type Verkehrsmittel,
+  type BoardAntwort, type Ereignis, type FahrtDetail, type FahrzeugeAntwort, type Fehlerantwort, type NearbyAntwort,
+  type OrteAntwort, type Quellenstatus, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
 } from "@radar/contracts";
 import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
 import { abgleichen, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
+import { erlaubt, fahrzeugAus, motisModi, ortAus, reiseAus, sortieren } from "./reise.ts";
 
 export interface Abhaengigkeiten {
   halte: HalteIndex;
@@ -39,6 +40,32 @@ const NearbyQuery = z.object({
   vm: vmListe.optional(),
   zeit: z.iso.datetime().optional(), // nur für Tests und Vorschau, sonst "jetzt"
 });
+const Wegpunkt = z.union([
+  z.object({ haltId: z.string().min(1).max(64) }).strict(),
+  z.object({ lat: z.number().min(47).max(55.5), lon: z.number().min(5.5).max(15.5), name: z.string().max(200).optional() }).strict(),
+]);
+const ReiseBody = z.object({
+  von: Wegpunkt,
+  nach: Wegpunkt,
+  zeit: z.iso.datetime().optional(),
+  ankunft: z.boolean().optional(),
+  verkehrsmittel: z.array(z.enum(ALLE_VERKEHRSMITTEL as unknown as [Verkehrsmittel, ...Verkehrsmittel[]])).max(9).optional(),
+  umstiegsreserveMin: z.number().int().min(0).max(15).optional(),
+}).strict();
+const OrteQuery = z.object({
+  q: z.string().trim().min(2).max(100),
+  lat: z.coerce.number().min(47).max(55.5).optional(),
+  lon: z.coerce.number().min(5.5).max(15.5).optional(),
+});
+const FahrzeugQuery = z.object({
+  bbox: z.string().transform((s, ctx) => {
+    const z4 = s.split(",").map(Number);
+    if (z4.length !== 4 || z4.some((x) => !Number.isFinite(x))) { ctx.addIssue({ code: "custom", message: "bbox=minLat,minLon,maxLat,maxLon" }); return z.NEVER; }
+    return z4 as [number, number, number, number];
+  }),
+  zoom: z.coerce.number().min(10).max(20),
+});
+
 const BoardQuery = z.object({
   halt: z.string().min(1).max(64).optional(),
   schluessel: z.string().min(3).max(200).optional(),
@@ -144,6 +171,8 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     const c = zelle(q.lat, q.lon);
     const von = q.zeit ? new Date(q.zeit) : jetzt();
     const halte = await d.halte.imUmkreis(stand, c.lat, c.lon, q.radius, q.vm ?? null);
+    const steige = await d.halte.steigeVon(stand, halte.map((h) => h.id));
+    for (const h of halte) { const s = steige.get(h.id); if (s?.length) h.steige = s; }
     const { ereignisse, routerOk } = await ereignisseFuer(stand, halte.map((h) => h.id), von, q.minuten);
     const gefiltert = jeRichtungBegrenzen(q.vm ? ereignisse.filter((e) => q.vm!.includes(e.verkehrsmittel)) : ereignisse, 2).slice(0, 500);
     const antwort: NearbyAntwort = {
@@ -206,6 +235,95 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       vertrag: VERTRAGSVERSION, ...fahrtAus(leg, d.halte.steig, jetzt()), datenstand: stand.name, quellen: await quellen(stand, true),
     };
     reply.header("cache-control", "public, max-age=30");
+    return antwort;
+  });
+
+  app.get("/api/orte", async (req, reply) => {
+    const p = OrteQuery.safeParse(req.query);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const bias = p.data.lat !== undefined && p.data.lon !== undefined ? zelle(p.data.lat, p.data.lon) : null;
+    try {
+      const roh = await d.motis.orte(p.data.q, bias);
+      const antwort: OrteAntwort = { vertrag: VERTRAGSVERSION, orte: roh.slice(0, 8).map(ortAus) };
+      reply.header("cache-control", "private, max-age=60");
+      return antwort;
+    } catch (e) {
+      if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Suche derzeit nicht verfügbar"));
+      throw e;
+    }
+  });
+
+  // Start und Ziel nur im Body (MODELL.md), nie im Log.
+  app.post("/api/reisen/suche", async (req, reply) => {
+    const p = ReiseBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const b = p.data;
+    const stand = await d.halte.aktiverStand();
+    if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen", await quellen(null)));
+    const ort = (w: typeof b.von): string | null => {
+      if ("haltId" in w) return w.haltId.startsWith(stand.prefix) ? w.haltId : null;
+      const c = { lat: Math.round(w.lat * 1e5) / 1e5, lon: Math.round(w.lon * 1e5) / 1e5 }; // ~1 m reicht für Fußwege
+      return `${c.lat},${c.lon}`;
+    };
+    const von = ort(b.von), nach = ort(b.nach);
+    if (!von || !nach) return reply.code(400).send(fehler("ungueltige_anfrage", "Halt gehört nicht zum aktuellen Fahrplan"));
+    const reserve = b.umstiegsreserveMin ?? 2;
+    let roh;
+    try {
+      roh = await d.motis.plan({ von, nach, zeit: b.zeit ? new Date(b.zeit) : jetzt(), ankunft: Boolean(b.ankunft), modi: motisModi(b.verkehrsmittel ?? []), reserveMin: reserve });
+    } catch (e) {
+      if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Verbindungssuche derzeit nicht verfügbar", await quellen(stand, false)));
+      throw e;
+    }
+    const alleIds = roh.itineraries.flatMap((i) => i.legs.flatMap((l) => [l.from.stopId ?? "", l.to.stopId ?? ""]));
+    await d.halte.steigeLaden(stand, alleIds);
+    const t = jetzt();
+    const reisen = sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)));
+    const direkt = roh.direct?.find((x) => x.legs.every((l) => l.mode === "WALK"));
+    const antwort: ReiseAntwort = {
+      vertrag: VERTRAGSVERSION,
+      reisen,
+      fussweg: direkt ? { dauerMin: Math.round(direkt.duration / 60), distanzM: Math.round(direkt.legs.reduce((s, l) => s + (l.distance ?? 0), 0)) } : null,
+      datenstand: stand.name,
+      quellen: await quellen(stand, true),
+    };
+    reply.header("cache-control", "no-store");
+    return antwort;
+  });
+
+  // Fahrzeuge auf Fahrplanposition. Kartenausschnitt verrät grob den Ort: kein Logging, kleine Flächen, kurzer Cache.
+  const fahrzeugCache = new Map<string, { um: number; antwort: FahrzeugeAntwort }>();
+  app.get("/api/fahrzeuge", { logLevel: "silent" }, async (req, reply) => {
+    const p = FahrzeugQuery.safeParse(req.query);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const [a, b2, c, e] = p.data.bbox;
+    const min: [number, number] = [Math.min(a, c), Math.min(b2, e)], max: [number, number] = [Math.max(a, c), Math.max(b2, e)];
+    if (max[0] - min[0] > 0.4 || max[1] - min[1] > 0.6) return reply.code(400).send(fehler("ungueltige_anfrage", "Kartenausschnitt zu groß – bitte hineinzoomen"));
+    const stand = await d.halte.aktiverStand();
+    if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen"));
+    const r = (x: number) => Math.round(x * 50) / 50; // 0,02°-Raster für geteilten Cache
+    const rmin: [number, number] = [r(min[0]) - 0.02, r(min[1]) - 0.02], rmax: [number, number] = [r(max[0]) + 0.02, r(max[1]) + 0.02];
+    const zoom = Math.floor(p.data.zoom);
+    const t = jetzt();
+    const minute = Math.floor(t.getTime() / 60_000);
+    const key = `${rmin}|${rmax}|${zoom}|${minute}|${stand.name}`;
+    const alt = fahrzeugCache.get(key);
+    if (alt) { reply.header("cache-control", "private, max-age=30"); return alt.antwort; }
+    const von = new Date(minute * 60_000), bis = new Date((minute + 3) * 60_000);
+    let roh;
+    try {
+      roh = await d.motis.fahrzeuge(rmin, rmax, zoom, von, bis);
+    } catch (err) {
+      if (err instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Fahrzeuge derzeit nicht verfügbar"));
+      throw err;
+    }
+    const antwort: FahrzeugeAntwort = {
+      vertrag: VERTRAGSVERSION, art: "fahrplanposition", von: von.toISOString(), bis: bis.toISOString(),
+      abschnitte: roh.map(fahrzeugAus).filter((x) => x !== null).slice(0, 1500), datenstand: stand.name,
+    };
+    fahrzeugCache.set(key, { um: Date.now(), antwort });
+    for (const [k, v] of fahrzeugCache) if (Date.now() - v.um > 120_000) fahrzeugCache.delete(k);
+    reply.header("cache-control", "private, max-age=30");
     return antwort;
   });
 

@@ -4,7 +4,7 @@
  * Alle Zeiten sind ISO 8601 in UTC.
  */
 
-export const VERTRAGSVERSION = 1;
+export const VERTRAGSVERSION = 2;
 
 export type Verkehrsmittel =
   | "fernzug" | "regionalzug" | "s_bahn" | "u_bahn" | "tram" | "bus" | "faehre" | "seilbahn" | "sonstiges";
@@ -59,6 +59,16 @@ export interface Halt {
   verkehrsmittel: Verkehrsmittel[];
   /** Luftlinie zur angefragten Kartenzelle in Metern (nur bei /api/nearby). */
   luftlinieM?: number;
+  /** Steige/Gleise mit eigener Position (nur bei /api/nearby, für die Karte). */
+  steige?: Steig[];
+}
+
+export interface Steig {
+  id: string;
+  /** Gleis- bzw. Steigbezeichnung aus dem Fahrplan, z. B. "1", "A", "3a". */
+  bezeichnung: string;
+  lat: number;
+  lon: number;
 }
 
 export interface Ereignis {
@@ -116,6 +126,122 @@ export interface FahrtDetail {
   halte: FahrtHalt[];
   /** Encoded Polyline (Google-Format) mit angegebener Präzision. */
   verlauf: { polyline: string; praezision: number; herkunft: "geroutet" | "schematisch" };
+  datenstand: string;
+  quellen: Quellenstatus[];
+}
+
+/**
+ * Fahrzeug auf seiner Fahrplanposition: zwischen zwei Halten nach Plan- bzw. Prognosezeit
+ * interpoliert. Ausdrücklich KEIN gemessener Standort (PLAN.md: Prognosezeiten liefern keine GPS-Position).
+ */
+export interface FahrzeugAbschnitt {
+  fahrtId: string;
+  linie: string;
+  verkehrsmittel: Verkehrsmittel;
+  von: { name: string; lat: number; lon: number };
+  nach: { name: string; lat: number; lon: number };
+  abfahrt: string;
+  ankunft: string;
+  /** Prognose statt Plan (dann typ "prognose"); Position bleibt dennoch berechnet. */
+  typ: "soll" | "prognose";
+  polyline: string;
+  praezision: number;
+}
+
+export interface FahrzeugeAntwort {
+  vertrag: typeof VERTRAGSVERSION;
+  /** Immer "fahrplanposition": berechnet, nicht gemessen. */
+  art: "fahrplanposition";
+  von: string;
+  bis: string;
+  abschnitte: FahrzeugAbschnitt[];
+  datenstand: string;
+}
+
+export interface Ort {
+  typ: "halt" | "adresse" | "ort";
+  /** Bei Halten die Halt-ID im aktiven Stand, sonst null. */
+  haltId: string | null;
+  name: string;
+  /** Ergänzung wie Stadt/Stadtteil für die Anzeige. */
+  zusatz: string | null;
+  lat: number;
+  lon: number;
+  verkehrsmittel: Verkehrsmittel[];
+}
+
+export interface OrteAntwort { vertrag: typeof VERTRAGSVERSION; orte: Ort[] }
+
+/** Start/Ziel einer Reise: Halt-ID oder Koordinate (nur im Request-Body, MODELL.md). */
+export type Wegpunkt = { haltId: string } | { lat: number; lon: number; name?: string };
+
+export interface ReiseSuche {
+  von: Wegpunkt;
+  nach: Wegpunkt;
+  /** Abfahrts- bzw. Ankunftszeit (ISO); fehlt = jetzt. */
+  zeit?: string;
+  ankunft?: boolean;
+  verkehrsmittel?: Verkehrsmittel[];
+  /** Mindestumstiegszeit in Minuten zusätzlich zum Fußweg (persönliche Reserve). */
+  umstiegsreserveMin?: number;
+}
+
+export interface Fussabschnitt {
+  art: "fuss";
+  von: { name: string; lat: number; lon: number };
+  nach: { name: string; lat: number; lon: number };
+  start: string;
+  ende: string;
+  dauerMin: number;
+  distanzM: number;
+  verlauf: { polyline: string; praezision: number };
+}
+
+export interface Fahrtabschnitt {
+  art: "fahrt";
+  fahrtId: string;
+  linie: string;
+  verkehrsmittel: Verkehrsmittel;
+  richtung: string;
+  betreiber: string;
+  einstieg: { haltId: string; name: string; lat: number; lon: number; steig: string | null; zeit: Zeitwert };
+  ausstieg: { haltId: string; name: string; lat: number; lon: number; steig: string | null; zeit: Zeitwert };
+  zwischenhalte: { name: string; lat: number; lon: number; zeit: string | null }[];
+  ausfall: boolean;
+  verlauf: { polyline: string; praezision: number; herkunft: "geroutet" | "schematisch" };
+}
+
+export type Abschnitt = Fussabschnitt | Fahrtabschnitt;
+
+export interface Umstieg {
+  /** Index des ankommenden Fahrtabschnitts in "abschnitte". */
+  nachAbschnitt: number;
+  /** Zeit zwischen Ankunft und Abfahrt (inkl. Fußweg) in Minuten. */
+  zeitMin: number;
+  fussMin: number;
+  /** Puffer = zeitMin − fussMin. */
+  pufferMin: number;
+  bewertung: "sicher" | "knapp" | "gefaehrdet" | "nicht_erreichbar";
+}
+
+export interface Reise {
+  id: string;
+  start: string;
+  ende: string;
+  dauerMin: number;
+  umstiege: number;
+  fussMin: number;
+  abschnitte: Abschnitt[];
+  umstiegsbewertung: Umstieg[];
+  /** Schlechteste Umstiegsbewertung der Reise. */
+  bewertung: Umstieg["bewertung"];
+}
+
+export interface ReiseAntwort {
+  vertrag: typeof VERTRAGSVERSION;
+  reisen: Reise[];
+  /** Reiner Fußweg, falls sinnvoll (kurze Strecken). */
+  fussweg: { dauerMin: number; distanzM: number } | null;
   datenstand: string;
   quellen: Quellenstatus[];
 }

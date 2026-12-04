@@ -1,0 +1,177 @@
+/** Abbildung MOTIS-Verbindungen -> Vertrag "Reise" inkl. Umstiegsbewertung (Paket 3). Ohne I/O. */
+import { createHash } from "node:crypto";
+import {
+  verkehrsmittelAus, type Abschnitt, type FahrzeugAbschnitt, type Ort, type Reise, type Umstieg, type Verkehrsmittel,
+} from "@radar/contracts";
+import { zeitwert, type SteigLookup } from "./abbildung.ts";
+import type { MotisPlace } from "./motis.ts";
+
+export interface MotisPlanLeg {
+  mode: string;
+  from: MotisPlace;
+  to: MotisPlace;
+  startTime: string;
+  endTime: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  realTime: boolean;
+  duration: number;
+  distance?: number;
+  intermediateStops?: MotisPlace[];
+  legGeometry: { points: string; precision: number; length: number };
+  tripId?: string;
+  routeShortName?: string;
+  displayName?: string;
+  headsign?: string;
+  agencyName?: string;
+  cancelled?: boolean;
+}
+
+export interface MotisItinerary { startTime: string; endTime: string; duration: number; transfers: number; legs: MotisPlanLeg[] }
+
+const min = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 60_000;
+
+/**
+ * Bewertet einen Umstieg nach Puffer (Umstiegszeit minus Fußweg) und persönlicher Reserve.
+ * Startwerte, im Feldtest zu justieren (PLAN.md): sicher ≥ Reserve+3, knapp ≥ Reserve, gefährdet ≥ 0.
+ */
+export function umstiegBewerten(pufferMin: number, reserveMin = 2): Umstieg["bewertung"] {
+  if (pufferMin < 0) return "nicht_erreichbar";
+  if (pufferMin < reserveMin) return "gefaehrdet";
+  if (pufferMin < reserveMin + 3) return "knapp";
+  return "sicher";
+}
+
+const RANG: Record<Umstieg["bewertung"], number> = { sicher: 0, knapp: 1, gefaehrdet: 2, nicht_erreichbar: 3 };
+
+export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, reserveMin = 2): Reise {
+  const abschnitte: Abschnitt[] = it.legs.map((l): Abschnitt => {
+    if (l.mode === "WALK" || !l.tripId) {
+      return {
+        art: "fuss",
+        von: { name: l.from.name, lat: l.from.lat, lon: l.from.lon },
+        nach: { name: l.to.name, lat: l.to.lat, lon: l.to.lon },
+        start: l.startTime, ende: l.endTime,
+        dauerMin: Math.max(1, Math.round(l.duration / 60)),
+        distanzM: Math.round(l.distance ?? 0),
+        verlauf: { polyline: l.legGeometry.points, praezision: l.legGeometry.precision },
+      };
+    }
+    const linie = l.routeShortName || l.displayName || "";
+    const halte = (l.intermediateStops?.length ?? 0) + 2;
+    const echt = l.realTime;
+    return {
+      art: "fahrt",
+      fahrtId: l.tripId,
+      linie,
+      verkehrsmittel: verkehrsmittelAus(l.mode, linie),
+      richtung: l.headsign ?? l.to.name,
+      betreiber: l.agencyName ?? "",
+      einstieg: {
+        haltId: l.from.parentId ?? l.from.stopId ?? "", name: l.from.name, lat: l.from.lat, lon: l.from.lon,
+        steig: l.from.track ?? steig(l.from.stopId ?? ""), zeit: zeitwert(l.scheduledStartTime, l.startTime, echt, jetzt),
+      },
+      ausstieg: {
+        haltId: l.to.parentId ?? l.to.stopId ?? "", name: l.to.name, lat: l.to.lat, lon: l.to.lon,
+        steig: l.to.track ?? steig(l.to.stopId ?? ""), zeit: zeitwert(l.scheduledEndTime, l.endTime, echt, jetzt),
+      },
+      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null })),
+      ausfall: Boolean(l.cancelled),
+      verlauf: { polyline: l.legGeometry.points, praezision: l.legGeometry.precision, herkunft: l.legGeometry.length > halte * 2 ? "geroutet" : "schematisch" },
+    };
+  });
+
+  // Umstiege: zwischen zwei Fahrtabschnitten, Fußwege dazwischen zählen als Umstiegsweg.
+  const umstiege: Umstieg[] = [];
+  let letzteFahrt = -1;
+  let fuss = 0;
+  abschnitte.forEach((a, i) => {
+    if (a.art === "fuss") { if (letzteFahrt >= 0) fuss += a.dauerMin; return; }
+    if (letzteFahrt >= 0) {
+      const an = abschnitte[letzteFahrt] as Extract<Abschnitt, { art: "fahrt" }>;
+      const ankunft = an.ausstieg.zeit.erwartet ?? an.ausstieg.zeit.geplant;
+      const abfahrt = a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant;
+      const zeitMin = Math.round(min(ankunft, abfahrt));
+      const puffer = zeitMin - fuss;
+      umstiege.push({ nachAbschnitt: letzteFahrt, zeitMin, fussMin: fuss, pufferMin: puffer, bewertung: umstiegBewerten(puffer, reserveMin) });
+    }
+    letzteFahrt = i;
+    fuss = 0;
+  });
+
+  const bewertung = umstiege.reduce<Umstieg["bewertung"]>((b, u) => (RANG[u.bewertung] > RANG[b] ? u.bewertung : b), "sicher");
+  const fahrten = abschnitte.filter((a) => a.art === "fahrt") as Extract<Abschnitt, { art: "fahrt" }>[];
+  const id = createHash("sha1").update(fahrten.map((f) => `${f.fahrtId}@${f.einstieg.haltId}>${f.ausstieg.haltId}`).join("|") || it.startTime).digest("hex").slice(0, 16);
+  return {
+    id,
+    start: it.startTime,
+    ende: it.endTime,
+    dauerMin: Math.round(it.duration / 60),
+    umstiege: it.transfers,
+    fussMin: abschnitte.reduce((s, a) => s + (a.art === "fuss" ? a.dauerMin : 0), 0),
+    abschnitte,
+    umstiegsbewertung: umstiege,
+    bewertung: fahrten.some((f) => f.ausfall) ? "nicht_erreichbar" : bewertung,
+  };
+}
+
+/** Unser Verkehrsmittel -> MOTIS transitModes (Bahnarten unterscheidet der Feed nicht, Filter danach). */
+export function motisModi(vm: Verkehrsmittel[]): string[] {
+  const m = new Set<string>();
+  for (const v of vm) {
+    if (v === "fernzug" || v === "regionalzug" || v === "s_bahn") m.add("RAIL");
+    if (v === "u_bahn") m.add("SUBWAY");
+    if (v === "tram") m.add("TRAM");
+    if (v === "bus") { m.add("BUS"); m.add("COACH"); }
+    if (v === "faehre") m.add("FERRY");
+    if (v === "seilbahn") { m.add("AERIAL_LIFT"); m.add("FUNICULAR"); }
+  }
+  return [...m];
+}
+
+export function erlaubt(r: Reise, vm: Verkehrsmittel[] | undefined): boolean {
+  if (!vm?.length) return true;
+  return r.abschnitte.every((a) => a.art === "fuss" || vm.includes(a.verkehrsmittel));
+}
+
+/** Sortierung: früheste Ankunft, dann weniger Umstiege, dann weniger Fußweg; Duplikate raus. */
+export function sortieren(reisen: Reise[]): Reise[] {
+  const gesehen = new Set<string>();
+  return reisen
+    .filter((r) => (gesehen.has(r.id) ? false : (gesehen.add(r.id), true)))
+    .sort((a, b) => a.ende.localeCompare(b.ende) || a.umstiege - b.umstiege || a.fussMin - b.fussMin);
+}
+
+interface MotisGeo { type: string; id?: string; name: string; lat: number; lon: number; modes?: string[]; houseNumber?: string; street?: string; areas?: { name: string; adminLevel: number; default?: boolean }[] }
+
+export function ortAus(g: MotisGeo): Ort {
+  const typ = g.type === "STOP" ? "halt" : g.type === "ADDRESS" ? "adresse" : "ort";
+  const stadt = g.areas?.find((a) => a.default)?.name ?? g.areas?.filter((a) => a.adminLevel >= 6 && a.adminLevel <= 8).at(-1)?.name ?? null;
+  const name = typ === "adresse" && g.street ? `${g.street}${g.houseNumber ? ` ${g.houseNumber}` : ""}` : g.name;
+  return {
+    typ, haltId: typ === "halt" ? g.id ?? null : null, name, zusatz: stadt && !name.includes(stadt) ? stadt : null,
+    lat: g.lat, lon: g.lon,
+    verkehrsmittel: [...new Set((g.modes ?? []).map((m) => verkehrsmittelAus(m, "")))],
+  };
+}
+
+interface MotisMapTrip {
+  trips: { tripId: string; displayName?: string }[];
+  mode: string;
+  from: MotisPlace; to: MotisPlace;
+  departure: string; arrival: string;
+  realTime: boolean;
+  polyline: string;
+}
+
+export function fahrzeugAus(t: MotisMapTrip): FahrzeugAbschnitt | null {
+  const trip = t.trips[0];
+  if (!trip) return null;
+  const linie = trip.displayName ?? "";
+  return {
+    fahrtId: trip.tripId, linie, verkehrsmittel: verkehrsmittelAus(t.mode, linie),
+    von: { name: t.from.name, lat: t.from.lat, lon: t.from.lon }, nach: { name: t.to.name, lat: t.to.lat, lon: t.to.lon },
+    abfahrt: t.departure, ankunft: t.arrival, typ: t.realTime ? "prognose" : "soll", polyline: t.polyline, praezision: 5,
+  };
+}
+export type { MotisGeo, MotisMapTrip };

@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { haltSchluessel, type Halt, type Verkehrsmittel } from "@radar/contracts";
+import { haltSchluessel, type Halt, type Steig, type Verkehrsmittel } from "@radar/contracts";
 
 export interface AktiverStand { name: string; prefix: string; gueltigBis: string; feedQuelle: string; feedLizenz: string }
 
@@ -72,6 +72,27 @@ export class HalteIndex {
         ORDER BY d LIMIT 1`,
       [stand.name, name, Number(lon), Number(lat)]);
     return r.rows[0] ? this.alsHalt(r.rows[0], stand.prefix) : null;
+  }
+
+  /** Steige mit Bezeichnung und eigener Position je Station (für Gleisnummern auf der Karte). */
+  async steigeVon(stand: AktiverStand, stationIds: string[]): Promise<Map<string, Steig[]>> {
+    const ids = stationIds.filter((id) => id.startsWith(stand.prefix)).map((id) => id.slice(stand.prefix.length));
+    const erg = new Map<string, Steig[]>();
+    if (!ids.length) return erg;
+    const r = await this.db.query<{ parent_id: string; stop_id: string; steig: string; lat: number; lon: number }>(
+      `SELECT parent_id, stop_id, steig, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
+         FROM stop WHERE snapshot = $1 AND parent_id = ANY($2) AND steig IS NOT NULL AND steig <> ''`,
+      [stand.name, ids]);
+    for (const z of r.rows) {
+      const k = stand.prefix + z.parent_id;
+      const liste = erg.get(k) ?? [];
+      // Mehrere Kindhalte mit gleicher Bezeichnung an fast gleicher Stelle nur einmal zeigen.
+      if (!liste.some((s) => s.bezeichnung === z.steig && Math.abs(s.lat - z.lat) < 0.0002 && Math.abs(s.lon - z.lon) < 0.0003)) {
+        liste.push({ id: stand.prefix + z.stop_id, bezeichnung: z.steig, lat: z.lat, lon: z.lon });
+      }
+      erg.set(k, liste);
+    }
+    return erg;
   }
 
   /** Lädt Steige (platform_code) für Router-Halt-IDs in den Cache. */
