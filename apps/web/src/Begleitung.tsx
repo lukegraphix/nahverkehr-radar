@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
 import { board, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
+import { aendern as fahrtAendern, begleitungBeenden, erinnerungStoppen, fahrt as gespeicherteFahrt, merken as fahrtMerken } from "./fahrten.ts";
 import { dekodiere } from "./polyline.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
@@ -47,9 +48,16 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
   /** Aktuelles Gleis/Prognose des Einstiegs von der Bahnhofstafel (DBF), kurz vor der Abfahrt nachgeladen. */
   const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number } | null>(null);
-  const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => lesen(`radar.wache.${reise.id}`));
+  const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => {
+    const alt = lesen<{ id: string; token: string; daten: WacheAntwort }>(`radar.wache.${reise.id}`);
+    if (alt) return alt;
+    const g = gespeicherteFahrt(reise.id)?.wache;
+    return g ? { id: g.id, token: g.token, daten: { id: g.id, status: g.status as WacheAntwort["status"], alarmUm: g.alarmUm, sofort: false, versendetUm: null, fehler: null, abfahrt: reise.start, gehMin: 0 } } : null;
+  });
   const [pushHinweis, setPushHinweis] = useState<string | null>(null);
-  const [liveAn, setLiveAn] = useState<boolean>(() => lesen<boolean>(`radar.live.${reise.id}`) ?? false);
+  const [liveAn, setLiveAn] = useState<boolean>(() => gespeicherteFahrt(reise.id)?.liveAn ?? lesen<boolean>(`radar.live.${reise.id}`) ?? false);
+  // Begleitete Fahrt in „Meine Fahrten“ führen
+  useEffect(() => { fahrtMerken(reise, null, true); }, [reise.id]);
   const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
   const letzteGehAbfrage = useRef<{ zeit: number; pos: LonLat } | null>(null);
   const watchId = useRef<number | null>(null);
@@ -155,7 +163,10 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const i = setInterval(() => { wacheLesen(wache.id, wache.token).then((d) => setWache((w) => (w ? { ...w, daten: d } : w))).catch(() => {}); }, 30_000);
     return () => clearInterval(i);
   }, [wache?.id]);
-  useEffect(() => { merken(`radar.wache.${reise.id}`, wache); }, [wache, reise.id]);
+  useEffect(() => {
+    merken(`radar.wache.${reise.id}`, null); // Altbestand aufräumen, Quelle ist jetzt „Meine Fahrten“
+    fahrtAendern(reise.id, { wache: wache ? { id: wache.id, token: wache.token, alarmUm: wache.daten.alarmUm, status: wache.daten.status } : null });
+  }, [wache, reise.id]);
 
   // Live-Leiste der App versorgen (nächster Schritt, Erinnerung)
   const liveTextSchluessel = `${losgehzeitSchluessel(reise, gehMin, zugangMin, reserveMin)}|${Math.floor(jetzt / 30_000)}|${wache?.daten.status ?? ""}|${wache?.daten.alarmUm ?? ""}`;
@@ -167,7 +178,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const sch = liveSchritte(reise, Date.parse(ab) > Date.now() ? los : null).find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? null;
     onLive?.({ schritt: sch, erinnerungUm: wache?.daten.alarmUm ?? null, erinnerungStatus: wache?.daten.status ?? null });
   }, [liveTextSchluessel]);
-  useEffect(() => { merken(`radar.live.${reise.id}`, liveAn); }, [liveAn, reise.id]);
+  useEffect(() => { merken(`radar.live.${reise.id}`, null); fahrtAendern(reise.id, { liveAn }); }, [liveAn, reise.id]);
 
   if (!erste) return <p className="leer">Diese Verbindung hat keine Fahrt zum Begleiten.</p>;
   const abfahrt = erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant;
@@ -210,6 +221,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   }
   async function pushAbbrechen() {
     if (!wache) return;
+    await wacheLive(wache.id, wache.token, false, []).catch(() => {});
     await wacheLoeschen(wache.id, wache.token).catch(() => {});
     setWache(null);
   }
@@ -225,7 +237,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   return (
     <section aria-label="Reisebegleitung" className="begleitung">
       <div className="kopf kopf-rechts">
-        <button className="link" onClick={() => { void pushAbbrechen(); onBeenden(); }}>Begleitung beenden</button>
+        <button className="link" onClick={() => { void begleitungBeenden(reise.id).then(onBeenden); }}>Begleitung beenden</button>
       </div>
 
       {frageOffen && (
@@ -234,7 +246,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
           <p className="klein">{kursDetail?.grund ?? "Deine Position passt nicht mehr zum gewählten Weg."} Vielleicht hast du den Einstieg verpasst.</p>
           <div className="frage-knoepfe">
             <button onClick={() => setFrageBis(Date.now() + 3 * 60_000)}>Weiterfahren</button>
-            <button onClick={() => letzte && onAlternative({ lat: letzte.lat, lon: letzte.lon })}>Alternative suchen</button>
+            <button onClick={() => { if (!letzte) return; void erinnerungStoppen(reise.id).then(() => { fahrtAendern(reise.id, { begleitet: false }); onAlternative({ lat: letzte.lat, lon: letzte.lon }); }); }}>Alternative suchen</button>
             <button disabled title="Kommt mit Paket 5 (Meldungen)">Beobachtung melden</button>
           </div>
         </div>
@@ -276,7 +288,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
           <p className="klein">Laut GPS bist du noch am Halt {erste.einstieg.name}, die Abfahrt war um {uhrzeit(abfahrt)}.</p>
           <div className="frage-knoepfe">
             <button onClick={() => setEinstiegManuell("drin")}>Ja, ich bin drin</button>
-            <button onClick={() => { setEinstiegManuell("verpasst"); const m = messungen.at(-1); if (m) onAlternative({ lat: m.lat, lon: m.lon }); }}>Nein – Alternative suchen</button>
+            <button onClick={() => { setEinstiegManuell("verpasst"); const m = messungen.at(-1); void erinnerungStoppen(reise.id).then(() => { fahrtAendern(reise.id, { begleitet: false }); if (m) onAlternative({ lat: m.lat, lon: m.lon }); }); }}>Nein – Alternative suchen</button>
             <button onClick={() => setEinstiegManuell("drin")}>Fahrt hat Verspätung</button>
           </div>
         </div>

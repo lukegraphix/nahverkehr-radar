@@ -7,9 +7,11 @@ import { FahrtAnsicht, LinienMarke, RadarAnsicht } from "./RadarAnsicht.tsx";
 import { RouteAnsicht } from "./RouteAnsicht.tsx";
 import { Begleitung } from "./Begleitung.tsx";
 import { Logo } from "./Logo.tsx";
+import { FahrtenAnsicht } from "./FahrtenAnsicht.tsx";
+import { altbestandUebernehmen, begleitungBeenden, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 
-type Tab = "radar" | "route" | "info";
+type Tab = "radar" | "route" | "fahrten" | "info";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
 type Panel = "zu" | "auf" | "gross";
 type Punkt = { lat: number; lon: number; quelle: "gps" | "karte"; genauigkeitM?: number };
@@ -18,6 +20,7 @@ const AKTUALISIERUNG_MS = 30_000;
 const TABS: { id: Tab; name: string; symbol: string }[] = [
   { id: "radar", name: "In der Nähe", symbol: "radar" },
   { id: "route", name: "Route", symbol: "route" },
+  { id: "fahrten", name: "Fahrten", symbol: "liste" },
   { id: "info", name: "Info", symbol: "info" },
 ];
 
@@ -85,6 +88,15 @@ export function App() {
   const [begleitungSicht, setBegleitungSicht] = useState(false);
   const [live, setLive] = useState<LiveStatus>({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
   const [routeFokus, setRouteFokus] = useState(0);
+  const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
+  const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
+  const [folgt, setFolgt] = useState(false);
+  useEffect(() => { altbestandUebernehmen(begleitung); }, []);
+  /** Neue Begleitung starten: eine laufende wird vorher sauber beendet (Erinnerung und Live-Updates stoppen). */
+  const begleiten = (r: Reise) => {
+    if (begleitung && begleitung.id !== r.id) void begleitungBeenden(begleitung.id);
+    setBegleitung(r); setReise(r); setFahrtId(null);
+  };
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [gpsHinweis, setGpsHinweis] = useState<string | null>(null);
@@ -168,33 +180,40 @@ export function App() {
     : tab === "radar" ? (haltAuswahl ? { titel: tafel?.halt.name ?? "Haltestelle", info: `${tafel?.ereignisse.length ?? 0} Abfahrten` }
       : { titel: "In der Nähe", info: punkt ? `${daten?.halte.length ?? 0} Halte · ${minuten} min${alterSek !== null ? ` · vor ${alterSek} s` : ""}` : "Standort wählen" })
     : tab === "route" ? { titel: "Route", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
+    : tab === "fahrten" ? { titel: "Meine Fahrten", info: "Gemerkte und begleitete Verbindungen" }
     : { titel: "Info", info: "Legende, Quellen, Einstellungen" };
 
   const inhalt = zeigeBegleitung ? (
-    <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); }} onPosition={setEigenePos} onLive={setLive}
+    <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive}
       onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
   ) : fahrtDetail ? (
     <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => { setFahrtId(null); setReise(null); }} einstiegHaltId={fahrtEinstieg} standort={punkt}
-      onReise={setReise} onBegleiten={(r) => { setFahrtId(null); setBegleitung(r); setReise(r); }} />
+      onReise={setReise} onBegleiten={begleiten} />
   ) : tab === "radar" ? (
     <RadarAnsicht punkt={punkt} radius={radius} setRadius={setRadius} minuten={minuten} setMinuten={setMinuten} vm={vm} setVm={setVm}
       daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis}
       onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onFahrt={(id, halt) => { setFahrtEinstieg(halt ?? null); setFahrtId(id); }} />
   ) : tab === "route" ? (
-    <RouteAnsicht key={routeFokus} autoFokus={routeFokus > 0} standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
-      onBegleiten={(r) => { setBegleitung(r); setReise(r); }} />
+    <RouteAnsicht key={routeFokus} autoFokus={routeFokus > 0 && !vorlage} vorlage={vorlage} standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
+      onBegleiten={begleiten} />
+  ) : tab === "fahrten" ? (
+    <FahrtenAnsicht aktiveId={begleitung?.id ?? null}
+      onBegleiten={(r) => { begleiten(r); setTab("route"); setBegleitungSicht(true); }}
+      onOeffnen={() => { setTab("route"); setBegleitungSicht(true); }}
+      onAnpassen={(sv) => { setVorlage(sv); setTab("route"); setBegleitungSicht(false); setRouteFokus((n) => n + 1); }}
+      onNeu={() => { setVorlage(null); setTab("route"); setRouteFokus((n) => n + 1); }} />
   ) : (
     <InfoAnsicht fahrzeugeAn={fahrzeugeAn} setFahrzeugeAn={setFahrzeugeAn} datenstand={daten?.datenstand ?? null} />
   );
 
-  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setBegleitungSicht(false); if (panel === "zu") setPanel("auf"); };
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
 
   return (
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} onFolgen={setFolgt}
         onPunkt={(lat, lon) => { if (tab !== "radar") return; setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null); }}
         onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); oeffnen(); }}
         onFahrt={(id) => { setFahrtEinstieg(null); setFahrtId(id); oeffnen(); }}
@@ -234,6 +253,19 @@ export function App() {
         </div>
         {begleitung && <LiveLeiste live={live} jetzt={jetzt} onOeffnen={() => { setBegleitungSicht(true); setTab("route"); setFahrtId(null); if (panel === "zu") setPanel("auf"); }} />}
       </div>
+
+      {(reise || begleitung || fahrtDetail) && (tab === "route" || fahrtDetail) && (
+        <div className="karten-knoepfe" role="group" aria-label="Kartenausschnitt">
+          <button onClick={() => setKamera((k) => ({ art: "strecke", n: (k?.n ?? 0) + 1 }))} aria-label="Gesamte Strecke zeigen" title="Gesamte Strecke">
+            <UiSymbol name="strecke" groesse={22} />
+          </button>
+          {eigenePos && (
+            <button className={folgt ? "aktiv" : ""} aria-pressed={folgt} onClick={() => setKamera((k) => ({ art: "ich", n: (k?.n ?? 0) + 1 }))} aria-label="Meine Position zeigen und folgen" title="Meine Position (folgen)">
+              <UiSymbol name="standort" groesse={22} />
+            </button>
+          )}
+        </div>
+      )}
 
       <nav className="navigation" aria-label="Hauptnavigation">
         {breit && (

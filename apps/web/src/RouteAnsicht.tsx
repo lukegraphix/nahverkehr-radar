@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
 import { ApiFehler, orte, reisen } from "./api.ts";
+import { merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { herkunft, uhrzeit, VM_NAME } from "./format.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
@@ -82,10 +83,14 @@ function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: ()
   );
 }
 
-export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void; onBegleiten: () => void }) {
+export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, onMerken }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void; onBegleiten: () => void; onMerken?: () => void }) {
+  const [gemerkt, setGemerkt] = useState(false);
   return (
     <>
-    <button className="primaer begleiten" onClick={onBegleiten}><UiSymbol name="standort" groesse={20} /> Diese Verbindung begleiten</button>
+    <div className="detail-aktionen">
+      <button className="primaer begleiten" onClick={onBegleiten}><UiSymbol name="standort" groesse={20} /> Diese Verbindung begleiten</button>
+      {onMerken && <button className="knopf merken" disabled={gemerkt} onClick={() => { onMerken(); setGemerkt(true); }}><UiSymbol name="liste" groesse={18} /> {gemerkt ? "Gemerkt" : "Merken"}</button>}
+    </div>
     <ol className="reise-detail">
       {r.abschnitte.map((a, i) => {
         const umstieg = r.umstiegsbewertung.find((u) => u.nachAbschnitt === i);
@@ -124,8 +129,14 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: 
   );
 }
 
-export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBegleiten, autoFokus = false }: {
+function zielAusWegpunkt(w: FahrtSuche["von"], name: string): Ziel {
+  if ("haltId" in w) return { art: "ort", ort: { typ: "halt", haltId: w.haltId, name, zusatz: null, lat: 0, lon: 0, verkehrsmittel: [] } };
+  return { art: "ort", ort: { typ: "adresse", haltId: null, name, zusatz: null, lat: w.lat, lon: w.lon, verkehrsmittel: [] } };
+}
+
+export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBegleiten, autoFokus = false, vorlage = null }: {
   autoFokus?: boolean;
+  vorlage?: FahrtSuche | null;
   standort: { lat: number; lon: number } | null;
   bias: { lat: number; lon: number } | null;
   jetzt: number;
@@ -133,11 +144,13 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
   onFahrt: (id: string) => void;
   onBegleiten: (r: Reise) => void;
 }) {
-  const [von, setVon] = useState<Ziel | null>(standort ? { art: "standort", ...standort } : null);
-  const [nach, setNach] = useState<Ziel | null>(null);
-  const [modus, setModus] = useState<"jetzt" | "ab" | "an">("jetzt");
+  const [von, setVon] = useState<Ziel | null>(vorlage ? zielAusWegpunkt(vorlage.von, vorlage.vonName) : standort ? { art: "standort", ...standort } : null);
+  const [nach, setNach] = useState<Ziel | null>(vorlage ? zielAusWegpunkt(vorlage.nach, vorlage.nachName) : null);
+  const [modus, setModus] = useState<"jetzt" | "ab" | "an">(vorlage?.modus ?? "jetzt");
   const [zeit, setZeit] = useState(() => { const d = new Date(Date.now() + 15 * 60_000); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); });
-  const [reserve, setReserve] = useState(2);
+  const [reserve, setReserve] = useState(vorlage?.reserve ?? 2);
+  useEffect(() => { if (vorlage?.zeit && vorlage.modus !== "jetzt") { const d = new Date(vorlage.zeit); setZeit(new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)); } }, []);
+  const suche = (): FahrtSuche | null => von && nach ? { von: wegpunkt(von), vonName: zielName(von), nach: wegpunkt(nach), nachName: zielName(nach), modus, zeit: modus === "jetzt" ? null : new Date(zeit).toISOString(), reserve } : null;
   const [antwort, setAntwort] = useState<ReiseAntwort | null>(null);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [laedt, setLaedt] = useState(false);
@@ -220,7 +233,8 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
                 Ursprüngliche behalten</button>
             </div>
           )}
-          {reise && <ReiseDetail r={reise} jetzt={jetzt} onFahrt={onFahrt} onAlternativen={(i) => void alternativen(reise, i)} onBegleiten={() => onBegleiten(reise)} />}
+          {reise && <ReiseDetail r={reise} jetzt={jetzt} onFahrt={onFahrt} onAlternativen={(i) => void alternativen(reise, i)}
+            onBegleiten={() => { fahrtMerken(reise, suche(), true); onBegleiten(reise); }} onMerken={() => fahrtMerken(reise, suche())} />}
           <p className="klein">Planzeiten aus Fahrplan {antwort.datenstand}. Gleisangaben, wo der Fahrplan sie enthält.</p>
         </>
       )}

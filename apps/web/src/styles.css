@@ -265,3 +265,30 @@ a { color: var(--akzent); }
 .leg-ich { flex: none; width: 16px; height: 16px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 0.15); margin: 0 9px; }
 .hinweis.ok-hinweis { background: var(--ok-hg); color: var(--ok); font-weight: 700; }
 .tafel-info { display: block; padding: 0.35rem 0.55rem; border-radius: 10px; background: var(--hg); font-size: 0.95rem; }
+
+/* Kartenknöpfe: gesamte Strecke / eigene Position */
+.karten-knoepfe { position: absolute; z-index: 5; right: 10px; top: calc(96px + env(safe-area-inset-top)); display: grid; gap: 8px; }
+.schmal .karten-knoepfe { top: auto; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 76px); }
+.schmal.panel-auf .karten-knoepfe { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 56dvh + 12px); }
+.schmal.panel-gross .karten-knoepfe { display: none; }
+.karten-knoepfe button { width: 48px; height: 48px; border: 0; border-radius: 16px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); display: grid; place-items: center; }
+.karten-knoepfe button.aktiv { background: var(--akzent); color: var(--hg); }
+
+/* Meine Fahrten */
+.fahrten { list-style: none; padding: 0; margin: 0.4rem 0 0.8rem; display: grid; gap: 0.6rem; }
+.fahrt-karte { border: 2px solid var(--linie); border-radius: 18px; padding: 0.75rem; display: grid; gap: 0.45rem; background: var(--hg); }
+.fahrt-karte.aktiv { border-color: #16a34a; box-shadow: 0 0 0 3px rgb(22 163 74 / 0.18); }
+.fahrt-karte.vorbei { opacity: 0.65; }
+.fk-kopf { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.fk-strecke { font-weight: 700; }
+.fk-status { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.fk-badge { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--hg2); color: var(--leise); }
+.fk-badge.gruen { background: var(--ok-hg); color: var(--ok); } .fk-badge.blau { background: var(--info-hg); color: var(--akzent); } .fk-badge.lila { background: #f3e8ff; color: #7e22ce; }
+.fk-aktionen { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.knopf { border: 0; border-radius: 11px; padding: 0.5rem 0.8rem; background: var(--hg2); font-weight: 700; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 0.3rem; }
+.knopf.haupt { background: var(--akzent); color: var(--hg); } .knopf.warn { color: var(--warn); }
+.knopf:disabled { opacity: 0.6; }
+.fk-frage { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.85rem; }
+.leer-karte { display: grid; gap: 0.6rem; padding: 1rem; border-radius: 18px; background: var(--hg2); }
+.detail-aktionen { display: flex; gap: 0.5rem; align-items: stretch; }
+.detail-aktionen .primaer { flex: 1; }

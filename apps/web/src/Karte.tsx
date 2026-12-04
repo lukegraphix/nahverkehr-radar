@@ -27,6 +27,10 @@ interface Props {
   onFahrzeugStatus?: (s: { anzahl: number; hinweis: string | null }) => void;
   /** Nur lokal gezeichnet (Begleitung), wird nie übertragen. */
   eigenePosition?: { lat: number; lon: number; genauigkeitM: number } | null;
+  /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
+  kamera?: { art: "strecke" | "ich"; n: number } | null;
+  /** Meldet, ob die Karte der eigenen Position folgt (endet, sobald der Nutzer die Karte verschiebt). */
+  onFolgen?: (folgt: boolean) => void;
 }
 
 const LEER: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -77,6 +81,7 @@ export function Karte(p: Props) {
   const warteschlange = useRef<(() => void)[]>([]);
   const fz = useRef<VorbereiteterAbschnitt[]>([]);
   const rueck = useRef(p);
+  const folgen = useRef(false);
   rueck.current = p;
   const wennBereit = (f: () => void) => { if (bereit.current) f(); else warteschlange.current.push(f); };
 
@@ -149,6 +154,8 @@ export function Karte(p: Props) {
         m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
       }
+      // Eigenes Verschieben beendet „Position folgen“
+      m.on("dragstart", () => { if (folgen.current) { folgen.current = false; rueck.current.onFolgen?.(false); } });
       bereit.current = true;
       warteschlange.current.splice(0).forEach((f) => f());
     });
@@ -241,6 +248,44 @@ export function Karte(p: Props) {
       (m.getSource("ich") as GeoJSONSource).setData(e ? { type: "Feature", properties: { genauigkeit: e.genauigkeitM }, geometry: { type: "Point", coordinates: [e.lon, e.lat] } } : LEER);
     });
   }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.genauigkeitM]);
+
+  // Kartenknöpfe: gesamte Strecke bzw. eigene Position (mit Folgen)
+  useEffect(() => {
+    const m = karte.current;
+    const k = p.kamera;
+    if (!m || !k) return;
+    wennBereit(() => {
+      if (k.art === "ich") {
+        const e = rueck.current.eigenePosition;
+        if (!e) return;
+        folgen.current = true;
+        rueck.current.onFolgen?.(true);
+        m.easeTo({ center: [e.lon, e.lat], zoom: Math.max(m.getZoom(), 16), padding: kartenRand(), duration: 600 });
+        return;
+      }
+      folgen.current = false;
+      rueck.current.onFolgen?.(false);
+      const b = new LngLatBounds();
+      const r = rueck.current.reise, f = rueck.current.fahrt;
+      if (r) r.abschnitte.forEach((a) => {
+        const pts = a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [];
+        pts.forEach((q) => b.extend(q));
+        if (a.art === "fahrt") { b.extend([a.einstieg.lon, a.einstieg.lat]); b.extend([a.ausstieg.lon, a.ausstieg.lat]); }
+      });
+      else if (f) f.halte.forEach((h) => b.extend([h.halt.lon, h.halt.lat]));
+      const e = rueck.current.eigenePosition;
+      if (e) b.extend([e.lon, e.lat]);
+      if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 600, maxZoom: 16 });
+    });
+  }, [p.kamera?.n]);
+
+  // Position folgen
+  useEffect(() => {
+    const m = karte.current;
+    const e = p.eigenePosition;
+    if (!m || !e || !folgen.current || !bereit.current) return;
+    m.easeTo({ center: [e.lon, e.lat], padding: kartenRand(), duration: 800 });
+  }, [p.eigenePosition?.lat, p.eigenePosition?.lon]);
 
   // Fahrzeuge: laden bei Bewegung (ab Zoom 12) und jede Minute, Position jede Sekunde neu berechnen
   useEffect(() => {
