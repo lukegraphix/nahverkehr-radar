@@ -41,10 +41,28 @@ services:
       # Eigene DBF-Instanz (DATEN.md); leer = Fähigkeit aus, keine Anfragen an fremde Installationen.
       DBF_BASE_URL: ${DBF_BASE_URL:-}
       ACCESS_MODE: ${ACCESS_MODE:-invite}
+      # Nur der öffentliche Schlüssel; leer = Push-Erinnerungen aus
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
     expose: ["3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       router: { condition: service_healthy }
+
+  worker:
+    image: nahverkehr-radar/app:dev
+    command: ["node_modules/.bin/tsx", "apps/worker/src/cli.ts", "wecker"]
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      DATABASE_URL: postgres://radar:${POSTGRES_PASSWORD}@db:5432/radar
+      ROUTER_BASE_URL: http://router:8080
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?VAPID-Schlüssel in .env setzen (radar-worker vapid-schluessel)}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?VAPID-Schlüssel in .env setzen}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:?z. B. https://<eigene-domain>}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
 
   router:
     build: infra/router/container

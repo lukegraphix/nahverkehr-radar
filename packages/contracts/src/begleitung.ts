@@ -1,0 +1,132 @@
+/**
+ * Reisebegleitung (Paket 4): Losgehzeit, Alarmregel, Richtungsprüfung und Phasen.
+ * Reine Funktionen ohne I/O – laufen auf dem Gerät (Position verlässt es nicht) und im Worker.
+ * Schwellwerte sind die Startwerte aus PLAN.md; im Feldtest zu justieren.
+ */
+
+export type LonLat = [number, number];
+
+export interface LosgehEingabe {
+  /** Erwartete Einstiegsabfahrt (Prognose, sonst Plan), ISO. */
+  abfahrt: string;
+  /** Geroutete Gehzeit bis zum Halt in Minuten. */
+  gehMin: number;
+  /** Zugangspuffer (z. B. unbekannter Bahnsteig), Minuten. */
+  zugangMin: number;
+  /** Persönliche Reserve, Minuten. */
+  reserveMin: number;
+}
+
+/** Losgehzeit = erwartete Einstiegsabfahrt − Gehzeit − Zugangspuffer − Reserve (PLAN.md), auf volle Minute abgerundet. */
+export function losgehzeit(e: LosgehEingabe): Date {
+  const ms = Date.parse(e.abfahrt) - (e.gehMin + e.zugangMin + e.reserveMin) * 60_000;
+  return new Date(Math.floor(ms / 60_000) * 60_000);
+}
+
+/**
+ * Alarm neu festlegen. Offizielle neuere Prognosen dürfen ihn in beide Richtungen verschieben;
+ * eine unbestätigte Meldung (Fahrgast, mehrdeutige Quelle) darf ihn nie nach hinten verschieben (PLAN.md).
+ */
+export function alarmAnpassen(bisher: Date, neu: Date, offiziell: boolean): Date {
+  if (!offiziell && neu.getTime() > bisher.getTime()) return bisher;
+  return neu;
+}
+
+// ---------- Geometrie ----------
+export function meterZwischen(a: LonLat, b: LonLat): number {
+  const dx = (b[0] - a[0]) * 111_320 * Math.cos(((a[1] + b[1]) / 2) * (Math.PI / 180));
+  const dy = (b[1] - a[1]) * 110_540;
+  return Math.hypot(dx, dy);
+}
+
+/** Projektion eines Punkts auf einen Linienzug: Abstand (m) und Fortschritt entlang der Linie (m). */
+export function projektion(linie: LonLat[], p: LonLat): { abstandM: number; fortschrittM: number } {
+  let best = { abstandM: Infinity, fortschrittM: 0 };
+  let kum = 0;
+  for (let i = 0; i < linie.length - 1; i++) {
+    const a = linie[i]!, b = linie[i + 1]!;
+    const k = Math.cos(a[1] * (Math.PI / 180));
+    const ax = 0, ay = 0, bx = (b[0] - a[0]) * 111_320 * k, by = (b[1] - a[1]) * 110_540;
+    const px = (p[0] - a[0]) * 111_320 * k, py = (p[1] - a[1]) * 110_540;
+    const l2 = bx * bx + by * by;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by) / l2)) : 0;
+    const d = Math.hypot(px - t * bx, py - t * by);
+    const seg = Math.sqrt(l2);
+    if (d < best.abstandM) best = { abstandM: d, fortschrittM: kum + t * seg };
+    kum += seg;
+  }
+  return best;
+}
+
+// ---------- Richtungsprüfung ----------
+export interface Messung { lon: number; lat: number; genauigkeitM: number; zeit: number }
+
+export type Kurs = "sammelt" | "auf_kurs" | "unsicher" | "abweichung";
+
+export interface KursErgebnis {
+  kurs: Kurs;
+  abstandM: number | null;
+  fortschrittM: number | null;
+  korridorM: number;
+  verwertbar: number;
+  grund: string | null;
+}
+
+export const RICHTUNG = {
+  minMessungen: 3,       // drei verwertbare Messungen …
+  minSpanneMs: 60_000,   // … über mindestens 60 s
+  maxGenauigkeitM: 50,   // Genauigkeit besser als 50 m
+  minKorridorM: 100,     // Korridor mindestens 100 m oder doppelte Messungenauigkeit
+  rueckschrittM: 80,     // anhaltend rückläufiger Fortschritt
+  zurueckFaktor: 0.8,    // Hysterese: zurück "auf Kurs" erst deutlich im Korridor
+} as const;
+
+/**
+ * Bewertet die letzten Messungen gegen den gewählten Teilweg. Abweichung nur bei anhaltender Entfernung
+ * (alle letzten drei verwertbaren Messungen außerhalb) oder rückläufigem Fortschritt; Stillstand ist kein Fehler.
+ */
+export function kursPruefen(linie: LonLat[], messungen: Messung[], vorher: Kurs = "sammelt"): KursErgebnis {
+  const ok = messungen.filter((m) => m.genauigkeitM <= RICHTUNG.maxGenauigkeitM).sort((a, b) => a.zeit - b.zeit);
+  const letzte = messungen.at(-1);
+  const korridor = Math.max(RICHTUNG.minKorridorM, 2 * (letzte?.genauigkeitM ?? 0));
+  const leer: KursErgebnis = { kurs: "sammelt", abstandM: null, fortschrittM: null, korridorM: korridor, verwertbar: ok.length, grund: null };
+  if (linie.length < 2 || !letzte) return leer;
+  if (letzte.genauigkeitM > RICHTUNG.maxGenauigkeitM) {
+    return { ...leer, kurs: vorher === "abweichung" ? "abweichung" : "unsicher", grund: `Position ungenau (±${Math.round(letzte.genauigkeitM)} m)` };
+  }
+  if (ok.length < RICHTUNG.minMessungen || ok.at(-1)!.zeit - ok[0]!.zeit < RICHTUNG.minSpanneMs) {
+    const p = projektion(linie, [letzte.lon, letzte.lat]);
+    return { ...leer, abstandM: p.abstandM, fortschrittM: p.fortschrittM };
+  }
+  const proj = ok.map((m) => ({ m, ...projektion(linie, [m.lon, m.lat]), korridor: Math.max(RICHTUNG.minKorridorM, 2 * m.genauigkeitM) }));
+  const jetzt = proj.at(-1)!;
+  const drei = proj.slice(-RICHTUNG.minMessungen);
+  const alleDraussen = drei.every((x) => x.abstandM > x.korridor);
+  const spanne = proj.filter((x) => jetzt.m.zeit - x.m.zeit >= RICHTUNG.minSpanneMs).at(-1);
+  const rueckwaerts = spanne !== undefined && spanne.fortschrittM - jetzt.fortschrittM > RICHTUNG.rueckschrittM
+    && drei.every((x, i) => i === 0 || x.fortschrittM <= drei[i - 1]!.fortschrittM + 5);
+  const basis = { abstandM: jetzt.abstandM, fortschrittM: jetzt.fortschrittM, korridorM: jetzt.korridor, verwertbar: ok.length };
+  if (alleDraussen) return { ...basis, kurs: "abweichung", grund: `seit mehreren Messungen ${Math.round(jetzt.abstandM)} m neben dem Weg` };
+  if (rueckwaerts) return { ...basis, kurs: "abweichung", grund: "Fortschritt rückläufig – falsche Richtung?" };
+  // Hysterese: aus "abweichung" erst zurück, wenn deutlich im Korridor
+  if (vorher === "abweichung" && jetzt.abstandM > jetzt.korridor * RICHTUNG.zurueckFaktor) return { ...basis, kurs: "abweichung", grund: "noch nicht sicher zurück auf dem Weg" };
+  return { ...basis, kurs: "auf_kurs", grund: null };
+}
+
+// ---------- Phasen ----------
+export type Phase = "fussweg" | "warten" | "fahrt" | "umstieg" | "beendet";
+
+export interface PhasenAbschnitt { art: "fuss" | "fahrt"; start: number; ende: number }
+
+/** Phase aus der Uhrzeit: vor der ersten Fahrt Fußweg bzw. Warten am Halt, zwischen Fahrten Umstieg. */
+export function phase(abschnitte: PhasenAbschnitt[], jetzt: number, amEinstiegshalt = false): { phase: Phase; index: number } {
+  const fahrten = abschnitte.map((a, i) => ({ ...a, i })).filter((a) => a.art === "fahrt");
+  if (!fahrten.length) return { phase: jetzt >= (abschnitte.at(-1)?.ende ?? 0) ? "beendet" : "fussweg", index: 0 };
+  if (jetzt >= abschnitte.at(-1)!.ende) return { phase: "beendet", index: abschnitte.length - 1 };
+  const erste = fahrten[0]!;
+  if (jetzt < erste.start) return { phase: amEinstiegshalt ? "warten" : "fussweg", index: erste.i };
+  const laufend = fahrten.find((f) => jetzt >= f.start && jetzt < f.ende);
+  if (laufend) return { phase: "fahrt", index: laufend.i };
+  const naechste = fahrten.find((f) => f.start > jetzt);
+  return naechste ? { phase: "umstieg", index: naechste.i } : { phase: "fussweg", index: abschnitte.length - 1 };
+}

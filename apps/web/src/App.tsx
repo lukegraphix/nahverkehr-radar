@@ -5,6 +5,7 @@ import { statusHinweise, VM_NAME } from "./format.ts";
 import { Karte } from "./Karte.tsx";
 import { FahrtAnsicht, RadarAnsicht } from "./RadarAnsicht.tsx";
 import { RouteAnsicht } from "./RouteAnsicht.tsx";
+import { Begleitung } from "./Begleitung.tsx";
 import { UiSymbol, VmSymbol, VM_FARBE } from "./symbole.tsx";
 
 type Tab = "radar" | "route" | "info";
@@ -83,6 +84,12 @@ export function App() {
   const [fahrtId, setFahrtId] = useState<string | null>(null);
   const [fahrtDetail, setFahrtDetail] = useState<FahrtDetail | null>(null);
   const [reise, setReise] = useState<Reise | null>(null);
+  const [eigenePos, setEigenePos] = useState<{ lat: number; lon: number; genauigkeitM: number } | null>(null);
+  // Laufende Begleitung überdauert einen Neustart der App (z. B. Tipp auf die Mitteilung)
+  const [begleitung, setBegleitung] = useState<Reise | null>(() => {
+    const r = lesen<Reise | null>("radar.begleitung", null);
+    return r && Date.parse(r.ende) > Date.now() - 30 * 60_000 ? r : null;
+  });
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [gpsHinweis, setGpsHinweis] = useState<string | null>(null);
@@ -93,6 +100,7 @@ export function App() {
 
   useEffect(() => merken("radar.nav", navOffen), [navOffen]);
   useEffect(() => merken("radar.fahrzeuge", fahrzeugeAn), [fahrzeugeAn]);
+  useEffect(() => { merken("radar.begleitung", begleitung); if (begleitung) setTab("route"); }, [begleitung]);
 
   const laden = useCallback(async () => {
     if (!punkt) return;
@@ -151,14 +159,18 @@ export function App() {
   const hinweise = useMemo(() => statusHinweise(quellen), [quellen]);
   const alterSek = geladenUm ? Math.max(0, Math.round((jetzt - geladenUm) / 1000)) : null;
 
-  const inhalt = fahrtDetail ? (
+  const inhalt = begleitung && tab === "route" && !fahrtDetail ? (
+    <Begleitung reise={begleitung} onBeenden={() => setBegleitung(null)} onPosition={setEigenePos}
+      onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
+  ) : fahrtDetail ? (
     <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => setFahrtId(null)} />
   ) : tab === "radar" ? (
     <RadarAnsicht punkt={punkt} radius={radius} setRadius={setRadius} minuten={minuten} setMinuten={setMinuten} vm={vm} setVm={setVm}
       daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis}
       onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onFahrt={(id) => setFahrtId(id)} />
   ) : tab === "route" ? (
-    <RouteAnsicht standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)} />
+    <RouteAnsicht standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
+      onBegleiten={(r) => { setBegleitung(r); setReise(r); }} />
   ) : (
     <InfoAnsicht fahrzeugeAn={fahrzeugeAn} setFahrzeugeAn={setFahrzeugeAn} datenstand={daten?.datenstand ?? null} />
   );
@@ -167,8 +179,8 @@ export function App() {
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} ${panelOffen ? "panel-offen" : "panel-zu"}`}>
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
-        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" ? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus}
+        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" ? begleitung ?? reise : null}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos}
         onPunkt={(lat, lon) => { if (tab !== "radar") return; setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null); }}
         onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); zeigePanel(); }}
         onFahrt={(id) => { setFahrtId(id); zeigePanel(); }}

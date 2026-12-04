@@ -24,7 +24,7 @@
 - Der Bogen bei 51.3180/12.2681 läuft 104 m nach Norden und auf einer Parallelstraße zurück (207 m). Da der Rückweg nicht auf dem Hinweg liegt, erkannte der Stichweg-Filter ihn nicht.
 - Neu ist `boegenEntfernen`: Kehrt der Weg nach 150–500 m bis auf höchstens 40 m an einen früheren Punkt zurück und liegt **kein Halt** im Bogen (30 m), wird der Bogen entfernt. Bögen mit Halt bleiben, das können echte Wendeschleifen sein.
 - Ergebnis Linie 65 ✅: Grünau-Nord ist in allen drei Richtungen entfernt. Schönauer/Ratzelstr. hat in Richtung Markranstädt einen Halt im Bogen (214 m) und bleibt deshalb stehen.
-- ❓ Offen: Nördlich der Lützner Straße führt die berechnete 65 über eine Nebenstraße um einen Block. Ob das real ist, muss der Betreiber vor Ort bestätigen.
+- Rückmeldung aus dem Test (04.12.2026): Die 65 fährt dort geradeaus, der Bogen um den Block ist falsch. Die 800 fährt die Hauptstraße entlang bis zum Busbahnhof (über Schloss nur Richtung Hohenmölsen). Der berechnete Verlauf endet vor dem Busbahnhof mit einem Haken und hat einen Zacken auf der Hauptstraße. Diese Fehler sind mit berechneten Verläufen nicht vermeidbar. Entscheidung: auf DELFI mit `shapes.txt` warten, keine weiteren Heuristiken.
 
 ## 3. S- und U-Bahn-Schilder
 - Auf der Karte zeigen Halte und Fahrzeuge von S- und U-Bahn jetzt direkt das bekannte Schild: grüner Kreis mit weißem S, blaues Quadrat mit weißem U, jeweils mit weißem Rand.

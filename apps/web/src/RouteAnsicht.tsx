@@ -82,8 +82,10 @@ function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: ()
   );
 }
 
-function ReiseDetail({ r, jetzt, onFahrt, onAlternativen }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void }) {
+function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void; onBegleiten: () => void }) {
   return (
+    <>
+    <button className="primaer begleiten" onClick={onBegleiten}><UiSymbol name="standort" groesse={20} /> Diese Verbindung begleiten</button>
     <ol className="reise-detail">
       {r.abschnitte.map((a, i) => {
         const umstieg = r.umstiegsbewertung.find((u) => u.nachAbschnitt === i);
@@ -109,15 +111,17 @@ function ReiseDetail({ r, jetzt, onFahrt, onAlternativen }: { r: Reise; jetzt: n
         );
       })}
     </ol>
+    </>
   );
 }
 
-export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt }: {
+export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBegleiten }: {
   standort: { lat: number; lon: number } | null;
   bias: { lat: number; lon: number } | null;
   jetzt: number;
   onReise: (r: Reise | null) => void;
   onFahrt: (id: string) => void;
+  onBegleiten: (r: Reise) => void;
 }) {
   const [von, setVon] = useState<Ziel | null>(standort ? { art: "standort", ...standort } : null);
   const [nach, setNach] = useState<Ziel | null>(null);
@@ -206,7 +210,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt }: {
                 Ursprüngliche behalten</button>
             </div>
           )}
-          {reise && <ReiseDetail r={reise} jetzt={jetzt} onFahrt={onFahrt} onAlternativen={(i) => void alternativen(reise, i)} />}
+          {reise && <ReiseDetail r={reise} jetzt={jetzt} onFahrt={onFahrt} onAlternativen={(i) => void alternativen(reise, i)} onBegleiten={() => onBegleiten(reise)} />}
           <p className="klein">Planzeiten aus Fahrplan {antwort.datenstand}. Gleisangaben, wo der Fahrplan sie enthält.</p>
         </>
       )}

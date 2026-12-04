@@ -1,6 +1,6 @@
 // Nahverkehr-Radar Service Worker: nur App-Shell offline (PLAN.md). Keine personenbezogenen
 // oder ortsbezogenen Antworten (/api, /tiles) im Cache.
-const CACHE = "radar-shell-v1";
+const CACHE = "radar-shell-v2";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/quellen.html"];
 
 self.addEventListener("install", (e) => {
@@ -22,4 +22,19 @@ self.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate") {
     e.respondWith(fetch(e.request).catch(() => caches.match("/index.html")));
   }
+});
+
+// Losgeh-Erinnerung: neutraler Text (keine Linie, kein Ziel auf dem Sperrbildschirm)
+self.addEventListener("push", (e) => {
+  let d = { titel: "Nahverkehr-Radar", text: "Zeit zum Losgehen.", url: "/?begleitung=1", tag: "wache" };
+  try { d = { ...d, ...e.data.json() }; } catch { /* Standardtext */ }
+  e.waitUntil(self.registration.showNotification(d.titel, { body: d.text, tag: d.tag, data: { url: d.url }, icon: "/icon.svg", badge: "/icon.svg", requireInteraction: true }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const ziel = (e.notification.data && e.notification.data.url) || "/";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    const offen = cs.find((c) => new URL(c.url).origin === location.origin);
+    return offen ? offen.focus().then((c) => c.navigate(ziel)) : self.clients.openWindow(ziel);
+  }));
 });

@@ -170,3 +170,19 @@ select, input[type="datetime-local"], .ortfeld input { padding: 0.45rem 0.6rem; 
 a { color: var(--akzent); }
 
 @media (prefers-reduced-motion: reduce) { .panel, .navigation { transition: none !important; } }
+
+/* Begleitung */
+.begleiten { margin: 0.4rem 0 0.2rem; background: linear-gradient(135deg, #16a34a, #0d9488); box-shadow: 0 4px 12px rgb(22 163 74 / 0.35); }
+.begleitung .kopf { align-items: center; }
+.phase-karte { display: grid; gap: 0.35rem; padding: 0.8rem; border-radius: 16px; background: var(--hg2); border-left: 6px solid var(--akzent); margin: 0.4rem 0; }
+.phase-fahrt { border-left-color: #16a34a; } .phase-umstieg { border-left-color: #ea580c; } .phase-warten { border-left-color: #9333ea; } .phase-beendet { border-left-color: var(--leise); }
+.phase-name { font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--leise); }
+.losgehen { font-size: 1.25rem; }
+.naechste { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.gps-zeile { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin: 0.3rem 0; }
+.frage { padding: 0.8rem; border-radius: 14px; background: var(--gelb-hg); margin: 0.5rem 0; display: grid; gap: 0.4rem; }
+.frage-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.frage-knoepfe button { border: 0; border-radius: 10px; padding: 0.5rem 0.8rem; background: var(--hg); font-weight: 700; }
+.frage-knoepfe button:disabled { opacity: 0.5; }
+.push-karte { display: grid; gap: 0.4rem; padding: 0.8rem; border-radius: 16px; border: 2px dashed var(--linie); margin: 0.6rem 0; }
+.push-karte strong { display: flex; align-items: center; gap: 0.3rem; }

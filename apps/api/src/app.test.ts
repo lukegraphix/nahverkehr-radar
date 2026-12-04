@@ -32,6 +32,7 @@ function app(opts: { stand?: AktiverStand | null; motis?: Partial<Motis>; jetzt?
     plan: async () => ({ itineraries: [], direct: [{ startTime: "2026-12-07T07:00:00Z", endTime: "2026-12-07T07:12:00Z", duration: 720, transfers: 0, legs: [{ mode: "WALK", distance: 900 }] }] }),
     orte: async () => [{ type: "STOP", id: "de_S2", name: "Testhausen Bahnhof", lat: 51.2, lon: 11.98, modes: ["BUS"] }],
     fahrzeuge: async () => [],
+    gehzeiten: async (_v: unknown, z: unknown[]) => z.map((_, i) => (i === 0 ? 425 : null)),
     ...opts.motis,
   } as unknown as Motis;
   const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: Boolean(opts.log), ...(opts.log ? { logStream: new Writable({ write(c, _e, cb) { opts.log!.push(String(c)); cb(); } }) } : {}), jetzt: () => new Date(opts.jetzt ?? "2026-12-07T07:00:00Z") });
@@ -170,5 +171,24 @@ describe("Paket 3: Orte, Reisen, Fahrzeuge", () => {
     expect((await a.inject({ url: "/api/fahrzeuge?bbox=50,10,52,13&zoom=12" })).statusCode).toBe(400);
     const r = await a.inject({ url: "/api/fahrzeuge?bbox=51.19,11.95,51.21,11.99&zoom=14" });
     expect(r.json()).toMatchObject({ art: "fahrplanposition", abschnitte: [] });
+  });
+});
+
+describe("Paket 4: Fußwege und Erinnerungen", () => {
+  it("fusswege: genaue Position nur im Body, Minuten aufgerundet, unerreichbar = null", async () => {
+    const { a } = app();
+    const r = await a.inject({ method: "POST", url: "/api/fusswege", payload: { von: { lat: 51.2, lon: 11.97 }, halte: ["de_S2"] } });
+    expect(r.json().wege).toEqual([{ haltId: "de_S2", gehMin: 8 }]);
+    expect((await a.inject({ method: "POST", url: "/api/fusswege", payload: { von: { lat: 1, lon: 1 }, halte: ["de_S2"] } })).statusCode).toBe(400);
+  });
+  it("ohne VAPID-Schlüssel: Push inaktiv, Anlegen 503", async () => {
+    const { a } = app();
+    expect((await a.inject({ url: "/api/push/schluessel" })).json()).toMatchObject({ aktiv: false, schluessel: null });
+    expect((await a.inject({ method: "POST", url: "/api/wachen", payload: {} })).statusCode).toBe(503);
+  });
+  it("Lesen/Ändern/Löschen nur mit Token und gültiger ID", async () => {
+    const { a } = app();
+    expect((await a.inject({ url: "/api/wachen/123" })).statusCode).toBe(404);
+    expect((await a.inject({ method: "DELETE", url: "/api/wachen/2b1c6a8e-0f4e-4a43-9a5b-7f4f3e1d9c21" })).statusCode).toBe(404);
   });
 });

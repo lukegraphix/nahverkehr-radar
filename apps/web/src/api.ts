@@ -48,3 +48,29 @@ export const reisen = (suche: ReiseSuche, signal?: AbortSignal) =>
 export function fahrzeuge(bbox: [number, number, number, number], zoom: number, signal?: AbortSignal) {
   return hole<FahrzeugeAntwort>(`/api/fahrzeuge?bbox=${bbox.map((x) => x.toFixed(3)).join(",")}&zoom=${Math.floor(zoom)}`, signal);
 }
+
+/** Genaue Position nur im Body an den eigenen Router (geroutete Gehzeit), nie in der URL. */
+export const fusswege = (von: { lat: number; lon: number }, halte: string[], signal?: AbortSignal) =>
+  hole<{ wege: { haltId: string; gehMin: number | null }[] }>("/api/fusswege", signal, { method: "POST", body: JSON.stringify({ von, halte }) });
+
+export const pushSchluessel = () => hole<{ aktiv: boolean; schluessel: string | null }>("/api/push/schluessel");
+
+export interface WacheAntwort {
+  id: string; status: "geplant" | "versendet" | "abgebrochen" | "fehlgeschlagen" | "verpasst";
+  alarmUm: string; sofort: boolean; versendetUm: string | null; fehler: string | null; abfahrt: string; gehMin: number; token?: string;
+}
+export const wacheAnlegen = (b: unknown) => hole<WacheAntwort>("/api/wachen", undefined, { method: "POST", body: JSON.stringify(b) });
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+export async function wacheLesen(id: string, token: string): Promise<WacheAntwort> {
+  const r = await fetch(`/api/wachen/${id}`, { headers: auth(token) });
+  if (!r.ok) throw new ApiFehler(null, r.status);
+  return r.json() as Promise<WacheAntwort>;
+}
+export async function wacheGehzeit(id: string, token: string, gehMin: number): Promise<WacheAntwort> {
+  const r = await fetch(`/api/wachen/${id}`, { method: "PATCH", headers: { ...auth(token), "Content-Type": "application/json" }, body: JSON.stringify({ gehMin }) });
+  if (!r.ok) throw new ApiFehler(null, r.status);
+  return r.json() as Promise<WacheAntwort>;
+}
+export async function wacheLoeschen(id: string, token: string): Promise<void> {
+  await fetch(`/api/wachen/${id}`, { method: "DELETE", headers: auth(token) });
+}

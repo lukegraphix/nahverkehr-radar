@@ -1,0 +1,237 @@
+/**
+ * Reisebegleitung im Vordergrund (Paket 4): Phase, nächste Aktion, Losgehzeit, Richtungsprüfung und Push.
+ * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { kursPruefen, losgehzeit, phase as phaseVon, type Kurs, type LonLat, type Messung, type Reise } from "@radar/contracts";
+import { fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLoeschen, type WacheAntwort } from "./api.ts";
+import { uhrzeit } from "./format.ts";
+import { dekodiere } from "./polyline.ts";
+import { LinienMarke } from "./RadarAnsicht.tsx";
+import { UiSymbol, VmSymbol } from "./symbole.tsx";
+
+type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
+
+function lesen<T>(k: string): T | null { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } }
+function merken(k: string, v: unknown) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* privat */ } }
+
+function base64UrlZuBytes(s: string): Uint8Array {
+  const pad = "=".repeat((4 - (s.length % 4)) % 4);
+  const roh = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(roh, (c) => c.charCodeAt(0));
+}
+
+const istIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const istInstalliert = () => matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+
+const PHASE_TEXT = { fussweg: "Fußweg zum Einstieg", warten: "Warten am Halt", fahrt: "Unterwegs", umstieg: "Umstieg", beendet: "Angekommen" } as const;
+
+export function Begleitung({ reise, onBeenden, onAlternative, onPosition }: { reise: Reise; onBeenden: () => void; onAlternative: (von: { lat: number; lon: number }) => void; onPosition?: (p: { lat: number; lon: number; genauigkeitM: number } | null) => void }) {
+  const [jetzt, setJetzt] = useState(Date.now());
+  const [messungen, setMessungen] = useState<Messung[]>([]);
+  const [gpsStatus, setGpsStatus] = useState<"aus" | "aktiv" | "verweigert" | "pausiert">("aus");
+  const [pausiert, setPausiert] = useState(false);
+  const [kurs, setKurs] = useState<Kurs>("sammelt");
+  const [gehMin, setGehMin] = useState<number | null>(null);
+  const [zugangMin, setZugangMin] = useState(2);
+  const [reserveMin, setReserveMin] = useState(3);
+  const [frageBis, setFrageBis] = useState(0);
+  const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => lesen(`radar.wache.${reise.id}`));
+  const [pushHinweis, setPushHinweis] = useState<string | null>(null);
+  const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
+  const letzteGehAbfrage = useRef<{ zeit: number; pos: LonLat } | null>(null);
+  const watchId = useRef<number | null>(null);
+
+  const fahrten = reise.abschnitte.filter((a): a is Fahrt => a.art === "fahrt");
+  const erste = fahrten[0];
+  const abschnitteZeit = useMemo(() => reise.abschnitte.map((a) => ({
+    art: a.art, start: Date.parse(a.art === "fuss" ? a.start : a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant),
+    ende: Date.parse(a.art === "fuss" ? a.ende : a.ausstieg.zeit.erwartet ?? a.ausstieg.zeit.geplant),
+  })), [reise]);
+
+  useEffect(() => { const i = setInterval(() => setJetzt(Date.now()), 5000); return () => clearInterval(i); }, []);
+
+  // GPS nur bei sichtbarer App; beim Verlassen pausieren, beim Zurückkehren neu lokalisieren (PLAN.md, iOS)
+  useEffect(() => {
+    const starten = () => {
+      if (pausiert || !("geolocation" in navigator) || watchId.current !== null) return;
+      watchId.current = navigator.geolocation.watchPosition(
+        (p) => {
+          setGpsStatus("aktiv");
+          setMessungen((alt) => [...alt.filter((m) => p.timestamp - m.zeit < 180_000), { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]);
+        },
+        (e) => setGpsStatus(e.code === e.PERMISSION_DENIED ? "verweigert" : "aus"),
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
+      );
+    };
+    const stoppen = () => { if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current); watchId.current = null; };
+    const sicht = () => {
+      if (document.visibilityState === "hidden") { stoppen(); setZuletztGesehen(Date.now()); setGpsStatus("pausiert"); }
+      else { setMessungen([]); starten(); }
+    };
+    if (pausiert) { stoppen(); setGpsStatus("pausiert"); } else starten();
+    document.addEventListener("visibilitychange", sicht);
+    return () => { document.removeEventListener("visibilitychange", sicht); stoppen(); };
+  }, [pausiert]);
+
+  // Eigene Position nur lokal auf der Karte zeichnen
+  useEffect(() => { const m = messungen.at(-1); onPosition?.(m ? { lat: m.lat, lon: m.lon, genauigkeitM: m.genauigkeitM } : null); }, [messungen]);
+  useEffect(() => () => onPosition?.(null), []);
+
+  const amEinstieg = useMemo(() => {
+    const m = messungen.at(-1);
+    if (!m || !erste) return false;
+    const d = Math.hypot((m.lon - erste.einstieg.lon) * 69_800, (m.lat - erste.einstieg.lat) * 110_540);
+    return d < 60 && m.genauigkeitM < 50;
+  }, [messungen, erste]);
+  const { phase, index } = phaseVon(abschnitteZeit, jetzt, amEinstieg);
+
+  // Teilweg für die Richtungsprüfung: aktueller Fußweg oder aktuelle Fahrt
+  const teilweg: LonLat[] = useMemo(() => {
+    const a = reise.abschnitte[phase === "fussweg" || phase === "umstieg" ? Math.max(0, index - 1) : index];
+    if (!a || phase === "warten" || phase === "beendet") return [];
+    if (a.art === "fuss" && (phase === "fussweg" || phase === "umstieg")) return dekodiere(a.verlauf.polyline, a.verlauf.praezision);
+    if (a.art === "fahrt" && phase === "fahrt") return dekodiere(a.verlauf.polyline, a.verlauf.praezision);
+    return [];
+  }, [reise, phase, index]);
+  useEffect(() => { setKurs((vorher) => (teilweg.length > 1 ? kursPruefen(teilweg, messungen, vorher).kurs : "sammelt")); }, [messungen, teilweg]);
+  const kursDetail = teilweg.length > 1 ? kursPruefen(teilweg, messungen, kurs) : null;
+
+  // Geroutete Gehzeit zum Einstieg: höchstens jede Minute oder nach 50 m Bewegung
+  useEffect(() => {
+    const m = messungen.at(-1);
+    if (!m || !erste || phase !== "fussweg" || m.genauigkeitM > 100) return;
+    const l = letzteGehAbfrage.current;
+    const bewegt = l ? Math.hypot((m.lon - l.pos[0]) * 69_800, (m.lat - l.pos[1]) * 110_540) : Infinity;
+    if (l && Date.now() - l.zeit < 60_000 && bewegt < 50) return;
+    letzteGehAbfrage.current = { zeit: Date.now(), pos: [m.lon, m.lat] };
+    fusswege({ lat: m.lat, lon: m.lon }, [erste.einstieg.haltId]).then((d) => { const g = d.wege[0]?.gehMin; if (g !== null && g !== undefined) setGehMin(g); }).catch(() => {});
+  }, [messungen, erste, phase]);
+
+  // Gehzeit an eine aktive Erinnerung weitergeben (Server rechnet mit der letzten Gehzeit des Geräts)
+  useEffect(() => {
+    if (!wache || gehMin === null || wache.daten.status !== "geplant" || wache.daten.gehMin === gehMin) return;
+    wacheGehzeit(wache.id, wache.token, gehMin).then((d) => setWache((w) => (w ? { ...w, daten: d } : w))).catch(() => {});
+  }, [gehMin, wache?.id]);
+
+  // Status der Erinnerung regelmäßig abfragen (Versand, Fehler)
+  useEffect(() => {
+    if (!wache) return;
+    const i = setInterval(() => { wacheLesen(wache.id, wache.token).then((d) => setWache((w) => (w ? { ...w, daten: d } : w))).catch(() => {}); }, 30_000);
+    return () => clearInterval(i);
+  }, [wache?.id]);
+  useEffect(() => { merken(`radar.wache.${reise.id}`, wache); }, [wache, reise.id]);
+
+  if (!erste) return <p className="leer">Diese Verbindung hat keine Fahrt zum Begleiten.</p>;
+  const abfahrt = erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant;
+  const gehAnnahme = gehMin ?? reise.abschnitte.filter((a) => a.art === "fuss" && Date.parse(a.ende) <= Date.parse(abfahrt) + 60_000).reduce((s, a) => s + (a.art === "fuss" ? a.dauerMin : 0), 0);
+  const losgehen = losgehzeit({ abfahrt, gehMin: gehAnnahme, zugangMin, reserveMin });
+  const losgehMin = Math.round((losgehen.getTime() - jetzt) / 60_000);
+  const naechste = reise.abschnitte[index];
+
+  async function pushAktivieren() {
+    setPushHinweis(null);
+    if (istIos() && !istInstalliert()) { setPushHinweis("Auf iPhone/iPad funktionieren Erinnerungen nur aus der installierten App: Teilen → „Zum Home-Bildschirm“, dann von dort öffnen."); return; }
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { setPushHinweis("Dieser Browser unterstützt keine Push-Erinnerungen. Die Erinnerung erscheint in der App, solange sie geöffnet ist."); return; }
+    try {
+      const k = await pushSchluessel();
+      if (!k.aktiv || !k.schluessel) { setPushHinweis("Erinnerungen sind auf diesem Server noch nicht eingerichtet."); return; }
+      const erlaubnis = await Notification.requestPermission();
+      if (erlaubnis !== "granted") { setPushHinweis("Mitteilungen nicht erlaubt – du kannst das in den Einstellungen ändern. In der App erinnern wir trotzdem."); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const abo = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlZuBytes(k.schluessel) as BufferSource });
+      const j = abo.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+      const d = await wacheAnlegen({
+        fahrtId: erste!.fahrtId, haltId: erste!.einstieg.haltId, haltName: erste!.einstieg.name, linie: erste!.linie,
+        abfahrtGeplant: erste!.einstieg.zeit.geplant, abfahrtErwartet: erste!.einstieg.zeit.erwartet,
+        gehMin: gehAnnahme, zugangMin, reserveMin, reiseEnde: reise.ende, abo: { endpoint: j.endpoint, keys: j.keys },
+      });
+      setWache({ id: d.id, token: d.token!, daten: d });
+    } catch (e) {
+      setPushHinweis(`Erinnerung konnte nicht eingerichtet werden: ${(e as Error).message}`);
+    }
+  }
+  async function pushAbbrechen() {
+    if (!wache) return;
+    await wacheLoeschen(wache.id, wache.token).catch(() => {});
+    setWache(null);
+  }
+
+  const frageOffen = kurs === "abweichung" && jetzt > frageBis && phase !== "beendet";
+  const letzte = messungen.at(-1);
+
+  return (
+    <section aria-label="Reisebegleitung" className="begleitung">
+      <div className="kopf">
+        <h2>Begleitung</h2>
+        <button className="link" onClick={() => { void pushAbbrechen(); onBeenden(); }}>Beenden</button>
+      </div>
+
+      {frageOffen && (
+        <div className="frage" role="alertdialog" aria-labelledby="frage-titel" ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>
+          <strong id="frage-titel">Fährst du noch mit dieser Verbindung?</strong>
+          <p className="klein">{kursDetail?.grund ?? "Deine Position passt nicht mehr zum gewählten Weg."} Vielleicht hast du den Einstieg verpasst.</p>
+          <div className="frage-knoepfe">
+            <button onClick={() => setFrageBis(Date.now() + 3 * 60_000)}>Weiterfahren</button>
+            <button onClick={() => letzte && onAlternative({ lat: letzte.lat, lon: letzte.lon })}>Alternative suchen</button>
+            <button disabled title="Kommt mit Paket 5 (Meldungen)">Beobachtung melden</button>
+          </div>
+        </div>
+      )}
+
+      <div className={`phase-karte phase-${phase}`} role="status" aria-live="polite">
+        <span className="phase-name">{PHASE_TEXT[phase]}</span>
+        {phase === "fussweg" && (
+          <strong className="losgehen">{losgehMin > 0 ? `Losgehen um ${uhrzeit(losgehen.toISOString())} (in ${losgehMin} min)` : "Jetzt losgehen!"}</strong>
+        )}
+        {naechste?.art === "fahrt" && phase !== "beendet" && (
+          <span className="naechste">
+            <LinienMarke vm={naechste.verkehrsmittel} linie={naechste.linie} /> {phase === "fahrt" ? `bis ${naechste.ausstieg.name} (an ${uhrzeit(naechste.ausstieg.zeit.geplant)})` : `ab ${naechste.einstieg.name} um ${uhrzeit(naechste.einstieg.zeit.erwartet ?? naechste.einstieg.zeit.geplant)}${naechste.einstieg.steig ? `, Gl./Steig ${naechste.einstieg.steig}` : ""}`}
+          </span>
+        )}
+        {phase === "fussweg" && <span className="klein">Gehzeit {gehMin !== null ? `${gehMin} min (geroutet ab deinem Standort)` : `${gehAnnahme} min (geplant)`} + {zugangMin} min Zugang + {reserveMin} min Reserve</span>}
+      </div>
+
+      {losgehMin <= 0 && phase === "fussweg" && <p className="hinweis warnung" role="alert">Die Losgehzeit ist erreicht.</p>}
+
+      <div className="gps-zeile klein">
+        <VmSymbol vm="fuss" groesse={16} />
+        {gpsStatus === "aktiv" && letzte ? <>Standort ±{Math.round(letzte.genauigkeitM)} m · {kurs === "auf_kurs" ? "auf dem Weg" : kurs === "sammelt" ? "Richtung wird geprüft …" : kurs === "unsicher" ? "Position unsicher" : "Abweichung"}</> : null}
+        {gpsStatus === "verweigert" && <>Standort nicht freigegeben – Begleitung nur nach Fahrplan.</>}
+        {gpsStatus === "pausiert" && <>Standort pausiert{zuletztGesehen ? ` seit ${uhrzeit(new Date(zuletztGesehen).toISOString())}` : ""}.</>}
+        {gpsStatus === "aus" && !pausiert && <>Standort wird bestimmt …</>}
+        <button className="link" onClick={() => setPausiert(!pausiert)}>{pausiert ? "Standort fortsetzen" : "Pausieren"}</button>
+      </div>
+      {kursDetail?.grund && kurs !== "abweichung" && <p className="klein">{kursDetail.grund}</p>}
+
+      <div className="filter">
+        <label>Zugangspuffer<select value={zugangMin} onChange={(e) => setZugangMin(Number(e.target.value))}>{[0, 1, 2, 3, 5].map((v) => <option key={v} value={v}>{v} min</option>)}</select></label>
+        <label>Reserve<select value={reserveMin} onChange={(e) => setReserveMin(Number(e.target.value))}>{[0, 2, 3, 5, 10].map((v) => <option key={v} value={v}>{v} min</option>)}</select></label>
+      </div>
+
+      <div className="push-karte">
+        <strong><UiSymbol name="info" groesse={18} /> Losgeh-Erinnerung</strong>
+        {!wache ? (
+          <>
+            <p className="klein">Eine Mitteilung zur Losgehzeit, auch bei gesperrtem Bildschirm. Der Text auf dem Sperrbildschirm ist neutral („Zeit zum Losgehen“). Keine Zustellgarantie; die Erinnerung wird spätestens 24 h nach der Reise gelöscht.</p>
+            <button className="primaer" onClick={() => void pushAktivieren()}>Erinnerung aktivieren</button>
+          </>
+        ) : (
+          <>
+            <p className="klein">
+              {wache.daten.status === "geplant" && `Geplant für ${uhrzeit(wache.daten.alarmUm)} (zuletzt berechnete Losgehzeit, Gehzeit ${wache.daten.gehMin} min).`}
+              {wache.daten.status === "versendet" && `Versendet um ${uhrzeit(wache.daten.versendetUm ?? wache.daten.alarmUm)}.`}
+              {wache.daten.status === "fehlgeschlagen" && `Versand fehlgeschlagen: ${wache.daten.fehler ?? "unbekannt"}.`}
+              {wache.daten.status === "verpasst" && "Nicht versendet – die Abfahrt war bereits vorbei."}
+              {wache.daten.status === "abgebrochen" && "Abgebrochen."}
+              {wache.daten.sofort && " Die Zeit ist bereits erreicht."}
+            </p>
+            <button className="link" onClick={() => void pushAbbrechen()}>Erinnerung abbrechen</button>
+          </>
+        )}
+        {pushHinweis && <p className="hinweis info">{pushHinweis}</p>}
+      </div>
+      <p className="klein">Planzeiten; der Server kann einen geänderten Aufenthaltsort bei gesperrtem Gerät nicht berücksichtigen.</p>
+    </section>
+  );
+}

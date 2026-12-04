@@ -4,6 +4,7 @@ import { DbfClient } from "./dbf.ts";
 import { HalteIndex } from "./halte.ts";
 import { Motis } from "./motis.ts";
 import { statischRegistrieren } from "./statisch.ts";
+import { Wachen } from "./wachen.ts";
 
 function pflicht(name: string): string {
   const v = process.env[name];
@@ -17,6 +18,9 @@ const app = buildApp({
   motis: new Motis(pflicht("ROUTER_BASE_URL")),
   // Eigene DBF-Instanz; ohne Angabe bleibt die Fähigkeit aus (keine Anfragen an fremde Installationen).
   dbf: new DbfClient(process.env.DBF_BASE_URL || null),
+  // Push nur mit eigenem VAPID-Schlüsselpaar (DATEN.md: Betreiberbedarf); ohne bleibt die Fähigkeit aus.
+  wachen: process.env.VAPID_PUBLIC_KEY ? new Wachen(db) : null,
+  vapidPublic: process.env.VAPID_PUBLIC_KEY || null,
 });
 
 // Web-App, Kacheln und Schriften vom selben Ursprung (keine Drittanbieter, MODELL.md).

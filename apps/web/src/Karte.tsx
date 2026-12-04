@@ -25,6 +25,8 @@ interface Props {
   onHalt: (id: string) => void;
   onFahrt: (id: string) => void;
   onFahrzeugStatus?: (s: { anzahl: number; hinweis: string | null }) => void;
+  /** Nur lokal gezeichnet (Begleitung), wird nie übertragen. */
+  eigenePosition?: { lat: number; lon: number; genauigkeitM: number } | null;
 }
 
 const LEER: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -83,7 +85,7 @@ export function Karte(p: Props) {
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("load", async () => {
       await bilderLaden(m);
-      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge"]) m.addSource(q, { type: "geojson", data: LEER });
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich"]) m.addSource(q, { type: "geojson", data: LEER });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
       m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
@@ -126,6 +128,11 @@ export function Karte(p: Props) {
         },
         paint: { "text-color": ["get", "farbe"], "text-halo-color": "#ffffff", "text-halo-width": 2, "icon-opacity": 0.95 },
       });
+      m.addLayer({
+        id: "ich-genauigkeit", type: "circle", source: "ich",
+        paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 10, ["/", ["get", "genauigkeit"], 150], 20, ["*", ["get", "genauigkeit"], 6]], "circle-color": "#2563eb", "circle-opacity": 0.12 },
+      });
+      m.addLayer({ id: "ich", type: "circle", source: "ich", paint: { "circle-radius": 8, "circle-color": "#2563eb", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
       m.on("click", "halte", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
         if (id) { e.preventDefault(); rueck.current.onHalt(id); }
@@ -221,6 +228,16 @@ export function Karte(p: Props) {
       if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
     });
   }, [p.reise]);
+
+  // Eigene Position (Begleitung)
+  useEffect(() => {
+    const m = karte.current;
+    if (!m) return;
+    wennBereit(() => {
+      const e = rueck.current.eigenePosition;
+      (m.getSource("ich") as GeoJSONSource).setData(e ? { type: "Feature", properties: { genauigkeit: e.genauigkeitM }, geometry: { type: "Point", coordinates: [e.lon, e.lat] } } : LEER);
+    });
+  }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.genauigkeitM]);
 
   // Fahrzeuge: laden bei Bewegung (ab Zoom 12) und jede Minute, Position jede Sekunde neu berechnen
   useEffect(() => {

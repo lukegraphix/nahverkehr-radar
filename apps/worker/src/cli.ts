@@ -7,12 +7,29 @@
  *   radar-worker bahnsteige-import <stand> <bahnsteige.geojsonseq>
  *   radar-worker aktivieren <stand>
  *   radar-worker aufraeumen
+ *   radar-worker wecker            (Dauerbetrieb: Losgeh-Erinnerungen versenden)
+ *   radar-worker vapid-schluessel  (einmalig: Schlüsselpaar für .env erzeugen)
  */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { migrieren, pool } from "./db.ts";
 import { aktivieren, aufraeumen, halteImportieren } from "./halte-import.ts";
 import { bahnsteigeImportieren } from "./bahnsteige.ts";
+import { aufraeumen as wachenAufraeumen, faelligeVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
+import * as webpush from "web-push";
+
+/** Offizielle Prognose aus dem eigenen Router (nur Echtzeitwerte, keine Planzeiten). */
+async function routerPrognose(fahrtId: string, haltId: string): Promise<string | null> {
+  const basis = process.env.ROUTER_BASE_URL;
+  if (!basis) return null;
+  const r = await fetch(new URL(`/api/v6/trip?tripId=${encodeURIComponent(fahrtId)}`, basis), { signal: AbortSignal.timeout(5000) });
+  if (!r.ok) return null;
+  const d = (await r.json()) as { legs?: { realTime?: boolean; from: { stopId?: string; parentId?: string; departure?: string }; intermediateStops?: { stopId?: string; parentId?: string; departure?: string }[] }[] };
+  const leg = d.legs?.[0];
+  if (!leg?.realTime) return null;
+  const halt = [leg.from, ...(leg.intermediateStops ?? [])].find((h) => h.stopId === haltId || h.parentId === haltId);
+  return halt?.departure ?? null;
+}
 
 async function main(): Promise<void> {
   const { positionals, values } = parseArgs({
@@ -56,6 +73,39 @@ async function main(): Promise<void> {
         if (!args[0]) throw new Error("Aufruf: aktivieren <stand>");
         await aktivieren(db, args[0]);
         console.log(`Haltestellenindex aktiv: ${args[0]}`);
+        break;
+      }
+      case "vapid-schluessel": {
+        const k = webpush.generateVAPIDKeys();
+        console.log(`VAPID_PUBLIC_KEY=${k.publicKey}\nVAPID_PRIVATE_KEY=${k.privateKey}`);
+        return;
+      }
+      case "wecker": {
+        const pub = process.env.VAPID_PUBLIC_KEY, priv = process.env.VAPID_PRIVATE_KEY, subj = process.env.VAPID_SUBJECT;
+        if (!pub || !priv || !subj) throw new Error("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY und VAPID_SUBJECT setzen");
+        webpush.setVapidDetails(subj, pub, priv);
+        const senden: PushSender = async (abo, nutzlast, ttl) => {
+          const r = await webpush.sendNotification(abo, nutzlast, { TTL: ttl, urgency: "high", timeout: 10_000 });
+          return { status: r.statusCode };
+        };
+        await migrieren(db);
+        console.log("Wecker läuft (alle 15 s)");
+        let runde = 0;
+        let stop = false;
+        for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { stop = true; });
+        while (!stop) {
+          const jetzt = new Date();
+          try {
+            if (runde % 4 === 0) await prognosenAktualisieren(db, routerPrognose, jetzt);
+            const e = await faelligeVersenden(db, senden, jetzt);
+            if (e.versendet || e.fehlgeschlagen || e.verpasst) console.log(JSON.stringify({ zeit: jetzt.toISOString(), ...e }));
+            if (runde % 240 === 0) await wachenAufraeumen(db, jetzt);
+          } catch (err) {
+            console.error("Wecker-Fehler:", (err as Error).message);
+          }
+          runde++;
+          await new Promise((r) => setTimeout(r, 15_000));
+        }
         break;
       }
       case "aufraeumen":

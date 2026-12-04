@@ -10,6 +10,7 @@ import { abgleichen, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
 import { erlaubt, fahrzeugAus, motisModi, ortAus, reiseAus, sortieren } from "./reise.ts";
+import type { Wachen } from "./wachen.ts";
 
 export interface Abhaengigkeiten {
   halte: HalteIndex;
@@ -17,6 +18,9 @@ export interface Abhaengigkeiten {
   dbf: DbfClient;
   jetzt?: () => Date;
   logger?: boolean;
+  wachen?: Wachen | null;
+  /** Öffentlicher VAPID-Schlüssel; null = Push nicht eingerichtet. */
+  vapidPublic?: string | null;
   /** Nur für Tests: Ziel der Logausgabe. */
   logStream?: NodeJS.WritableStream;
 }
@@ -65,6 +69,17 @@ const FahrzeugQuery = z.object({
   }),
   zoom: z.coerce.number().min(10).max(20),
 });
+
+const Koordinate = z.object({ lat: z.number().min(47).max(55.5), lon: z.number().min(5.5).max(15.5) }).strict();
+const FusswegBody = z.object({ von: Koordinate, halte: z.array(z.string().min(1).max(64)).min(1).max(40) }).strict();
+const WacheBody = z.object({
+  fahrtId: z.string().min(1).max(128), haltId: z.string().min(1).max(64), haltName: z.string().min(1).max(200), linie: z.string().max(40),
+  abfahrtGeplant: z.iso.datetime(), abfahrtErwartet: z.iso.datetime().nullable().optional(),
+  gehMin: z.number().int().min(0).max(60), zugangMin: z.number().int().min(0).max(15), reserveMin: z.number().int().min(0).max(30),
+  reiseEnde: z.iso.datetime(),
+  abo: z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }) }),
+}).strict();
+const GehzeitBody = z.object({ gehMin: z.number().int().min(0).max(60) }).strict();
 
 const BoardQuery = z.object({
   halt: z.string().min(1).max(64).optional(),
@@ -325,6 +340,56 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     for (const [k, v] of fahrzeugCache) if (Date.now() - v.um > 120_000) fahrzeugCache.delete(k);
     reply.header("cache-control", "private, max-age=30");
     return antwort;
+  });
+
+  // Echte Fußwege: genaue Position nur im Body, kurzzeitig an den eigenen Router, kein Logging (MODELL.md).
+  app.post("/api/fusswege", { logLevel: "warn" }, async (req, reply) => {
+    const p = FusswegBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const stand = await d.halte.aktiverStand();
+    if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen"));
+    const halte = (await Promise.all(p.data.halte.map((id) => d.halte.perId(stand, id)))).filter((h) => h !== null);
+    if (!halte.length) return reply.code(404).send(fehler("nicht_gefunden", "Halte nicht gefunden"));
+    try {
+      const dauern = await d.motis.gehzeiten(p.data.von, halte.map((h) => ({ lat: h.lat, lon: h.lon })));
+      reply.header("cache-control", "no-store");
+      return { vertrag: VERTRAGSVERSION, wege: halte.map((h, i) => ({ haltId: h.id, gehMin: dauern[i] === null ? null : Math.ceil(dauern[i]! / 60) })) };
+    } catch (e) {
+      if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Fußwege derzeit nicht berechenbar"));
+      throw e;
+    }
+  });
+
+  app.get("/api/push/schluessel", async () => ({ vertrag: VERTRAGSVERSION, aktiv: Boolean(d.vapidPublic && d.wachen), schluessel: d.vapidPublic ?? null }));
+
+  const token = (h: string | undefined) => (h?.startsWith("Bearer ") ? h.slice(7) : null);
+  app.post("/api/wachen", { logLevel: "warn" }, async (req, reply) => {
+    if (!d.wachen || !d.vapidPublic) return reply.code(503).send(fehler("quelle_ausgefallen", "Erinnerungen sind auf diesem Server nicht eingerichtet"));
+    const p = WacheBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const r = await d.wachen.anlegen(p.data, jetzt());
+    if ("fehler" in r) return reply.code(400).send(fehler("ungueltige_anfrage", r.fehler));
+    reply.header("cache-control", "no-store");
+    return reply.code(201).send({ ...r.status, token: r.token });
+  });
+  app.get<{ Params: { id: string } }>("/api/wachen/:id", { logLevel: "warn" }, async (req, reply) => {
+    const t = token(req.headers.authorization);
+    if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+    const s = await d.wachen.lesen(req.params.id, t, jetzt());
+    return s ? s : reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+  });
+  app.patch<{ Params: { id: string } }>("/api/wachen/:id", { logLevel: "warn" }, async (req, reply) => {
+    const t = token(req.headers.authorization);
+    const p = GehzeitBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+    const s = await d.wachen.gehzeitAendern(req.params.id, t, p.data.gehMin, jetzt());
+    return s ? s : reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+  });
+  app.delete<{ Params: { id: string } }>("/api/wachen/:id", { logLevel: "warn" }, async (req, reply) => {
+    const t = token(req.headers.authorization);
+    if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
+    return (await d.wachen.abbrechen(req.params.id, t)) ? reply.code(204).send() : reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
   });
 
   app.setErrorHandler((err, _req, reply) => {

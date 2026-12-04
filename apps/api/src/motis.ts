@@ -121,6 +121,14 @@ export class Motis {
     });
   }
 
+  /** Geroutete Gehzeiten (Sekunden) von einem Punkt zu mehreren Zielen; null = nicht erreichbar (max. 30 min). */
+  async gehzeiten(von: { lat: number; lon: number }, ziele: { lat: number; lon: number }[]): Promise<(number | null)[]> {
+    const d = await this.hole<{ duration?: number }[]>("/api/v1/one-to-many", {
+      one: `${von.lat};${von.lon}`, many: ziele.map((z) => `${z.lat};${z.lon}`).join(","), mode: "WALK", max: 1800, maxMatchingDistance: 250, arriveBy: false,
+    });
+    return ziele.map((_, i) => (typeof d[i]?.duration === "number" ? d[i]!.duration! : null));
+  }
+
   /** Gesundheitsprüfung, 10 s zwischengespeichert. */
   async istGesund(): Promise<boolean> {
     if (Date.now() - this.gesundUm < 10_000) return this.gesund;
