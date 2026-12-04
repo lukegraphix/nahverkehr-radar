@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
-import { fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
+import { board, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { dekodiere } from "./polyline.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
@@ -45,6 +45,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [reserveMin, setReserveMin] = useState(3);
   const [frageBis, setFrageBis] = useState(0);
   const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
+  /** Aktuelles Gleis/Prognose des Einstiegs von der Bahnhofstafel (DBF), kurz vor der Abfahrt nachgeladen. */
+  const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number } | null>(null);
   const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => lesen(`radar.wache.${reise.id}`));
   const [pushHinweis, setPushHinweis] = useState<string | null>(null);
   const [liveAn, setLiveAn] = useState<boolean>(() => lesen<boolean>(`radar.live.${reise.id}`) ?? false);
@@ -88,6 +90,24 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   // Abweichungsfrage nur beim Erscheinen in den Blick holen, nicht bei jeder Aktualisierung
   const frageSichtbar = kurs === "abweichung";
   useEffect(() => { if (frageSichtbar) frageRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [frageSichtbar]);
+
+  // Ab 60 min vor Abfahrt alle 2 min die Tafel des Einstiegs abfragen: Gleis (auch Gleiswechsel) und Prognose
+  useEffect(() => {
+    const f = reise.abschnitte.find((a) => a.art === "fahrt");
+    if (!f || f.art !== "fahrt" || !["fernzug", "regionalzug", "s_bahn"].includes(f.verkehrsmittel)) return;
+    const ab = Date.parse(f.einstieg.zeit.erwartet ?? f.einstieg.zeit.geplant);
+    const holen = () => {
+      const t = Date.now();
+      if (t < ab - 60 * 60_000 || t > ab + 10 * 60_000 || document.visibilityState !== "visible") return;
+      board(f.einstieg.haltId).then((b) => {
+        const e = b.ereignisse.find((x) => x.fahrtId === f.fahrtId);
+        if (e && e.quellen.includes("dbf")) setTafelInfo({ steig: e.halt.steig, steigGeplant: e.halt.steigGeplant, erwartet: e.zeit.erwartet, quelle: "Bahnhofstafel", um: Date.now() });
+      }).catch(() => {});
+    };
+    holen();
+    const i = setInterval(holen, 120_000);
+    return () => clearInterval(i);
+  }, [reise.id]);
 
   // Eigene Position nur lokal auf der Karte zeichnen
   useEffect(() => { const m = messungen.at(-1); onPosition?.(m ? { lat: m.lat, lon: m.lon, genauigkeitM: m.genauigkeitM } : null); }, [messungen]);
@@ -224,6 +244,14 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         <span className="phase-name">{PHASE_TEXT[phase]}</span>
         {phase === "fussweg" && (
           <strong className="losgehen">{losgehMin > 0 ? `Losgehen um ${uhrzeit(losgehen.toISOString())} (in ${losgehMin} min)` : "Jetzt losgehen!"}</strong>
+        )}
+        {tafelInfo && phase !== "fahrt" && phase !== "beendet" && (
+          <span className="tafel-info">
+            <strong>{["fernzug", "regionalzug", "s_bahn"].includes(erste.verkehrsmittel) ? "Gleis" : "Steig"} {tafelInfo.steig ?? "?"}</strong>
+            {tafelInfo.steigGeplant && tafelInfo.steig !== tafelInfo.steigGeplant && <strong className="warn"> – Gleiswechsel (statt {tafelInfo.steigGeplant})</strong>}
+            {tafelInfo.erwartet && Math.round((Date.parse(tafelInfo.erwartet) - Date.parse(erste.einstieg.zeit.geplant)) / 60_000) > 0 && <strong className="warn"> · +{Math.round((Date.parse(tafelInfo.erwartet) - Date.parse(erste.einstieg.zeit.geplant)) / 60_000)} min</strong>}
+            <span className="klein"> · {tafelInfo.quelle}, Stand {uhrzeit(new Date(tafelInfo.um).toISOString())}</span>
+          </span>
         )}
         {naechste?.art === "fahrt" && phase !== "beendet" && (
           <span className="naechste">

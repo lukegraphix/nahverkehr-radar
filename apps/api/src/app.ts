@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   ALLE_VERKEHRSMITTEL, VERTRAGSVERSION,
   type BoardAntwort, type Ereignis, type FahrtDetail, type FahrzeugeAntwort, type Fehlerantwort, type NearbyAntwort,
-  type OrteAntwort, type Quellenstatus, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
+  type OrteAntwort, type Quellenstatus, type Reise, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
 } from "@radar/contracts";
 import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
 import { abgleichen, type DbfClient } from "./dbf.ts";
@@ -162,6 +162,31 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     return liste;
   }
 
+  /**
+   * Gleise und Prognosen aus der eigenen DBF-Instanz für Zugabschnitte, die bald abfahren (≤ 3 h; DBF kennt nur die
+   * nächsten Stunden). Nur eindeutige Zuordnungen (abgleichen), geteilter 60-s-Cache und Budget wie bei der Tafel.
+   */
+  async function gleiseErgaenzen(r: Reise): Promise<Reise> {
+    if (!d.dbf.konfiguriert) return r;
+    const t = jetzt().getTime();
+    const abschnitte = await Promise.all(r.abschnitte.map(async (a) => {
+      if (a.art !== "fahrt" || !["fernzug", "regionalzug", "s_bahn"].includes(a.verkehrsmittel)) return a;
+      const ab = Date.parse(a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant);
+      if (ab < t - 5 * 60_000 || ab > t + 3 * 3_600_000) return a;
+      const tafel = await d.dbf.abfahrten(a.einstieg.name);
+      if (!tafel.abfahrten) return a;
+      const e: Ereignis = {
+        fahrtId: a.fahrtId, art: "abfahrt", halt: { id: a.einstieg.haltId, name: a.einstieg.name, steig: a.einstieg.steig, steigGeplant: a.einstieg.steig },
+        linie: a.linie, verkehrsmittel: a.verkehrsmittel, richtung: a.richtung, betreiber: a.betreiber, zeit: a.einstieg.zeit,
+        ausfall: a.ausfall, haltEntfaellt: false, quellen: ["fahrplan"],
+      };
+      const m = abgleichen([e], tafel.abfahrten, new Date(tafel.abgerufenUm)).ereignisse[0]!;
+      if (!m.quellen.includes("dbf")) return a;
+      return { ...a, ausfall: m.ausfall, einstieg: { ...a.einstieg, steig: m.halt.steig ?? a.einstieg.steig, zeit: m.zeit } };
+    }));
+    return { ...r, abschnitte };
+  }
+
   async function ereignisseFuer(stand: AktiverStand, haltIds: string[], von: Date, minuten: number): Promise<{ ereignisse: Ereignis[]; routerOk: boolean }> {
     const t = jetzt();
     const roh: Parameters<typeof ereignisAus>[0][] = [];
@@ -307,8 +332,8 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     await d.halte.steigeLaden(stand, alleIds);
     const t = jetzt();
     const name = (w: typeof b.von) => ("name" in w && w.name ? w.name : null);
-    const reisen = sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)))
-      .map((r) => platzhalterErsetzen(r, name(b.von), name(b.nach)));
+    const reisen = await Promise.all(sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)))
+      .map((r) => gleiseErgaenzen(platzhalterErsetzen(r, name(b.von), name(b.nach)))));
     const direkt = roh.direct?.find((x) => x.legs.every((l) => l.mode === "WALK"));
     const antwort: ReiseAntwort = {
       vertrag: VERTRAGSVERSION,
@@ -353,7 +378,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       }
       await d.halte.steigeLaden(stand, it.legs.flatMap((l) => [l.from.stopId ?? "", l.to.stopId ?? ""]));
       const zielName = b.nach && "name" in b.nach && b.nach.name ? b.nach.name : null;
-      const antwort: ReiseAntwort = { vertrag: VERTRAGSVERSION, reisen: [platzhalterErsetzen(reiseAus(it, d.halte.steig, t, reserve), null, zielName)], fussweg: null, datenstand: stand.name, quellen: await quellen(stand, true) };
+      const antwort: ReiseAntwort = { vertrag: VERTRAGSVERSION, reisen: [await gleiseErgaenzen(platzhalterErsetzen(reiseAus(it, d.halte.steig, t, reserve), null, zielName))], fussweg: null, datenstand: stand.name, quellen: await quellen(stand, true) };
       reply.header("cache-control", "no-store");
       return antwort;
     } catch (e) {

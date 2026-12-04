@@ -32,3 +32,13 @@
   - Mit Adresse als Ziel ergibt sich Tram 1 → Umstieg Hbf → Tram 11 mit Puffer.
   - Begleiten startet, die Live-Leiste zeigt „Gleich umsteigen“. Keine Seitenfehler.
 - Abnahme Paket 2 und 3 bestanden. Die Paket-2-Abnahme fragt den Umkreis jetzt zu einer festen Werktagszeit ab, weil der ländliche Halt in der Eifel nachts zu Recht keine Abfahrten hat.
+
+## Nachtrag 04.12.2026, 23:50: Gleise aus DBF in Routen und Begleitung
+- **Beobachtung im Test:** Bei der S1 10:40 ab Leipzig Allee-Center schien das Gleis falsch, weil dort auf der Karte gerade ein Fahrzeug in die andere Richtung fuhr.
+- **Befund ✅:** Für Allee-Center haben weder gtfs.de (`platform_code` leer) noch OSM (kein `railway=platform` mit `ref` im Umkreis von 350 m) eine Gleisnummer. Laut DBF fährt die Richtung Stötteritz auf Gl. 2, die Richtung Miltitzer Allee auf Gl. 1.
+- **Das Fahrzeug auf der Karte** ist eine Fahrplanposition auf dem berechneten Verlauf. Beide Richtungen liegen auf derselben Linie, und welches der zwei Streckengleise gezeichnet wird, ist nicht aussagekräftig. Das ist kein Gleishinweis.
+- **Neu:**
+  - Verbindungssuche und „Diese Fahrt nehmen“ ergänzen bei Zugabschnitten mit Abfahrt in höchstens 3 h Gleis und Prognose aus DBF (`gleiseErgaenzen`, nur eindeutige Zuordnung).
+  - Die Begleitung fragt ab 60 min vor Abfahrt alle 2 min die Tafel des Einstiegs ab und zeigt „Gleis X“, Gleiswechsel und Verspätung mit Quelle und Stand.
+  - Messung ✅: Allee-Center → Leipzig Hbf ergibt „S1 → Stötteritz, Gleis 2, Prognose dbf“.
+- **Grenze:** Für Fahrten in mehr als 3 h (z. B. morgen) zeigt die Planung noch kein DBF-Gleis. Es erscheint, sobald die Fahrt im DBF-Fenster liegt, spätestens in der Begleitung.
