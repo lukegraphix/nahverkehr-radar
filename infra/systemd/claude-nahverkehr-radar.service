@@ -6,7 +6,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory=%h/projects/nahverkehr-radar
 # Durch den absoluten CLI-Pfad aus command -v claude ersetzen, falls abweichend.
-ExecStart=%h/.local/bin/claude remote-control
+ExecStart=%h/.local/bin/claude remote-control --permission-mode auto
 Restart=on-failure
 RestartSec=15
 UMask=0077
