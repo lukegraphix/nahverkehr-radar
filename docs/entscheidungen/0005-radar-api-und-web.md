@@ -45,7 +45,7 @@
 
 ## Offene Punkte
 - **Kein Einladungsschutz:** `ACCESS_MODE=invite` ist noch nicht umgesetzt (Paket 5). Der Stack darf bis dahin nur an Loopback bzw. im Tailnet laufen. `compose.dev.yaml` bindet ausschließlich 127.0.0.1.
-- **Test auf echten Geräten** (iPhone/iPad, VoiceOver, große Schrift) braucht internes HTTPS (BETRIEB.md, Abschnitt 3). Das erledigt der Betreiber.
+- **Test auf echten Geräten** (iPhone/iPad, VoiceOver, große Schrift) durch den Betreiber. Internes HTTPS ist seit 04.12.2026 eingerichtet: `tailscale serve --bg --https=4300 http://127.0.0.1:4300` (nur Tailnet, kein Funnel), Let's-Encrypt-Zertifikat für `dev.tailnet.example` ✅. Der Betreiber hat `developer` als Tailscale-Operator gesetzt.
 - **Router und Haltestellenindex werden noch getrennt umgeschaltet**: `infra/router/aktivieren.sh` und `radar-worker aktivieren`. Beide sollen in einen Befehl zusammengeführt werden. Bis dahin müssen beide nacheinander laufen.
 - Mehrdeutige oder unzugeordnete DBF-Einträge werden weggelassen (DATEN.md). Eine getrennte Anzeige fehlt noch.
 - „Zu Fuß erreichbar“ (gerouteter Fußweg statt Luftlinie), Haltestellensuche nach Namen und die Zielsuche kommen mit Paket 3.
