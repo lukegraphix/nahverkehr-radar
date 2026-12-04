@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from "react";
+import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
+import { ApiFehler, orte, reisen } from "./api.ts";
+import { herkunft, uhrzeit, VM_NAME } from "./format.ts";
+import { LinienMarke } from "./RadarAnsicht.tsx";
+import { UiSymbol, VmSymbol } from "./symbole.tsx";
+
+export type Ziel = { art: "standort"; lat: number; lon: number } | { art: "ort"; ort: Ort };
+
+function zielName(z: Ziel | null): string {
+  if (!z) return "";
+  return z.art === "standort" ? "Mein Standort" : `${z.ort.name}${z.ort.zusatz ? `, ${z.ort.zusatz}` : ""}`;
+}
+function wegpunkt(z: Ziel): Wegpunkt {
+  if (z.art === "standort") return { lat: z.lat, lon: z.lon };
+  return z.ort.haltId ? { haltId: z.ort.haltId } : { lat: z.ort.lat, lon: z.ort.lon };
+}
+
+function OrtFeld({ label, wert, onWahl, bias, standort }: {
+  label: string; wert: Ziel | null; onWahl: (z: Ziel | null) => void;
+  bias: { lat: number; lon: number } | null; standort: { lat: number; lon: number } | null;
+}) {
+  const [text, setText] = useState(zielName(wert));
+  const [vorschlaege, setVorschlaege] = useState<Ort[]>([]);
+  const [offen, setOffen] = useState(false);
+  const id = useRef(`feld-${Math.random().toString(36).slice(2, 8)}`);
+  useEffect(() => { setText(zielName(wert)); }, [wert]);
+  useEffect(() => {
+    if (!offen || text.trim().length < 2 || text === zielName(wert)) { setVorschlaege([]); return; }
+    const ac = new AbortController();
+    const t = setTimeout(() => { orte(text.trim(), bias, ac.signal).then((d) => setVorschlaege(d.orte)).catch(() => {}); }, 250);
+    return () => { clearTimeout(t); ac.abort(); };
+  }, [text, offen]);
+  return (
+    <div className="ortfeld">
+      <label htmlFor={id.current}>{label}</label>
+      <input id={id.current} value={text} autoComplete="off" placeholder="Haltestelle, Adresse oder Ort"
+        role="combobox" aria-expanded={vorschlaege.length > 0} aria-controls={`${id.current}-liste`}
+        onChange={(e) => { setText(e.target.value); setOffen(true); if (!e.target.value) onWahl(null); }}
+        onFocus={() => setOffen(true)} onBlur={() => setTimeout(() => setOffen(false), 150)} />
+      {offen && (standort || vorschlaege.length > 0) && (
+        <ul className="vorschlaege" id={`${id.current}-liste`} role="listbox">
+          {standort && text.length < 2 && (
+            <li><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => { onWahl({ art: "standort", ...standort }); setOffen(false); }}>
+              <UiSymbol name="standort" groesse={18} /> Mein Standort</button></li>
+          )}
+          {vorschlaege.map((o, i) => (
+            <li key={`${o.name}-${i}`}><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => { onWahl({ art: "ort", ort: o }); setOffen(false); }}>
+              <span className="vs-symbole">{o.typ === "halt" ? o.verkehrsmittel.slice(0, 3).map((v) => <VmSymbol key={v} vm={v} groesse={16} titel={VM_NAME[v]} />) : <UiSymbol name={o.typ === "adresse" ? "route" : "suche"} groesse={16} />}</span>
+              <span>{o.name}{o.zusatz && <span className="klein"> · {o.zusatz}</span>}</span>
+            </button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const BEWERTUNG: Record<Reise["bewertung"], { text: string; klasse: string }> = {
+  sicher: { text: "Umstiege entspannt", klasse: "ok" },
+  knapp: { text: "Umstieg knapp", klasse: "knapp" },
+  gefaehrdet: { text: "Anschluss gefährdet", klasse: "gefahr" },
+  nicht_erreichbar: { text: "Anschluss nicht erreichbar", klasse: "gefahr" },
+};
+
+function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: () => void }) {
+  const fahrten = r.abschnitte.filter((a) => a.art === "fahrt");
+  const b = BEWERTUNG[r.bewertung];
+  return (
+    <li>
+      <button className={`reise-karte${aktiv ? " aktiv" : ""}`} onClick={onWahl}
+        aria-label={`Ab ${uhrzeit(r.start)}, an ${uhrzeit(r.ende)}, ${r.dauerMin} Minuten, ${r.umstiege} Umstiege, ${b.text}`}>
+        <span className="reise-zeit"><strong>{uhrzeit(r.start)} – {uhrzeit(r.ende)}</strong><span className="klein">{r.dauerMin} min · {r.umstiege} Umst. · {r.fussMin} min zu Fuß</span></span>
+        <span className="reise-kette">
+          {r.abschnitte.map((a, i) => a.art === "fuss"
+            ? <span key={i} className="kette-fuss" title={`${a.dauerMin} min zu Fuß`}><VmSymbol vm="fuss" groesse={16} />{a.dauerMin}</span>
+            : <LinienMarke key={i} vm={a.verkehrsmittel} linie={a.linie} />)}
+        </span>
+        {fahrten.length > 1 && <span className={`bewertung ${b.klasse}`}>{b.text}</span>}
+      </button>
+    </li>
+  );
+}
+
+function ReiseDetail({ r, jetzt, onFahrt, onAlternativen }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void }) {
+  return (
+    <ol className="reise-detail">
+      {r.abschnitte.map((a, i) => {
+        const umstieg = r.umstiegsbewertung.find((u) => u.nachAbschnitt === i);
+        if (a.art === "fuss") {
+          return <li key={i} className="abschnitt fuss"><VmSymbol vm="fuss" groesse={20} /><span>{a.dauerMin} min zu Fuß{a.distanzM ? ` (${a.distanzM} m)` : ""} → {a.nach.name}</span></li>;
+        }
+        return (
+          <li key={i} className={`abschnitt fahrt vm-rand-${a.verkehrsmittel}`}>
+            <div className="ab-kopf"><LinienMarke vm={a.verkehrsmittel} linie={a.linie} /> <span>Richtung {a.richtung}</span>
+              <button className="link" onClick={() => onFahrt(a.fahrtId)}>Verlauf</button></div>
+            <div className="ab-zeile"><strong>{uhrzeit(a.einstieg.zeit.geplant)}</strong> {a.einstieg.name}{a.einstieg.steig && <span className="steig"> · Gl./Steig {a.einstieg.steig}</span>}</div>
+            <div className="klein">{a.zwischenhalte.length ? `${a.zwischenhalte.length} Zwischenhalte · ` : ""}{herkunft(a.einstieg.zeit, jetzt)}{a.ausfall && <strong className="warn"> · fällt aus</strong>}</div>
+            <div className="ab-zeile"><strong>{uhrzeit(a.ausstieg.zeit.geplant)}</strong> {a.ausstieg.name}{a.ausstieg.steig && <span className="steig"> · Gl./Steig {a.ausstieg.steig}</span>}</div>
+            {umstieg && (
+              <div className={`umstieg ${BEWERTUNG[umstieg.bewertung].klasse}`}>
+                Umstieg: {umstieg.zeitMin} min, davon {umstieg.fussMin} min Weg → {umstieg.pufferMin >= 0 ? `${umstieg.pufferMin} min Puffer` : `${-umstieg.pufferMin} min zu wenig`}
+                {(umstieg.bewertung === "gefaehrdet" || umstieg.bewertung === "nicht_erreichbar") && (
+                  <button className="link" onClick={() => onAlternativen(i)}>Alternativen ab {a.ausstieg.name}</button>
+                )}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt }: {
+  standort: { lat: number; lon: number } | null;
+  bias: { lat: number; lon: number } | null;
+  jetzt: number;
+  onReise: (r: Reise | null) => void;
+  onFahrt: (id: string) => void;
+}) {
+  const [von, setVon] = useState<Ziel | null>(standort ? { art: "standort", ...standort } : null);
+  const [nach, setNach] = useState<Ziel | null>(null);
+  const [modus, setModus] = useState<"jetzt" | "ab" | "an">("jetzt");
+  const [zeit, setZeit] = useState(() => { const d = new Date(Date.now() + 15 * 60_000); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); });
+  const [reserve, setReserve] = useState(2);
+  const [antwort, setAntwort] = useState<ReiseAntwort | null>(null);
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const [laedt, setLaedt] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+
+  useEffect(() => { if (!von && standort) setVon({ art: "standort", ...standort }); }, [standort]);
+
+  async function suchen() {
+    if (!von || !nach) return;
+    setLaedt(true); setFehler(null); setGewaehlt(null); setGemerkt(null); onReise(null);
+    try {
+      const d = await reisen({
+        von: wegpunkt(von), nach: wegpunkt(nach), umstiegsreserveMin: reserve,
+        ...(modus !== "jetzt" ? { zeit: new Date(zeit).toISOString(), ankunft: modus === "an" } : {}),
+      });
+      setAntwort(d);
+      if (d.reisen[0]) { setGewaehlt(d.reisen[0].id); onReise(d.reisen[0]); }
+    } catch (e) {
+      setFehler(e instanceof ApiFehler ? e.message : "Suche fehlgeschlagen");
+    } finally {
+      setLaedt(false);
+    }
+  }
+
+  const [gemerkt, setGemerkt] = useState<Reise | null>(null);
+
+  /** PLAN.md: bei gefährdetem Anschluss neue Optionen ab dem Umstiegshalt, ursprüngliche Auswahl bis zur Entscheidung behalten. */
+  async function alternativen(r: Reise, abschnitt: number) {
+    const a = r.abschnitte[abschnitt];
+    if (!a || a.art !== "fahrt" || !nach) return;
+    setGemerkt(r);
+    setLaedt(true); setFehler(null);
+    try {
+      const d = await reisen({
+        von: { haltId: a.ausstieg.haltId }, nach: wegpunkt(nach), umstiegsreserveMin: reserve,
+        zeit: a.ausstieg.zeit.erwartet ?? a.ausstieg.zeit.geplant,
+      });
+      setAntwort(d);
+      setGewaehlt(d.reisen[0]?.id ?? null);
+      onReise(d.reisen[0] ?? null);
+    } catch (e) {
+      setFehler(e instanceof ApiFehler ? e.message : "Suche fehlgeschlagen");
+    } finally {
+      setLaedt(false);
+    }
+  }
+
+  const reise = antwort?.reisen.find((r) => r.id === gewaehlt) ?? null;
+  return (
+    <section aria-label="Verbindung suchen">
+      <div className="route-felder">
+        <OrtFeld label="Von" wert={von} onWahl={setVon} bias={bias} standort={standort} />
+        <button className="tauschen" aria-label="Start und Ziel tauschen" onClick={() => { setVon(nach); setNach(von); }}><UiSymbol name="tauschen" groesse={20} /></button>
+        <OrtFeld label="Nach" wert={nach} onWahl={setNach} bias={bias} standort={standort} />
+      </div>
+      <div className="filter">
+        <div className="segment" role="radiogroup" aria-label="Zeit">
+          {(["jetzt", "ab", "an"] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={modus === m} onClick={() => setModus(m)}>{m === "jetzt" ? "Jetzt" : m === "ab" ? "Abfahrt" : "Ankunft"}</button>
+          ))}
+        </div>
+        {modus !== "jetzt" && <input type="datetime-local" value={zeit} onChange={(e) => setZeit(e.target.value)} aria-label="Datum und Uhrzeit" />}
+        <label>Umstiegsreserve
+          <select value={reserve} onChange={(e) => setReserve(Number(e.target.value))}>{[0, 2, 5, 10].map((r) => <option key={r} value={r}>{r} min</option>)}</select>
+        </label>
+      </div>
+      <button className="primaer" disabled={!von || !nach || laedt} onClick={() => void suchen()}><UiSymbol name="suche" groesse={20} /> {laedt ? "Suche …" : "Verbindungen suchen"}</button>
+      {fehler && <p className="hinweis fehler" role="alert">{fehler}</p>}
+      {antwort && (
+        <>
+          {antwort.fussweg && <p className="hinweis info"><VmSymbol vm="fuss" groesse={18} /> Zu Fuß: {antwort.fussweg.dauerMin} min ({(antwort.fussweg.distanzM / 1000).toFixed(1)} km)</p>}
+          {antwort.reisen.length === 0 && <p className="leer">Keine Verbindung gefunden.</p>}
+          <ul className="reisen">
+            {antwort.reisen.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} onWahl={() => { setGewaehlt(r.id); onReise(r); }} />)}
+          </ul>
+          {gemerkt && (
+            <div className="hinweis warnung">
+              Alternativen ab Umstiegshalt. Deine ursprüngliche Verbindung ({uhrzeit(gemerkt.start)}–{uhrzeit(gemerkt.ende)}) bleibt gemerkt.
+              <button className="link" onClick={() => { setAntwort((alt) => alt ? { ...alt, reisen: [gemerkt, ...alt.reisen.filter((x) => x.id !== gemerkt.id)] } : alt); setGewaehlt(gemerkt.id); onReise(gemerkt); setGemerkt(null); }}>
+                Ursprüngliche behalten</button>
+            </div>
+          )}
+          {reise && <ReiseDetail r={reise} jetzt={jetzt} onFahrt={onFahrt} onAlternativen={(i) => void alternativen(reise, i)} />}
+          <p className="klein">Planzeiten aus Fahrplan {antwort.datenstand}. Gleisangaben, wo der Fahrplan sie enthält.</p>
+        </>
+      )}
+    </section>
+  );
+}

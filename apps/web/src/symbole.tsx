@@ -1,0 +1,72 @@
+/**
+ * Eigene Fahrzeug- und Bediensymbole (24×24). Platzhalter: {V} = Symbolfarbe, {H} = Aussparungen.
+ * Dieselbe Quelle dient für React (Liste/Navigation) und als Kartenbild (MapLibre addImage).
+ */
+import type { Verkehrsmittel } from "@radar/contracts";
+
+const ZUG = `<rect x="5" y="2.5" width="14" height="15" rx="3.5" fill="{V}"/><rect x="7" y="5" width="10" height="5" rx="1.2" fill="{H}"/>
+<circle cx="8.6" cy="13.6" r="1.3" fill="{H}"/><circle cx="15.4" cy="13.6" r="1.3" fill="{H}"/><path d="M8.2 18.3 6.3 21.5h2.3l1.1-1.9h4.6l1.1 1.9h2.3l-1.9-3.2z" fill="{V}"/>`;
+
+export const SYMBOL_PFADE: Record<Verkehrsmittel | "fuss", string> = {
+  fernzug: `<path d="M12 2c3.9 0 7 2.6 7 6.5v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-6C5 4.6 8.1 2 12 2z" fill="{V}"/><path d="M7.2 8.6c.3-2.4 2.3-4 4.8-4s4.5 1.6 4.8 4z" fill="{H}"/>
+<rect x="5" y="11.3" width="14" height="1.4" fill="{H}"/><circle cx="8.6" cy="14.9" r="1.1" fill="{H}"/><circle cx="15.4" cy="14.9" r="1.1" fill="{H}"/><path d="M8.2 18.3 6.3 21.5h2.3l1.1-1.9h4.6l1.1 1.9h2.3l-1.9-3.2z" fill="{V}"/>`,
+  regionalzug: ZUG,
+  s_bahn: `<circle cx="12" cy="12" r="10" fill="{V}"/><path d="M15.4 8.1c-.8-1-2.1-1.6-3.6-1.6-2.1 0-3.6 1.2-3.6 2.9 0 3.6 6.4 2.3 6.4 4.8 0 .9-.9 1.5-2.3 1.5-1.3 0-2.4-.5-3.1-1.4l-1.4 1.3c1 1.2 2.6 1.9 4.5 1.9 2.5 0 4.2-1.3 4.2-3.3 0-3.9-6.4-2.6-6.4-4.9 0-.7.7-1.2 1.8-1.2 1 0 1.8.4 2.4 1.1z" fill="{H}"/>`,
+  u_bahn: `<rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="{V}"/><path d="M8 6.5h2.2v6.6c0 1.4.7 2.1 1.8 2.1s1.8-.7 1.8-2.1V6.5H16v6.7c0 2.6-1.5 4.1-4 4.1s-4-1.5-4-4.1z" fill="{H}"/>`,
+  tram: `<path d="M9 2h6v1.6h-2.1v1.6h2.6a3 3 0 0 1 3 3v8.6a2.5 2.5 0 0 1-2.4 2.5l1.4 2.2h-2.2l-1.4-2.2h-3.8l-1.4 2.2H6.5l1.4-2.2a2.5 2.5 0 0 1-2.4-2.5V8.2a3 3 0 0 1 3-3h2.6V3.6H9z" fill="{V}"/>
+<rect x="7.4" y="7.4" width="9.2" height="5.2" rx="1" fill="{H}"/><circle cx="9" cy="15.6" r="1.1" fill="{H}"/><circle cx="15" cy="15.6" r="1.1" fill="{H}"/>`,
+  bus: `<rect x="4" y="2.5" width="16" height="15.5" rx="3" fill="{V}"/><rect x="6" y="5" width="12" height="6.4" rx="1.1" fill="{H}"/>
+<circle cx="8.2" cy="14.6" r="1.3" fill="{H}"/><circle cx="15.8" cy="14.6" r="1.3" fill="{H}"/><rect x="6" y="17.5" width="3.2" height="3.8" rx="1.1" fill="{V}"/><rect x="14.8" y="17.5" width="3.2" height="3.8" rx="1.1" fill="{V}"/>`,
+  faehre: `<path d="M3.5 14h17l-2.8 5H6.3z" fill="{V}"/><path d="M7 13V8.5h10V13z" fill="{V}"/><rect x="10.8" y="4.5" width="2.4" height="4" fill="{V}"/>
+<rect x="8.6" y="9.8" width="2" height="1.8" fill="{H}"/><rect x="13.4" y="9.8" width="2" height="1.8" fill="{H}"/><path d="M2 21.6c1.7 0 1.7-.9 3.3-.9s1.7.9 3.4.9 1.7-.9 3.3-.9 1.7.9 3.4.9 1.7-.9 3.3-.9 1.6.9 3.3.9" stroke="{V}" stroke-width="1.4" fill="none"/>`,
+  seilbahn: `<path d="M2 4.5 22 8" stroke="{V}" stroke-width="1.6"/><path d="M12 6v3" stroke="{V}" stroke-width="1.6"/><rect x="6.5" y="9" width="11" height="10" rx="2.5" fill="{V}"/><rect x="8.3" y="11" width="7.4" height="3.6" rx=".8" fill="{H}"/>`,
+  sonstiges: `<circle cx="12" cy="12" r="9" fill="{V}"/><circle cx="12" cy="12" r="3" fill="{H}"/>`,
+  fuss: `<circle cx="13.2" cy="3.8" r="2.1" fill="{V}"/><path d="M11 7.4 7.6 9.6v3.7h2v-2.6l1.3-.8-1.8 7.9L6.6 21.5h2.5l2.2-3.2.8-3.3 2.1 2.1v3.9h2.1v-5.2l-2.1-2.3.7-3 1.2 1.7h2.6v-2h-1.6l-1.9-2.6a2.1 2.1 0 0 0-2.4-.6z" fill="{V}"/>`,
+};
+
+/** Farben je Verkehrsmittel – kräftig, im Hell- und Dunkelmodus lesbar. */
+export const VM_FARBE: Record<Verkehrsmittel | "fuss", string> = {
+  fernzug: "#e11d48", regionalzug: "#64748b", s_bahn: "#16a34a", u_bahn: "#2563eb", tram: "#ea580c",
+  bus: "#9333ea", faehre: "#0891b2", seilbahn: "#a16207", sonstiges: "#475569", fuss: "#475569",
+};
+
+function fuellen(pfad: string, v: string, h: string) {
+  return pfad.replaceAll("{V}", v).replaceAll("{H}", h);
+}
+
+export function VmSymbol({ vm, groesse = 20, titel }: { vm: Verkehrsmittel | "fuss"; groesse?: number; titel?: string }) {
+  return (
+    <svg width={groesse} height={groesse} viewBox="0 0 24 24" role={titel ? "img" : undefined} aria-hidden={titel ? undefined : true} aria-label={titel}
+      className="vm-symbol" dangerouslySetInnerHTML={{ __html: fuellen(SYMBOL_PFADE[vm], "currentColor", "var(--symbol-loch, #fff)") }} />
+  );
+}
+
+/** Rundes Kartenbild: farbiger Kreis mit weißem Fahrzeugsymbol (für Halte und Fahrzeuge). */
+export function kartenbildSvg(vm: Verkehrsmittel | "fuss", form: "kreis" | "fahrzeug", px = 64): string {
+  const f = VM_FARBE[vm];
+  const innen = fuellen(SYMBOL_PFADE[vm], "#ffffff", f);
+  const grund = form === "kreis"
+    ? `<circle cx="32" cy="32" r="27" fill="${f}" stroke="#ffffff" stroke-width="5"/>`
+    : `<rect x="5" y="5" width="54" height="54" rx="16" fill="${f}" stroke="#ffffff" stroke-width="5"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 64 64">${grund}<g transform="translate(16 16) scale(1.333)">${innen}</g></svg>`;
+}
+
+/** Einfache Bediensymbole (Linien, currentColor). */
+const UI: Record<string, string> = {
+  radar: `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.5 5.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>`,
+  route: `<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>`,
+  info: `<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>`,
+  standort: `<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>`,
+  links: `<path d="M15 5l-7 7 7 7"/>`,
+  rechts: `<path d="M9 5l7 7-7 7"/>`,
+  tauschen: `<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>`,
+  schliessen: `<path d="M6 6l12 12M18 6 6 18"/>`,
+  ebenen: `<path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5"/>`,
+  suche: `<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>`,
+};
+export function UiSymbol({ name, groesse = 22 }: { name: keyof typeof UI | string; groesse?: number }) {
+  return (
+    <svg width={groesse} height={groesse} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden className="ui-symbol" dangerouslySetInnerHTML={{ __html: UI[name] ?? "" }} />
+  );
+}

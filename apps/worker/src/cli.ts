@@ -4,6 +4,7 @@
  *
  *   radar-worker migrieren
  *   radar-worker halte-import <stand> <gtfs.zip> --profil <gtfs-profil.json> [--quelle "gtfs.de de_full"] [--lizenz "CC BY 4.0"]
+ *   radar-worker bahnsteige-import <stand> <bahnsteige.geojsonseq>
  *   radar-worker aktivieren <stand>
  *   radar-worker aufraeumen
  */
@@ -11,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { migrieren, pool } from "./db.ts";
 import { aktivieren, aufraeumen, halteImportieren } from "./halte-import.ts";
+import { bahnsteigeImportieren } from "./bahnsteige.ts";
 
 async function main(): Promise<void> {
   const { positionals, values } = parseArgs({
@@ -39,6 +41,15 @@ async function main(): Promise<void> {
           gueltigBis: profil.gueltig_bis,
         });
         console.log(JSON.stringify({ stand: name, ...e }));
+        break;
+      }
+      case "bahnsteige-import": {
+        const [name, datei] = args;
+        if (!name || !datei) throw new Error("Aufruf: bahnsteige-import <stand> <bahnsteige.geojsonseq>");
+        await migrieren(db);
+        const t0 = performance.now();
+        const e = await bahnsteigeImportieren(db, name, datei);
+        console.log(JSON.stringify({ stand: name, ...e, sekunden: Math.round((performance.now() - t0) / 1000) }));
         break;
       }
       case "aktivieren": {

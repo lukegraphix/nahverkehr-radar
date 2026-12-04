@@ -1,31 +1,44 @@
 import { useEffect, useRef } from "react";
 import { LngLatBounds, Map as MlMap, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from "maplibre-gl";
-import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 lädt seinen Worker als eigenes Modul; Vite bündelt ihn samt Abhängigkeiten in eine Datei.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-
-setWorkerUrl(workerUrl);
-import type { FahrtDetail, Halt } from "@radar/contracts";
+import type { Feature, FeatureCollection, LineString } from "geojson";
+import { ALLE_VERKEHRSMITTEL, type FahrtDetail, type Halt, type Reise, type Verkehrsmittel } from "@radar/contracts";
+import { fahrzeuge as ladeFahrzeuge } from "./api.ts";
+import { aktuellePositionen, vorbereiten, type VorbereiteterAbschnitt } from "./fahrzeuge.ts";
 import { kartenstil } from "./kartenstil.ts";
 import { dekodiere } from "./polyline.ts";
+import { kartenbildSvg, VM_FARBE } from "./symbole.tsx";
+
+setWorkerUrl(workerUrl);
 
 interface Props {
   punkt: { lat: number; lon: number } | null;
-  radiusM: number;
+  radiusM: number | null;
   halte: Halt[];
   fahrt: FahrtDetail | null;
+  reise: Reise | null;
   gewaehlterHalt: string | null;
+  fahrzeugeAn: boolean;
   onPunkt: (lat: number, lon: number) => void;
   onHalt: (id: string) => void;
-}
-
-/** Auf dem iPhone liegt die Liste über der unteren Kartenhälfte; der Ausschnitt muss darüber passen. */
-function kartenRand() {
-  return innerWidth < 768 ? { top: 24, left: 24, right: 24, bottom: Math.round(innerHeight * 0.5) } : 40;
+  onFahrt: (id: string) => void;
+  onFahrzeugStatus?: (s: { anzahl: number; hinweis: string | null }) => void;
 }
 
 const LEER: FeatureCollection = { type: "FeatureCollection", features: [] };
+const RANG: Verkehrsmittel[] = ["fernzug", "regionalzug", "s_bahn", "u_bahn", "tram", "bus", "faehre", "seilbahn", "sonstiges"];
+
+/** Kartenrand so wählen, dass Panel und Navigation nichts verdecken. */
+function kartenRand(): { top: number; bottom: number; left: number; right: number } {
+  const r = { top: 40, bottom: 40, left: 40, right: 40 };
+  const panel = document.querySelector(".panel")?.getBoundingClientRect();
+  if (!panel || panel.height === 0) return r;
+  if (innerWidth < 768) r.bottom = Math.max(40, innerHeight - panel.top + 16);
+  else r.left = Math.max(40, panel.right + 16);
+  return r;
+}
 
 function kreis(lat: number, lon: number, r: number): Feature {
   const pts: [number, number][] = [];
@@ -36,107 +49,215 @@ function kreis(lat: number, lon: number, r: number): Feature {
   return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [pts] } };
 }
 
-export function Karte({ punkt, radiusM, halte, fahrt, gewaehlterHalt, onPunkt, onHalt }: Props) {
+function hauptVm(vm: Verkehrsmittel[]): Verkehrsmittel {
+  return RANG.find((r) => vm.includes(r)) ?? "sonstiges";
+}
+
+async function bilderLaden(m: MlMap) {
+  const laden = (name: string, svg: string, px: number) => new Promise<void>((ok) => {
+    const img = new Image(px, px);
+    img.onload = () => { if (!m.hasImage(name)) m.addImage(name, img, { pixelRatio: 2 }); ok(); };
+    img.onerror = () => ok();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+  await Promise.all(ALLE_VERKEHRSMITTEL.flatMap((vm) => [
+    laden(`halt-${vm}`, kartenbildSvg(vm, "kreis", 64), 64),
+    laden(`fz-${vm}`, kartenbildSvg(vm, "fahrzeug", 72), 72),
+  ]));
+}
+
+export function Karte(p: Props) {
   const div = useRef<HTMLDivElement>(null);
   const karte = useRef<MlMap | null>(null);
   const bereit = useRef(false);
   const warteschlange = useRef<(() => void)[]>([]);
-  /** Führt f aus, sobald Stil und eigene Quellen geladen sind. */
+  const fz = useRef<VorbereiteterAbschnitt[]>([]);
+  const rueck = useRef(p);
+  rueck.current = p;
   const wennBereit = (f: () => void) => { if (bereit.current) f(); else warteschlange.current.push(f); };
-  const rueckruf = useRef({ onPunkt, onHalt });
-  rueckruf.current = { onPunkt, onHalt };
 
   useEffect(() => {
     const dunkel = matchMedia("(prefers-color-scheme: dark)").matches;
-    const m = new MlMap({
-      container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19,
-      attributionControl: { compact: true }, cooperativeGestures: false,
-    });
+    const m = new MlMap({ container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19, attributionControl: { compact: true } });
+    if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __radarKarte: MlMap }).__radarKarte = m;
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
-    m.on("load", () => {
-      m.addSource("radius", { type: "geojson", data: LEER });
-      m.addSource("halte", { type: "geojson", data: LEER });
-      m.addSource("fahrt", { type: "geojson", data: LEER });
-      m.addSource("fahrthalte", { type: "geojson", data: LEER });
-      m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.06 } });
-      m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.5, "line-width": 1.5, "line-dasharray": [3, 2] } });
+    m.on("load", async () => {
+      await bilderLaden(m);
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge"]) m.addSource(q, { type: "geojson", data: LEER });
+      m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
+      m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
+      // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
+      m.addLayer({ id: "reise-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": "#ffffff", "line-width": 9 } });
+      m.addLayer({ id: "reise", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": ["get", "farbe"], "line-width": 5.5 } });
+      m.addLayer({ id: "reise-fuss", type: "line", source: "reise", layout: { "line-cap": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#475569", "line-width": 3.5, "line-dasharray": [0.1, 2] } });
+      m.addLayer({ id: "fahrt-hg", type: "line", source: "fahrt", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({
         id: "fahrt", type: "line", source: "fahrt", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#dc2626", "line-width": 5, "line-dasharray": ["case", ["==", ["get", "schematisch"], true], ["literal", [1, 1.5]], ["literal", [1, 0]]] },
+        paint: { "line-color": ["get", "farbe"], "line-width": 5.5, "line-dasharray": ["case", ["get", "schematisch"], ["literal", [1, 1.5]], ["literal", [1, 0]]] },
       });
-      m.addLayer({ id: "fahrthalte", type: "circle", source: "fahrthalte", paint: { "circle-radius": 5, "circle-color": "#fff", "circle-stroke-color": "#dc2626", "circle-stroke-width": 2.5 } });
+      m.addLayer({ id: "fahrthalte", type: "circle", source: "fahrthalte", paint: { "circle-radius": 5, "circle-color": "#fff", "circle-stroke-color": ["get", "farbe"], "circle-stroke-width": 3 } });
       m.addLayer({
-        id: "halte", type: "circle", source: "halte",
-        paint: {
-          "circle-radius": ["case", ["get", "gewaehlt"], 9, 6], "circle-color": ["case", ["get", "gewaehlt"], "#2563eb", "#ffffff"],
-          "circle-stroke-color": "#2563eb", "circle-stroke-width": 2.5,
+        id: "halte", type: "symbol", source: "halte",
+        layout: {
+          "icon-image": ["concat", "halt-", ["get", "vm"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.45, 15, 0.7, 18, 0.9],
+          "icon-allow-overlap": true, "symbol-sort-key": ["get", "rang"],
+          "text-field": ["step", ["zoom"], "", 15, ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": 12,
+          "text-offset": [0, 1.6], "text-anchor": "top", "text-optional": true, "text-max-width": 9,
         },
+        paint: { "text-color": "#1e293b", "text-halo-color": "#ffffff", "text-halo-width": 2 },
       });
       m.addLayer({
-        id: "halte-name", type: "symbol", source: "halte", minzoom: 15,
-        layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-offset": [0, 1.3], "text-anchor": "top", "text-optional": true },
-        paint: { "text-color": "#1e3a8a", "text-halo-color": "#fff", "text-halo-width": 1.5 },
+        id: "halte-wahl", type: "circle", source: "halte", filter: ["get", "gewaehlt"],
+        paint: { "circle-radius": 20, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#0f172a", "circle-stroke-width": 3 },
+      });
+      // Gleis- und Steignummern ab Zoom 16
+      m.addLayer({
+        id: "steige", type: "symbol", source: "steige", minzoom: 16,
+        layout: { "text-field": ["get", "text"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-padding": 1 },
+        paint: { "text-color": "#ffffff", "text-halo-color": "#1e3a8a", "text-halo-width": 4 },
+      });
+      // Fahrzeuge auf Fahrplanposition
+      m.addLayer({
+        id: "fahrzeuge", type: "symbol", source: "fahrzeuge", minzoom: 12,
+        layout: {
+          "icon-image": ["concat", "fz-", ["get", "vm"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.42, 16, 0.6],
+          "icon-allow-overlap": true, "text-field": ["get", "linie"], "text-font": ["Noto Sans Bold"], "text-size": 11,
+          "text-offset": [0, 1.45], "text-anchor": "top", "text-optional": true,
+        },
+        paint: { "text-color": ["get", "farbe"], "text-halo-color": "#ffffff", "text-halo-width": 2, "icon-opacity": 0.95 },
       });
       m.on("click", "halte", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
-        if (id) { e.preventDefault(); rueckruf.current.onHalt(id); }
+        if (id) { e.preventDefault(); rueck.current.onHalt(id); }
       });
-      m.on("click", (e: MapMouseEvent) => { if (!e.defaultPrevented) rueckruf.current.onPunkt(e.lngLat.lat, e.lngLat.lng); });
-      m.on("mouseenter", "halte", () => { m.getCanvas().style.cursor = "pointer"; });
-      m.on("mouseleave", "halte", () => { m.getCanvas().style.cursor = ""; });
+      m.on("click", "fahrzeuge", (e: MapLayerMouseEvent) => {
+        const id = e.features?.[0]?.properties?.fahrtId as string | undefined;
+        if (id) { e.preventDefault(); rueck.current.onFahrt(id); }
+      });
+      m.on("click", (e: MapMouseEvent) => { if (!e.defaultPrevented) rueck.current.onPunkt(e.lngLat.lat, e.lngLat.lng); });
+      for (const l of ["halte", "fahrzeuge"]) {
+        m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
+        m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
+      }
       bereit.current = true;
       warteschlange.current.splice(0).forEach((f) => f());
     });
     karte.current = m;
-    if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __radarKarte: MlMap }).__radarKarte = m;
     return () => { m.remove(); karte.current = null; bereit.current = false; };
   }, []);
 
-  // Radius und Kartenausschnitt
-  useEffect(() => {
-    const m = karte.current;
-    if (!m || !punkt) return;
-    const aktualisieren = () => {
-      (m.getSource("radius") as GeoJSONSource).setData({ type: "FeatureCollection", features: [kreis(punkt.lat, punkt.lon, radiusM)] });
-      const d = radiusM / 111_000;
-      m.fitBounds([[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
-    };
-    wennBereit(aktualisieren);
-  }, [punkt?.lat, punkt?.lon, radiusM]);
-
+  // Suchpunkt und Radius
   useEffect(() => {
     const m = karte.current;
     if (!m) return;
-    const setzen = () => (m.getSource("halte") as GeoJSONSource).setData({
-      type: "FeatureCollection",
-      features: halte.map((h) => ({ type: "Feature", properties: { id: h.id, name: h.name, gewaehlt: h.id === gewaehlterHalt }, geometry: { type: "Point", coordinates: [h.lon, h.lat] } })),
-    });
-    wennBereit(setzen);
-  }, [halte, gewaehlterHalt]);
-
-  useEffect(() => {
-    const m = karte.current;
-    if (!m) return;
-    const setzen = () => {
-      if (!fahrt) {
-        (m.getSource("fahrt") as GeoJSONSource).setData(LEER);
-        (m.getSource("fahrthalte") as GeoJSONSource).setData(LEER);
-        return;
+    wennBereit(() => {
+      const { punkt, radiusM } = rueck.current;
+      (m.getSource("radius") as GeoJSONSource).setData(punkt && radiusM ? { type: "FeatureCollection", features: [kreis(punkt.lat, punkt.lon, radiusM)] } : LEER);
+      if (punkt && radiusM && !rueck.current.reise && !rueck.current.fahrt) {
+        const d = radiusM / 111_000;
+        m.fitBounds([[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
       }
-      const linie = fahrt.verlauf.herkunft === "geroutet"
-        ? dekodiere(fahrt.verlauf.polyline, fahrt.verlauf.praezision)
-        : fahrt.halte.map((h) => [h.halt.lon, h.halt.lat] as [number, number]);
-      (m.getSource("fahrt") as GeoJSONSource).setData({ type: "Feature", properties: { schematisch: fahrt.verlauf.herkunft !== "geroutet" }, geometry: { type: "LineString", coordinates: linie } });
-      (m.getSource("fahrthalte") as GeoJSONSource).setData({
+    });
+  }, [p.punkt?.lat, p.punkt?.lon, p.radiusM]);
+
+  // Halte und Steige
+  useEffect(() => {
+    const m = karte.current;
+    if (!m) return;
+    wennBereit(() => {
+      (m.getSource("halte") as GeoJSONSource).setData({
         type: "FeatureCollection",
-        features: fahrt.halte.map((h) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [h.halt.lon, h.halt.lat] } })),
+        features: p.halte.map((h) => {
+          const vm = hauptVm(h.verkehrsmittel);
+          return { type: "Feature", properties: { id: h.id, name: h.name, vm, rang: RANG.indexOf(vm), gewaehlt: h.id === p.gewaehlterHalt }, geometry: { type: "Point", coordinates: [h.lon, h.lat] } };
+        }),
+      });
+      const bahn = (h: Halt) => h.verkehrsmittel.some((v) => v === "fernzug" || v === "regionalzug" || v === "s_bahn");
+      (m.getSource("steige") as GeoJSONSource).setData({
+        type: "FeatureCollection",
+        features: p.halte.flatMap((h) => (h.steige ?? []).map((s) => ({
+          type: "Feature" as const, properties: { text: `${bahn(h) && /^\d/.test(s.bezeichnung) ? "Gl. " : ""}${s.bezeichnung}` },
+          geometry: { type: "Point" as const, coordinates: [s.lon, s.lat] },
+        }))),
+      });
+    });
+  }, [p.halte, p.gewaehlterHalt]);
+
+  // Fahrtverlauf
+  useEffect(() => {
+    const m = karte.current;
+    if (!m) return;
+    wennBereit(() => {
+      const f = rueck.current.fahrt;
+      if (!f) { (m.getSource("fahrt") as GeoJSONSource).setData(LEER); (m.getSource("fahrthalte") as GeoJSONSource).setData(LEER); return; }
+      const farbe = VM_FARBE[f.verkehrsmittel];
+      const linie = f.verlauf.herkunft === "geroutet" ? dekodiere(f.verlauf.polyline, f.verlauf.praezision) : f.halte.map((h) => [h.halt.lon, h.halt.lat] as [number, number]);
+      (m.getSource("fahrt") as GeoJSONSource).setData({ type: "Feature", properties: { schematisch: f.verlauf.herkunft !== "geroutet", farbe }, geometry: { type: "LineString", coordinates: linie } });
+      (m.getSource("fahrthalte") as GeoJSONSource).setData({
+        type: "FeatureCollection", features: f.halte.map((h) => ({ type: "Feature", properties: { farbe }, geometry: { type: "Point", coordinates: [h.halt.lon, h.halt.lat] } })),
       });
       const b = new LngLatBounds();
-      linie.forEach((p) => b.extend(p));
+      linie.forEach((pt) => b.extend(pt));
       if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 500, maxZoom: 15 });
-    };
-    wennBereit(setzen);
-  }, [fahrt]);
+    });
+  }, [p.fahrt]);
 
-  return <div ref={div} className="karte" role="region" aria-label="Karte. Tippen setzt den Suchpunkt, Haltestellen sind antippbar." />;
+  // Reise
+  useEffect(() => {
+    const m = karte.current;
+    if (!m) return;
+    wennBereit(() => {
+      const r = rueck.current.reise;
+      if (!r) { (m.getSource("reise") as GeoJSONSource).setData(LEER); return; }
+      const b = new LngLatBounds();
+      const features: Feature<LineString>[] = r.abschnitte.map((a) => {
+        const pts = a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [];
+        const ersatz: [number, number][] = a.art === "fuss" ? [[a.von.lon, a.von.lat], [a.nach.lon, a.nach.lat]] : [[a.einstieg.lon, a.einstieg.lat], [a.ausstieg.lon, a.ausstieg.lat]];
+        const coords = pts.length > 1 ? pts : ersatz;
+        coords.forEach((c) => b.extend(c));
+        return { type: "Feature", properties: { art: a.art, farbe: a.art === "fahrt" ? VM_FARBE[a.verkehrsmittel] : "#475569" }, geometry: { type: "LineString", coordinates: coords } };
+      });
+      (m.getSource("reise") as GeoJSONSource).setData({ type: "FeatureCollection", features });
+      if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
+    });
+  }, [p.reise]);
+
+  // Fahrzeuge: laden bei Bewegung (ab Zoom 12) und jede Minute, Position jede Sekunde neu berechnen
+  useEffect(() => {
+    const m = karte.current;
+    if (!m) return;
+    let ac: AbortController | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const laden = () => {
+      if (!rueck.current.fahrzeugeAn || !bereit.current) return;
+      if (m.getZoom() < 12) { fz.current = []; return; }
+      const b = m.getBounds();
+      ac?.abort();
+      ac = new AbortController();
+      ladeFahrzeuge([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], m.getZoom(), ac.signal)
+        .then((d) => { fz.current = d.abschnitte.map(vorbereiten); })
+        .catch((e) => { if ((e as Error).name !== "AbortError") rueck.current.onFahrzeugStatus?.({ anzahl: 0, hinweis: "Fahrzeuge derzeit nicht verfügbar" }); });
+    };
+    const verzoegert = () => { if (timer) clearTimeout(timer); timer = setTimeout(laden, 350); };
+    wennBereit(() => { m.on("moveend", verzoegert); laden(); });
+    const minute = setInterval(laden, 60_000);
+    const sekunde = setInterval(() => {
+      if (!bereit.current) return;
+      const src = m.getSource("fahrzeuge") as GeoJSONSource | undefined;
+      if (!src) return;
+      if (!rueck.current.fahrzeugeAn) { src.setData(LEER); return; }
+      const jetzt = aktuellePositionen(fz.current, Date.now());
+      src.setData({
+        type: "FeatureCollection",
+        features: jetzt.map(({ v, pos }) => ({
+          type: "Feature", properties: { fahrtId: v.a.fahrtId, linie: v.a.linie, vm: v.a.verkehrsmittel, farbe: VM_FARBE[v.a.verkehrsmittel] },
+          geometry: { type: "Point", coordinates: pos },
+        })),
+      });
+      rueck.current.onFahrzeugStatus?.({ anzahl: jetzt.length, hinweis: m.getZoom() < 12 ? "Zum Anzeigen von Fahrzeugen hineinzoomen" : null });
+    }, 1000);
+    return () => { m.off("moveend", verzoegert); clearInterval(minute); clearInterval(sekunde); ac?.abort(); if (timer) clearTimeout(timer); };
+  }, [p.fahrzeugeAn]);
+
+  return <div ref={div} className="karte" role="region" aria-label="Karte. Tippen setzt den Suchpunkt; Haltestellen und Fahrzeuge sind antippbar." />;
 }

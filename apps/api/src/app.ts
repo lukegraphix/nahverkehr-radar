@@ -171,7 +171,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     const c = zelle(q.lat, q.lon);
     const von = q.zeit ? new Date(q.zeit) : jetzt();
     const halte = await d.halte.imUmkreis(stand, c.lat, c.lon, q.radius, q.vm ?? null);
-    const steige = await d.halte.steigeVon(stand, halte.map((h) => h.id));
+    const steige = await d.halte.steigeVon(stand, halte);
     for (const h of halte) { const s = steige.get(h.id); if (s?.length) h.steige = s; }
     const { ereignisse, routerOk } = await ereignisseFuer(stand, halte.map((h) => h.id), von, q.minuten);
     const gefiltert = jeRichtungBegrenzen(q.vm ? ereignisse.filter((e) => q.vm!.includes(e.verkehrsmittel)) : ereignisse, 2).slice(0, 500);

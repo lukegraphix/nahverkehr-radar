@@ -74,23 +74,37 @@ export class HalteIndex {
     return r.rows[0] ? this.alsHalt(r.rows[0], stand.prefix) : null;
   }
 
-  /** Steige mit Bezeichnung und eigener Position je Station (für Gleisnummern auf der Karte). */
-  async steigeVon(stand: AktiverStand, stationIds: string[]): Promise<Map<string, Steig[]>> {
-    const ids = stationIds.filter((id) => id.startsWith(stand.prefix)).map((id) => id.slice(stand.prefix.length));
+  /**
+   * Steige je Station für die Karte: an Bahnhöfen die Bahnsteige mit Gleisnummer aus OSM (Fahrplan hat dort meist keine),
+   * sonst die Steige (platform_code) der Kindhalte aus dem Fahrplan.
+   */
+  async steigeVon(stand: AktiverStand, halte: Halt[]): Promise<Map<string, Steig[]>> {
     const erg = new Map<string, Steig[]>();
-    if (!ids.length) return erg;
-    const r = await this.db.query<{ parent_id: string; stop_id: string; steig: string; lat: number; lon: number }>(
-      `SELECT parent_id, stop_id, steig, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
-         FROM stop WHERE snapshot = $1 AND parent_id = ANY($2) AND steig IS NOT NULL AND steig <> ''`,
-      [stand.name, ids]);
-    for (const z of r.rows) {
-      const k = stand.prefix + z.parent_id;
+    const add = (k: string, s: Steig) => {
       const liste = erg.get(k) ?? [];
-      // Mehrere Kindhalte mit gleicher Bezeichnung an fast gleicher Stelle nur einmal zeigen.
-      if (!liste.some((s) => s.bezeichnung === z.steig && Math.abs(s.lat - z.lat) < 0.0002 && Math.abs(s.lon - z.lon) < 0.0003)) {
-        liste.push({ id: stand.prefix + z.stop_id, bezeichnung: z.steig, lat: z.lat, lon: z.lon });
-      }
+      if (!liste.some((x) => x.bezeichnung === s.bezeichnung && Math.abs(x.lat - s.lat) < 0.0002 && Math.abs(x.lon - s.lon) < 0.0003)) liste.push(s);
       erg.set(k, liste);
+    };
+    const bahnhoefe = halte.filter((h) => h.verkehrsmittel.some((v) => v === "fernzug" || v === "regionalzug" || v === "s_bahn"));
+    if (bahnhoefe.length) {
+      const r = await this.db.query<{ halt: string; osm_id: string; ref: string; lat: number; lon: number }>(
+        `SELECT h.id AS halt, b.osm_id, b.ref, ST_Y(b.geom::geometry) AS lat, ST_X(b.geom::geometry) AS lon
+           FROM unnest($2::text[], $3::float8[], $4::float8[]) AS h(id, lat, lon)
+           JOIN bahnsteig b ON b.snapshot = $1 AND ST_DWithin(b.geom, ST_MakePoint(h.lon, h.lat)::geography, 350)`,
+        [stand.name, bahnhoefe.map((h) => h.id), bahnhoefe.map((h) => h.lat), bahnhoefe.map((h) => h.lon)]);
+      for (const z of r.rows) add(z.halt, { id: `osm_${z.osm_id}`, bezeichnung: z.ref.split(/\s*;\s*/).slice(0, 3).join("/"), lat: z.lat, lon: z.lon });
+    }
+    const ids = halte.filter((h) => h.id.startsWith(stand.prefix)).map((h) => h.id.slice(stand.prefix.length));
+    if (ids.length) {
+      const r = await this.db.query<{ parent_id: string; stop_id: string; steig: string; lat: number; lon: number }>(
+        `SELECT parent_id, stop_id, steig, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
+           FROM stop WHERE snapshot = $1 AND parent_id = ANY($2) AND steig IS NOT NULL AND steig <> ''`,
+        [stand.name, ids]);
+      for (const z of r.rows) {
+        const k = stand.prefix + z.parent_id;
+        if (bahnhoefe.some((h) => h.id === k) && erg.get(k)?.length) continue; // OSM-Gleise haben Vorrang
+        add(k, { id: stand.prefix + z.stop_id, bezeichnung: z.steig, lat: z.lat, lon: z.lon });
+      }
     }
     return erg;
   }
