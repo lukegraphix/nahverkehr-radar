@@ -3,6 +3,7 @@ import { buildApp } from "./app.ts";
 import { DbfClient } from "./dbf.ts";
 import { HalteIndex } from "./halte.ts";
 import { Motis } from "./motis.ts";
+import { statischRegistrieren } from "./statisch.ts";
 
 function pflicht(name: string): string {
   const v = process.env[name];
@@ -17,6 +18,9 @@ const app = buildApp({
   // Eigene DBF-Instanz; ohne Angabe bleibt die Fähigkeit aus (keine Anfragen an fremde Installationen).
   dbf: new DbfClient(process.env.DBF_BASE_URL || null),
 });
+
+// Web-App, Kacheln und Schriften vom selben Ursprung (keine Drittanbieter, MODELL.md).
+await statischRegistrieren(app, { routerBasis: pflicht("ROUTER_BASE_URL"), webDist: process.env.WEB_DIST || null });
 
 const port = Number(process.env.API_PORT ?? 3000);
 const host = process.env.API_HOST ?? "0.0.0.0";

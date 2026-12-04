@@ -65,6 +65,14 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     },
   });
 
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("referrer-policy", "no-referrer");
+    reply.header("permissions-policy", "geolocation=(self), camera=(), microphone=()");
+    reply.header("content-security-policy",
+      "default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; child-src blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'");
+  });
+
   function fehler(code: Fehlerantwort["code"], text: string, quellen?: Quellenstatus[]): Fehlerantwort {
     return { fehler: text, code, ...(quellen ? { quellen } : {}) };
   }

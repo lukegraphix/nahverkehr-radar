@@ -1,0 +1,85 @@
+:root {
+  --hg: #ffffff; --text: #1f2328; --leise: #5f6670; --linie: #e6e4de; --akzent: #1e3a8a; --akzent-hell: #dbeafe;
+  --warn: #b42318; --warn-hg: #fde8e7; --info-hg: #eef2ff; --gelb-hg: #fff6db; --ok: #067647;
+  --fern: #b42318; --regio: #6b7280; --sbahn: #15803d; --ubahn: #1d4ed8; --tram: #c2410c; --bus: #7e22ce; --faehre: #0e7490;
+  color-scheme: light dark;
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --hg: #1b1d21; --text: #e6e8eb; --leise: #a3a9b2; --linie: #2d3138; --akzent: #93c5fd; --akzent-hell: #1e2a44;
+    --warn: #f97066; --warn-hg: #3b1d1b; --info-hg: #1e2338; --gelb-hg: #3a3218; --ok: #47cd89; }
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: var(--hg); color: var(--text); }
+button, select { font: inherit; color: inherit; }
+.klein { font-size: 0.82rem; color: var(--leise); }
+
+.app { position: fixed; inset: 0; }
+.karte { position: absolute; inset: 0; }
+
+/* iPhone: aufziehbare Fläche über der Karte */
+.panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--hg); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 20px rgb(0 0 0 / 0.18);
+  padding: 0 1rem calc(1rem + env(safe-area-inset-bottom)); transition: max-height 0.25s ease; z-index: 2;
+}
+.app.offen .panel { max-height: 68vh; }
+.griff { position: sticky; top: 0; display: block; width: 100%; height: 26px; border: 0; background: var(--hg); cursor: pointer; z-index: 1; }
+.griff span { display: block; width: 44px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--linie); }
+
+/* iPad / Desktop: Karte und Details teilen sich die Ansicht */
+@media (min-width: 768px) {
+  .panel { top: 0; right: auto; width: 400px; max-height: none !important; border-radius: 0; box-shadow: 2px 0 16px rgb(0 0 0 / 0.12); padding-top: env(safe-area-inset-top); }
+  .karte { left: 400px; }
+  .griff { display: none; }
+}
+
+h1 { font-size: 1.15rem; margin: 0.3rem 0 0.6rem; }
+h2 { font-size: 1.05rem; margin: 0.5rem 0; }
+.primaer { width: 100%; padding: 0.7rem; border: 0; border-radius: 10px; background: var(--akzent); color: var(--hg); font-weight: 600; cursor: pointer; }
+.erkl { margin: 0.4rem 0 0.6rem; }
+.hinweis { padding: 0.5rem 0.7rem; border-radius: 8px; margin: 0.4rem 0; font-size: 0.9rem; }
+.hinweis.info { background: var(--info-hg); }
+.hinweis.warnung { background: var(--gelb-hg); }
+.hinweis.fehler { background: var(--warn-hg); color: var(--warn); font-weight: 600; }
+.leer { color: var(--leise); padding: 1rem 0; }
+
+.filter { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; margin: 0.4rem 0; }
+.filter label { font-size: 0.85rem; color: var(--leise); display: flex; gap: 0.35rem; align-items: center; }
+.filter select { padding: 0.3rem; border-radius: 6px; border: 1px solid var(--linie); background: var(--hg); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.chip { border: 1px solid var(--linie); border-radius: 999px; padding: 0.25rem 0.65rem; background: var(--hg); font-size: 0.82rem; cursor: pointer; min-height: 32px; }
+.chip[aria-pressed="true"] { background: var(--akzent); color: var(--hg); border-color: var(--akzent); }
+
+.kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.zurueck { border: 0; background: none; color: var(--akzent); padding: 0.4rem 0; cursor: pointer; }
+.liste { list-style: none; margin: 0; padding: 0; }
+.zeile { display: grid; grid-template-columns: auto 1fr auto; gap: 0.6rem; align-items: center; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--linie); background: none; padding: 0.55rem 0; cursor: pointer; min-height: 52px; }
+.zeile:focus-visible { outline: 3px solid var(--akzent); outline-offset: 2px; }
+.zeile.ausfall .richtung { text-decoration: line-through; }
+.linie { display: inline-block; min-width: 3.1em; text-align: center; padding: 0.15em 0.4em; border-radius: 6px; color: #fff; font-weight: 700; font-size: 0.85rem; background: var(--regio); }
+.vm-fernzug.linie { background: var(--fern); } .vm-regionalzug.linie { background: var(--regio); } .vm-s_bahn.linie { background: var(--sbahn); }
+.vm-u_bahn.linie { background: var(--ubahn); } .vm-tram.linie { background: var(--tram); } .vm-bus.linie { background: var(--bus); }
+.vm-faehre.linie { background: var(--faehre); }
+.mitte { display: flex; flex-direction: column; min-width: 0; }
+.richtung { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.ort, .quelle { font-size: 0.8rem; color: var(--leise); overflow: hidden; text-overflow: ellipsis; }
+.wechsel, .warn { color: var(--warn); }
+.zeit { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.geplant { font-weight: 700; }
+.gestrichen { text-decoration: line-through; color: var(--warn); }
+.abw { font-size: 0.8rem; font-weight: 700; }
+.abw.spaet { color: var(--warn); } .abw.puenktlich { color: var(--ok); }
+.bis { font-size: 0.78rem; color: var(--leise); }
+
+.verlauf { list-style: none; margin: 0.6rem 0; padding: 0; }
+.verlauf li { display: grid; grid-template-columns: 18px 1fr auto; gap: 0.5rem; align-items: start; padding: 0.3rem 0; position: relative; }
+.verlauf .punkt { width: 12px; height: 12px; border-radius: 50%; border: 3px solid #dc2626; background: var(--hg); margin-top: 4px; }
+.verlauf li.vorbei { opacity: 0.55; }
+.verlauf li.entfaellt .hname { text-decoration: line-through; }
+.hzeit { font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
+footer { margin-top: 1rem; }
+footer a { color: var(--akzent); }
+
+@media (prefers-reduced-motion: reduce) { .panel { transition: none; } }

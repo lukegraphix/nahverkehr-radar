@@ -4,12 +4,17 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "scripts": { "start": "tsx src/server.ts" },
+  "scripts": {
+    "start": "tsx src/server.ts"
+  },
   "dependencies": {
     "@radar/contracts": "*",
     "fastify": "^5.12.8",
     "pg": "^8.23.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@fastify/static": "^11.0.0"
   },
-  "devDependencies": { "@types/pg": "^8.23.1" }
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
 }

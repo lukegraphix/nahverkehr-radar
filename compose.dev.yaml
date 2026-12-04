@@ -6,3 +6,6 @@ services:
   router:
     ports:
       - "127.0.0.1:${ROUTER_DEV_PORT:-8091}:8080"
+  api:
+    ports:
+      - "127.0.0.1:${APP_DEV_PORT:-4300}:3000"

@@ -6,15 +6,17 @@
   "workspaces": [
     "packages/contracts",
     "apps/api",
-    "apps/worker"
+    "apps/worker",
+    "apps/web"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "tsc -p packages/contracts && tsc -p apps/worker && tsc -p apps/api",
+    "typecheck": "tsc -p packages/contracts && tsc -p apps/worker && tsc -p apps/api && tsc -p apps/web",
     "test": "vitest run",
-    "test:integration": "RADAR_INTEGRATION=1 vitest run"
+    "test:integration": "RADAR_INTEGRATION=1 vitest run",
+    "build:web": "npm run build -w @radar/web"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
