@@ -10,7 +10,7 @@ import { Logo } from "./Logo.tsx";
 import { FahrtenAnsicht } from "./FahrtenAnsicht.tsx";
 import { EinstellungenAnsicht } from "./EinstellungenAnsicht.tsx";
 import { setzen as einstellungSetzen, useDunkel, useEinstellungen } from "./einstellungen.ts";
-import { altbestandUebernehmen, begleitungBeenden, type FahrtSuche } from "./fahrten.ts";
+import { abonnieren as fahrtenAbonnieren, altbestandUebernehmen, begleitungBeenden, fahrt as gespeicherteFahrt, merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
@@ -129,8 +129,22 @@ export function App() {
   /** Neue Begleitung starten: eine laufende wird vorher sauber beendet (Erinnerung und Live-Updates stoppen). */
   const begleiten = (r: Reise) => {
     if (begleitung && begleitung.id !== r.id) void begleitungBeenden(begleitung.id);
+    fahrtMerken(r, null, true); // sofort in „Meine Fahrten“ führen, damit Löschen dort die Begleitung beendet
     setBegleitung(r); setReise(r); setFahrtId(null);
   };
+  // Begleitung endet, wenn ihre Fahrt in „Meine Fahrten“ gelöscht oder dort beendet wird – auch über die Konto-Sicherung
+  // von einem anderen Gerät. Server-seitig stoppen loeschen()/begleitungBeenden() bereits Erinnerung und Live-Updates.
+  useEffect(() => {
+    if (!begleitung) return;
+    // Neue Begleitungen stehen ab begleiten() in „Meine Fahrten“; fehlt die Fahrt (gelöscht, auch schon vor dem Start
+    // dieser Version) oder ist sie dort nicht mehr begleitet, ist die Begleitung beendet.
+    const pruefen = () => {
+      if (gespeicherteFahrt(begleitung.id)?.begleitet) return;
+      setBegleitung(null); setBegleitungSicht(false); setEigenePos(null);
+    };
+    pruefen();
+    return fahrtenAbonnieren(pruefen);
+  }, [begleitung?.id]);
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [gpsHinweis, setGpsHinweis] = useState<string | null>(null);

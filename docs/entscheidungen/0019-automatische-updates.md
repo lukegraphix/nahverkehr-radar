@@ -66,3 +66,13 @@
 - Gesamt 234/234, Geräte-QA 12/12.
 - Browser: Auto-Update, Eingabeschutz, Zwischenhalte, Straßenseiten-Hinweis in der Begleitung.
 - Danach Einladungsmodus aktiv, nächster Timer-Lauf 06.12. 03:28.
+
+## Nachtrag 05.12.2026 ~15:20 – Löschen beendet die Begleitung ✅
+- **Fehler (Testrückmeldung, Screenshot):** Nach dem Löschen der begleiteten Fahrt in „Meine Fahrten“ liefen Live-Leiste („Gleich aussteigen“) und der Chip „Begleitung“ weiter. Erinnerung und Live-Updates auf dem Server waren schon gestoppt (`loeschen()`), aber der Begleitungszustand der App kannte „Meine Fahrten“ nicht.
+- **Fix (`App.tsx`):**
+  - Die App beobachtet „Meine Fahrten“. Fehlt die begleitete Fahrt oder ist sie dort nicht mehr begleitet, endet die Begleitung in der App sofort (Leiste, Chip, Position). Das gilt auch, wenn die Löschung per Konto-Sicherung von einem anderen Gerät kommt.
+  - `begleiten()` trägt die Fahrt sofort in „Meine Fahrten“ ein. Dadurch beendet auch eine schon vor dem Update gelöschte, noch gespeicherte Begleitung sich beim nächsten Start selbst (der gemeldete Fall).
+- **Test (Playwright):**
+  - Begleitung gestartet (Chip da) → in „Meine Fahrten“ gelöscht → Chip weg, `radar.begleitung` leer.
+  - Gespeicherte Begleitung ohne Fahrt → beim Start beendet.
+  - Gesamt 234/234, Geräte-QA 12/12.
