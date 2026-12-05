@@ -56,7 +56,7 @@ Nach Abnahme im selben Projekt docker compose mit gleichem Projektnamen und glei
    APP_ORIGIN=https://<öffentliche Adresse der App>
    ```
    Port 587 = STARTTLS, 465 = TLS sofort. Die Einzelwerte haben Vorrang vor `SMTP_URL`.
-2. `docker compose up -d api` – danach meldet `curl -s localhost:4300/api/auth/ich` `"mailBereit":true`.
+2. `docker compose up -d api` (auf dem Entwicklungsrechner mit `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, sonst fehlt Port 4300) – danach meldet `curl -s localhost:4300/api/auth/ich` `"mailBereit":true`.
 3. Erste Verwaltungs-Einladung: `docker compose run --rm worker node_modules/.bin/tsx apps/worker/src/cli.ts einladung --email <adresse> --rolle admin`. In der App unter Einstellungen → Konto die Adresse und den Code eingeben.
 4. Erst dann `ACCESS_MODE=invite` setzen und `docker compose up -d api`.
 5. Entwicklung ohne echtes Postfach: Mailpit aus `compose.dev.yaml` (`SMTP_URL=smtp://mailpit:1025`, Oberfläche http://127.0.0.1:8026).
