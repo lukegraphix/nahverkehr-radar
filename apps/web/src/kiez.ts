@@ -124,6 +124,15 @@ export const KIEZ: Ware[] = [
     svg: () => `<path d="M300 180 V172 H344 V180 Q322 186 300 180 Z" fill="${P.stein}" ${K}/><ellipse cx="322" cy="172" rx="22" ry="4.5" fill="#38bdf8" ${K}/>${kasten(319, 154, 6, 18, P.stein, 1)}<path d="M322 154 q-8 -6 -12 6 M322 154 q8 -6 12 6" fill="none" stroke="#38bdf8" stroke-width="2" class="kz-wasser"/>` },
   { id: "kiez.cafe", art: "kiez", name: "Café", preis: 200, platz: "eck", ebene: 1, effekte: [{ art: "einkommen", proTag: 5 }], text: "Kaffee mit Blick auf die Haltestelle – 5 Funken am Tag.",
     svg: (k) => `${kasten(8, 64, 80, 96, P.rosa, 1)}${kasten(6, 58, 84, 8, "#7f1d1d", 1)}${fenster(16, 76, 18, 18, k)}${fenster(62, 76, 18, 18, k)}<g class="kz-gucker"><circle cx="71" cy="90" r="5.5" fill="#c68a5c" ${K}/><path d="M65.5 88 Q71 81 76.5 88" fill="#2b1d14"/><circle cx="69.4" cy="89.5" r=".8" fill="#1f2937"/><circle cx="72.6" cy="89.5" r=".8" fill="#1f2937"/></g><path d="M12 112 L84 112 L80 102 L16 102 Z" fill="#16a34a" ${K}/>${fenster(16, 116, 26, 30, k)}${kasten(52, 118, 18, 42, "#7c2d12", 1)}<text x="48" y="64.5" text-anchor="middle" font-size="6" font-weight="700" fill="#fff" font-family="system-ui">CAFÉ</text>` },
+  { id: "kiez.friseur", art: "kiez", name: "Friseur", preis: 260, platz: "eck", ebene: 1, effekte: [{ art: "einkommen", proTag: 4 }],
+    text: "Spezialgebäude am Eckhaus (statt Café): schneidet die Frisur deiner Stadt – für dich und für Besucher. 4 Funken am Tag.",
+    svg: (k) => `${kasten(8, 64, 80, 96, "#bfdbfe", 1)}${kasten(6, 58, 84, 8, "#1e3a8a", 1)}<text x="48" y="64.5" text-anchor="middle" font-size="6" font-weight="700" fill="#fff" font-family="system-ui">FRISEUR</text>
+      ${fenster(16, 74, 18, 18, k)}${fenster(62, 74, 18, 18, k)}
+      ${markise(12, 84, 108, 9, "#1e3a8a")}
+      ${fenster(16, 114, 32, 32, k)}<ellipse cx="32" cy="124" rx="6" ry="7.5" fill="#e0f2fe" stroke="#94a3b8" stroke-width="1"/><path d="M27 146 V137 Q32 133 37 137 V146" fill="#dc2626" ${K}/>
+      ${kasten(54, 116, 18, 44, "#1e3a8a", 1)}<circle cx="68" cy="139" r="1.2" fill="#fbbf24"/>
+      <g><rect x="78" y="112" width="6" height="28" rx="3" fill="#fff" ${K}/><clipPath id="kz-pol"><rect x="78" y="112" width="6" height="28" rx="3"/></clipPath><g clip-path="url(#kz-pol)"><g class="kz-barbier">${[-2, -1, 0, 1, 2, 3, 4, 5, 6].map((i) => `<path d="M78 ${110 + i * 6} l6 -4 v3 l-6 4 Z" fill="${i % 2 ? "#2563eb" : "#dc2626"}"/>`).join("")}</g></g><rect x="78" y="112" width="6" height="28" rx="3" fill="none" ${K}/><circle cx="81" cy="111" r="2.2" fill="#fbbf24" ${K}/><circle cx="81" cy="141" r="2.2" fill="#fbbf24" ${K}/></g>
+      <g transform="translate(44 96)"><circle cx="-2" cy="2" r="1.6" fill="none" stroke="#fff" stroke-width=".9"/><circle cx="2" cy="2" r="1.6" fill="none" stroke="#fff" stroke-width=".9"/><path d="M-1 1 L2.5 -4 M1 1 L-2.5 -4" stroke="#fff" stroke-width=".9"/></g>` },
   { id: "kiez.depot", art: "kiez", name: "Depot mit Bahn", preis: 300, platz: "depot", ebene: 1, effekte: [{ art: "einkommen", proTag: 8 }], text: "Hier schläft nachts deine Bahn – 8 Funken am Tag.",
     svg: (k) => `${kasten(286, 62, 70, 98, P.steinHell, 1)}<path d="M282 62 L321 40 L360 62 Z" fill="#78716c" ${K}/><path d="M296 160 V104 Q321 80 346 104 V160 Z" fill="#44403c" ${K}/>${kasten(301, 112, 40, 48, "#ea580c", 6)}${fenster(306, 118, 30, 14, k)}${licht(309, 150, 6, k)}${licht(333, 150, 6, k)}<circle cx="309" cy="150" r="2.5" fill="#fde68a" ${K}/><circle cx="333" cy="150" r="2.5" fill="#fde68a" ${K}/>` },
 
@@ -200,6 +209,21 @@ export function imLaden(w: Ware, gekauft: Record<string, unknown>, saisons: Sais
   if (w.voraussetzung && !gekauft[w.voraussetzung]) return false;
   return true;
 }
+/** Plätze mit Gebäude-Auswahl (Kiez-Inventar): je Platz steht genau ein Gebäude, die anderen sind eingelagert. */
+export const WAHL_PLAETZE = ["eck", "kiosk", "depot"] as const;
+export function platzWahl(platz: string, gekauft: Record<string, unknown>, platziert: Record<string, string> = {}): string | null {
+  const owned = KIEZ.filter((w) => w.platz === platz && gekauft[w.id]).map((w) => w.id);
+  if (!owned.length) return null;
+  return platziert[platz] && owned.includes(platziert[platz]!) ? platziert[platz]! : owned[0]!;
+}
+/** Steht dieses Teil gerade im Kiez? (Auswahl je Platz, Saison) */
+export function sichtbar(w: Ware, gekauft: Record<string, unknown>, platziert: Record<string, string> = {}, saisons?: SaisonId[]): boolean {
+  if (w.preis !== 0 && !gekauft[w.id]) return false;
+  if (saisons && w.nurInSaison && !saisons.includes(w.nurInSaison)) return false;
+  if (w.platz && (WAHL_PLAETZE as readonly string[]).includes(w.platz)) return platzWahl(w.platz, gekauft, platziert) === w.id;
+  return true;
+}
+
 /** Stand-Stufe aus dem Gekauften. */
 export function standStufe(gekauft: Record<string, unknown>): number {
   let s = 0;
@@ -207,9 +231,9 @@ export function standStufe(gekauft: Record<string, unknown>): number {
   return s;
 }
 /** Wirtschaftsposten aller gebauten, gerade sichtbaren Teile (Saison-Deko nur in ihrer Saison), Stand nur höchste Stufe. */
-export function postenVon(gekauft: Record<string, unknown>, saisons: SaisonId[]): { effekt: Effekt; platzFaktor: number; ware: string }[] {
+export function postenVon(gekauft: Record<string, unknown>, saisons: SaisonId[], platziert: Record<string, string> = {}): { effekt: Effekt; platzFaktor: number; ware: string }[] {
   const stufe = standStufe(gekauft);
-  return KIEZ.filter((w) => gekauft[w.id] && (!w.nurInSaison || saisons.includes(w.nurInSaison))).flatMap((w) => (w.effekte ?? [])
+  return KIEZ.filter((w) => gekauft[w.id] && sichtbar(w, gekauft, platziert, saisons)).flatMap((w) => (w.effekte ?? [])
     .filter((e) => e.art !== "stand" || e.stufe === stufe)
     .map((effekt) => ({ effekt, platzFaktor: PLATZ_FAKTOR.get(w.platz ?? "") ?? 1, ware: w.id })));
 }
@@ -223,10 +247,10 @@ export function sportArten(gekauft: Record<string, unknown>): Sport[] {
 }
 
 /** Szene (viewBox 360×200): Himmel, Gehweg und alle gebauten Teile an ihren festen Plätzen. */
-export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">, nacht = false, symbole?: string[]): string {
+export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">, nacht = false, symbole?: string[], platziert: Record<string, string> = {}): string {
   const sym = symbole?.length ? symbole : sortiment(Math.max(1, standStufe(gekauft)), k).map((p) => p.symbol);
   const zk: ZeichenKontext = { nacht, saisons: k.saisons, produktSymbol: sym[0] ?? "🍋", produktSymbole: sym, hat: (id) => Boolean(gekauft[id]), turmStufe: antennenStufe(gekauft) };
-  const teile = KIEZ.filter((w) => (w.preis === 0 || gekauft[w.id]) && (!w.nurInSaison || k.saisons.includes(w.nurInSaison))).sort((a, b) => a.ebene - b.ebene);
+  const teile = KIEZ.filter((w) => sichtbar(w, gekauft, platziert, k.saisons)).sort((a, b) => a.ebene - b.ebene);
   const winter = k.saisons.includes("winter");
   return `<svg viewBox="0 0 360 200" class="kiez-szene${nacht ? " nacht" : ""}" role="img" aria-label="Dein Kiez mit ${teile.length} Teilen">
   <defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient>

@@ -901,3 +901,20 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-blase { position: absolute; bottom: calc(var(--s, 1.25) * 76px); left: 50%; transform: translateX(-50%); background: #fff; color: #1f2937; border: 1.5px solid #1f2937; border-radius: 10px; padding: 0.05rem 0.4rem; font-size: 0.8rem; white-space: nowrap; animation: funken-ein 0.25s ease-out; }
 .kiez-szene .kz-teil { transition: opacity 0.45s; }
 .kiez-szene .kz-teil.kz-weg { opacity: 0; }
+/* Bahnhofsdackel jongliert (0029) */
+.f-jb { transform-box: view-box; animation: f-jongl 1.5s linear infinite; }
+.f-jb2 { animation-delay: -0.5s; } .f-jb3 { animation-delay: -1s; }
+@keyframes f-jongl { 0% { transform: translate(-3px, 3px); } 25% { transform: translate(-2px, -2.5px); } 50% { transform: translate(2px, -3px); } 75% { transform: translate(3px, 2.5px); } 100% { transform: translate(-3px, 3px); } }
+@media (prefers-reduced-motion: reduce) { .f-jb { animation: none; } }
+/* Figur im Fahrzeug (0029) */
+.f-fahrzeug-svg { display: none; overflow: visible; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.25)); }
+.figur.fz-fahrt .f-svg { display: none; }
+.figur.fz-fahrt .f-fahrzeug-svg { display: block; animation: f-ruckeln 1.1s ease-in-out infinite; }
+.f-fahrzeug-svg .f-anzeige { animation: f-anzeige 2.4s steps(2) infinite; }
+@keyframes f-ruckeln { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.8px); } }
+@keyframes f-anzeige { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .figur.fz-fahrt .f-fahrzeug-svg, .f-fahrzeug-svg .f-anzeige { animation: none; } }
+.kiez-szene .kz-barbier { animation: kz-barbier 1.4s linear infinite; } @keyframes kz-barbier { to { transform: translateY(12px); } } @media (prefers-reduced-motion: reduce) { .kiez-szene .kz-barbier { animation: none; } }
+.kiez-platzwahl { display: grid; gap: 0.3rem; padding: 0.6rem 0.75rem; border-radius: 14px; background: var(--hg2); }
+.ed-keine { display: grid; place-items: center; background: var(--hg); color: var(--leise); font-weight: 700; }
+.f-fahrzeug-svg .f-fenster, .f-fahrzeug-svg .f-bank, .f-fahrzeug-svg .f-schatten, .f-fahrzeug-svg .f-sport { display: none !important; }

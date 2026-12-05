@@ -117,7 +117,25 @@ export const BEGLEITER: Hut[] = [
   { id: "begleiter.hund", name: "Hund", seltenheit: "selten", preis: 220,
     svg: `<path d="M37.5 59.5 Q37 51.5 42 51 Q47 51.5 46.5 59.5 Z" fill="#b45309" ${K}/><circle cx="42" cy="48.6" r="3.6" fill="#b45309" ${K}/><path d="M38.6 47 q-1.6 2.6 .2 4.4 M45.4 47 q1.6 2.6 -.2 4.4" stroke="#78350f" stroke-width="2.2" stroke-linecap="round" fill="none"/><ellipse cx="42" cy="50" rx="1.6" ry="1.1" fill="#fde68a"/><circle cx="42" cy="49.3" r=".7" fill="#1f2937"/><circle cx="40.6" cy="47.6" r=".55" fill="#1f2937"/><circle cx="43.4" cy="47.6" r=".55" fill="#1f2937"/><path d="M46.5 57 q3 -2 2 -5" stroke="#b45309" stroke-width="1.8" fill="none" stroke-linecap="round" class="f-schwanz"/>` },
   { id: "begleiter.dackel", name: "Bahnhofsdackel", seltenheit: "legendaer", preis: null, meilenstein: "fahrten100",
-    svg: `<rect x="35" y="53.5" width="11" height="4.6" rx="2.3" fill="#7c2d12" ${K}/><circle cx="46.5" cy="52.6" r="2.7" fill="#7c2d12" ${K}/><path d="M45.2 51.5 q-1 3 .6 4" stroke="#451a03" stroke-width="1.6" fill="none"/><circle cx="48.8" cy="53" r=".7" fill="#1f2937"/><path d="M36.5 58 v1.6 M44 58 v1.6" stroke="#7c2d12" stroke-width="1.6"/><rect x="40" y="53.2" width="3" height="1.2" fill="#dc2626"/><path d="M35 54.5 q-3 -1.5 -2.4 -4" stroke="#7c2d12" stroke-width="1.4" fill="none" stroke-linecap="round" class="f-schwanz"/>` },
+    // Langhaardackel: Fell als Wellenkante, goldenes Halsband mit Radar-Marke, jongliert drei Bälle, funkelt
+    svg: (() => {
+      const fell = "#9a3412", dunkel = "#7c2d12", hell = "#c2410c";
+      const wellen = (x0: number, x1: number, y: number, n: number) => { const w = (x1 - x0) / n; return Array.from({ length: n }, (_, i) => `q${(w / 2).toFixed(2)} 1.6 ${w.toFixed(2)} 0`).join(" ").replace(/^/, `M${x0} ${y} `); };
+      return `<g class="f-dackel">
+      <path d="M33.5 50.5 q-3 -1 -3.6 -4.6 q2 1.6 3.2 1 q-1.6 -2.4 -.4 -4.6 q1 2.6 3 3.4 Z" fill="${hell}" ${K} class="f-schwanz"/>
+      <path d="M33.5 52 Q34 49.6 38 49.6 H44 Q47 49.6 47 52.4 V55.4 ${wellen(47, 33.5, 55.4, 6).replace(/^M[\d.]+ [\d.]+ /, "")} Q33 55 33.5 52 Z" fill="${fell}" ${K}/>
+      <path d="M35.5 51.2 Q40 50 45 51" stroke="${hell}" stroke-width="1" fill="none" stroke-linecap="round" opacity=".8"/>
+      <g fill="${dunkel}" ${K}><rect x="34.6" y="55.2" width="2.2" height="4.6" rx="1"/><rect x="37.6" y="55.2" width="2.2" height="4.6" rx="1"/><rect x="42" y="55.2" width="2.2" height="4.6" rx="1"/><rect x="44.8" y="55.2" width="2.2" height="4.6" rx="1"/></g>
+      <circle cx="48" cy="48.6" r="3.6" fill="${fell}" ${K}/>
+      <ellipse cx="51.4" cy="50" rx="2.6" ry="1.7" fill="${hell}" ${K}/><circle cx="53.7" cy="49.6" r=".95" fill="#1f2937"/>
+      <circle cx="48.9" cy="47.6" r=".85" fill="#1f2937"/><circle cx="49.2" cy="47.3" r=".3" fill="#fff"/>
+      <path d="M46.2 46.6 Q43.6 47.4 44.2 51 q.6 1.4 1.6 .4 q.6 1.2 1.6 .2 Q47.8 49 46.2 46.6 Z" fill="${dunkel}" ${K}/>
+      <path d="M45.3 51.6 Q48 53.6 50.6 51.4" stroke="#fbbf24" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M45.3 51.6 Q48 53.6 50.6 51.4" stroke="#1f2937" stroke-width=".4" fill="none"/>
+      <circle cx="48" cy="54" r="1.1" fill="#60a5fa" stroke="#1f2937" stroke-width=".5"/><path d="M47.5 54 h1" stroke="#fff" stroke-width=".4"/>
+      <g class="f-jongl"><circle class="f-jb f-jb1" cx="49" cy="41" r="1.2" fill="#ef4444" stroke="#1f2937" stroke-width=".4"/><circle class="f-jb f-jb2" cx="49" cy="41" r="1.2" fill="#facc15" stroke="#1f2937" stroke-width=".4"/><circle class="f-jb f-jb3" cx="49" cy="41" r="1.2" fill="#22c55e" stroke="#1f2937" stroke-width=".4"/></g>
+      <path class="f-funkeln" d="M38 46 l.5 1 l1 .5 l-1 .5 l-.5 1 l-.5 -1 l-1 -.5 l1 -.5 Z" fill="#fde047"/><path class="f-funkeln" style="animation-delay:.8s" d="M52 44 l.4 .8 l.8 .4 l-.8 .4 l-.4 .8 l-.4 -.8 l-.8 -.4 l.8 -.4 Z" fill="#fde047"/>
+      </g>`;
+    })() },
 ];
 export const AUSSTATTUNG: Record<AusstattungsArt, Hut[]> = { hut: HUETE, umhang: UMHAENGE, begleiter: BEGLEITER };
 export const HUT_NACH_ID = new Map(HUETE.map((h) => [h.id, h]));

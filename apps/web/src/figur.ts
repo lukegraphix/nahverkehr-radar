@@ -20,8 +20,39 @@ export const UNTEN = ["hose", "rock", "kleid"] as const;
 export const BART = ["keiner", "stoppel", "voll", "schnurrbart"] as const;
 export const ANSTECKER = ["keiner", "regenbogen", "trans", "nichtbinaer", "bi"] as const;
 
+// ---------- Friseur-Frisuren (0029): nur beim Friseur einer bestimmten Stadt ----------
+export interface SpezialFrisurDef { name: string; stadt: string; lang: boolean; vorne: (f: string) => string; hinten?: (f: string) => string }
+const H = `stroke="#1f2937" stroke-width="1" stroke-linejoin="round"`;
+export const SPEZIAL_FRISUREN = {
+  "frisur-irokese": { name: "Kiez-Irokese", stadt: "Berlin", lang: false,
+    vorne: (f) => `<path d="M14 15 Q14 9 18 8 Q15 12 15.5 16 Z M34 15 Q34 9 30 8 Q33 12 32.5 16 Z" fill="${f}" opacity=".35"/><path d="M21 12.5 Q19.5 3 22 -2 L24 2 L25 -3 L26.5 2 L28 -1.5 Q29 4 27 12.5 Z" fill="${f}" ${H}/>` },
+  "frisur-messewelle": { name: "Messe-Welle", stadt: "Leipzig", lang: false,
+    vorne: (f) => `<path d="M12.6 17 Q11 4.5 24 3.8 Q38.5 3.8 36 14.5 Q33.5 8.5 27 10.2 Q31 12.6 28 15.2 Q21 9.6 15.5 14.6 Q13.6 15.8 12.6 17 Z" fill="${f}" ${H}/>` },
+  "frisur-flechtkranz": { name: "Flechtkranz", stadt: "Bayern", lang: false,
+    vorne: (f) => `<path d="M13 16 Q13 7 24 7 Q35 7 35 16 Q30 11.5 24 11.5 Q18 11.5 13 16 Z" fill="${f}" ${H}/>${[[13.4, 14.5], [15.4, 10.6], [18.8, 7.8], [22.8, 6.6], [26.8, 6.8], [30.6, 8.4], [33.6, 11.4], [35, 15]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="2.3" ry="1.7" fill="${f}" ${H}/>`).join("")}` },
+  "frisur-surfer": { name: "Küsten-Surfer", stadt: "Küste", lang: true,
+    vorne: (f) => `<path d="M13 18 Q12 6 24 6 Q36 6 35 18 Q31 11 26 12 Q27 14.5 24.5 15 Q22 11.5 17 13 Q14.5 15 13 18 Z" fill="${f}" ${H}/>`,
+    hinten: (f) => `<path d="M12.5 15 Q10 25 12.5 30 Q11 34 14.5 36 Q16 33 17 35.5 Q19 33 18.5 26 L18.5 16 Z M35.5 15 Q38 25 35.5 30 Q37 34 33.5 36 Q32 33 31 35.5 Q29 33 29.5 26 L29.5 16 Z" fill="${f}" ${H}/>` },
+  "frisur-tolle": { name: "Karnevals-Tolle", stadt: "Rheinland", lang: false,
+    vorne: (f) => `<path d="M13.4 16 Q13 7 21 5.5 Q30 1 37.5 5 Q34.5 6 33.5 8.5 Q35.5 9.5 34.8 14 Q31 9.6 25 11 Q19 10.4 13.4 16 Z" fill="${f}" ${H}/>` },
+  "frisur-barock": { name: "Barock-Locken", stadt: "Dresden", lang: true,
+    vorne: (f) => `<path d="M13 16 Q13 7 24 7 Q35 7 35 16 Q30 12 24 12 Q18 12 13 16 Z" fill="${f}" ${H}/>${[[13.6, 12.6], [17.4, 8.6], [24, 7], [30.6, 8.6], [34.4, 12.6]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.8" fill="${f}" ${H}/>`).join("")}`,
+    hinten: (f) => [[12.2, 19], [12, 24.5], [13, 30], [35.8, 19], [36, 24.5], [35, 30]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="${f}" ${H}/>`).join("") },
+  "frisur-bob": { name: "Schwaben-Bob", stadt: "Schwaben", lang: true,
+    vorne: (f) => `<path d="M13 17 Q12.6 6.5 24 6.5 Q35.4 6.5 35 17 L35 15.6 H13 Z" fill="${f}" ${H}/>`,
+    hinten: (f) => `<path d="M12 15 Q11.5 27 13.5 29.5 H17.5 V17 Z M36 15 Q36.5 27 34.5 29.5 H30.5 V17 Z" fill="${f}" ${H}/>` },
+  "frisur-wuschel": { name: "Thüringer Wuschel", stadt: "Thüringen", lang: false,
+    vorne: (f) => `<path d="M12.8 17 L13.5 11 L11 9 L15.5 8.5 L15 4.5 L19 6.6 L21 2.8 L23.6 5.8 L26.6 2.6 L28 6.2 L32 4 L32 8 L36.5 8.6 L34.4 11.4 L35.4 16 Q30 11 24 12 Q18 11 12.8 17 Z" fill="${f}" ${H}/>` },
+  "frisur-banker": { name: "Banker-Scheitel", stadt: "Frankfurt", lang: false,
+    vorne: (f) => `<path d="M13 16.5 Q12.6 6.4 24 6.4 Q35.4 6.4 35 16 Q30 9.6 20 10.6 Q16 11.5 13 16.5 Z" fill="${f}" ${H}/><path d="M18 9.2 Q24 7.4 31 8.6" stroke="#fff" stroke-width=".8" opacity=".55" fill="none"/>` },
+  "frisur-hafenlocke": { name: "Hafen-Locke", stadt: "Hamburg", lang: false,
+    vorne: (f) => `<path d="M13 16 Q13 7 24 7 Q35 7 35 16 Q30 11.5 24 11.5 Q18 11.5 13 16 Z" fill="${f}" ${H}/><path d="M22 10.5 q-4.5 2 -2.2 5.2 q2.8 1.4 3.2 -1.4 q.2 -1.6 -1.4 -1.6" fill="none" stroke="${f.startsWith("url") ? "#1f2937" : f}" stroke-width="2.2" stroke-linecap="round"/>` },
+  "frisur-fransen": { name: "Pony-Fransen", stadt: "überall", lang: false,
+    vorne: (f) => `<path d="M13 17 Q12.6 6.5 24 6.5 Q35.4 6.5 35 17 L33.5 14 L32 16 L30.5 13.4 L28.6 15.6 L27 13.2 L25 15.4 L23.4 13 L21.6 15.4 L20 13.2 L18.2 15.6 L16.6 13.4 L15 16 Z" fill="${f}" ${H}/>` },
+} satisfies Record<string, SpezialFrisurDef>;
+export type SpezialFrisur = keyof typeof SPEZIAL_FRISUREN;
 export interface Aussehen {
-  haut: number; frisur: (typeof FRISUREN)[number]; haarfarbe: number;
+  haut: number; frisur: (typeof FRISUREN)[number] | SpezialFrisur; haarfarbe: number;
   kopf: (typeof KOPF)[number]; kopffarbe: number;
   oberteil: number; unten: (typeof UNTEN)[number]; untenfarbe: number;
   schal: boolean; schalfarbe: number; brille: boolean; bart: (typeof BART)[number]; ohrringe: boolean;
@@ -34,6 +65,8 @@ export interface Aussehen {
   spitzname?: string;
   /** Fanschal (Andenken aus einem Kiez am Stadion, 0027) */
   schalMuster?: "uni" | "fan";
+  /** Spitzenfarbe (#rrggbb) – nur bei Friseur-Frisuren (0029) */
+  spitzen?: string | null;
   /** Umhang und Begleiter aus dem Inventar (0027) – reine Optik */
   umhang?: string | null;
   begleiter?: string | null;
@@ -51,7 +84,8 @@ export function bereinigen(roh: unknown): Aussehen {
   const eigene: Partial<Record<Farbfeld, string>> = {};
   if (r.eigene && typeof r.eigene === "object") for (const [k, v] of Object.entries(r.eigene)) if (["haut", "haar", "oberteil", "unten", "kopf", "schal"].includes(k) && typeof v === "string" && HEX.test(v)) eigene[k as Farbfeld] = v.toLowerCase();
   return {
-    haut: idx("haut", HAUT.length), frisur: aus("frisur", FRISUREN), haarfarbe: idx("haarfarbe", HAARFARBE.length),
+    haut: idx("haut", HAUT.length), frisur: typeof r.frisur === "string" && r.frisur in SPEZIAL_FRISUREN ? (r.frisur as SpezialFrisur) : aus("frisur", FRISUREN), haarfarbe: idx("haarfarbe", HAARFARBE.length),
+    spitzen: typeof r.spitzen === "string" && HEX.test(r.spitzen) ? r.spitzen.toLowerCase() : null,
     kopf: aus("kopf", KOPF), kopffarbe: idx("kopffarbe", AKZENT.length), oberteil: idx("oberteil", STOFF.length),
     unten: aus("unten", UNTEN), untenfarbe: idx("untenfarbe", STOFF.length), schal: ja("schal"), schalfarbe: idx("schalfarbe", AKZENT.length),
     brille: ja("brille"), bart: aus("bart", BART), ohrringe: ja("ohrringe"), anstecker: aus("anstecker", ANSTECKER), eigene,
@@ -130,8 +164,19 @@ const dunkler = (hex: string, f = 0.75) => {
   return `#${k(16)}${k(8)}${k(0)}`;
 };
 
+const spezial = (a: Aussehen): SpezialFrisurDef | null => (a.frisur in SPEZIAL_FRISUREN ? SPEZIAL_FRISUREN[a.frisur as SpezialFrisur] : null);
+/** Haarfüllung: Farbverlauf Grund → Spitze bei Friseur-Frisuren, sonst einfarbig. */
+const verlaufId = (a: Aussehen, haar: string) => `fh${haar.slice(1)}${(a.spitzen ?? "").slice(1)}`;
+function haarDefs(a: Aussehen, haar: string): string {
+  if (!spezial(a) || !a.spitzen) return "";
+  return `<defs><linearGradient id="${verlaufId(a, haar)}" x1="0" y1="0" x2="0" y2="1"><stop offset=".35" stop-color="${haar}"/><stop offset="1" stop-color="${a.spitzen}"/></linearGradient></defs>`;
+}
+const haarFuellung = (a: Aussehen, haar: string) => (spezial(a) && a.spitzen ? `url(#${verlaufId(a, haar)})` : haar);
+
 function haarHinten(a: Aussehen, f: string): string {
   if (a.kopf === "kopftuch") return "";
+  const sp = spezial(a);
+  if (sp) return sp.hinten?.(f) ?? "";
   switch (a.frisur) {
     case "lang": return `<path d="M24 6 Q12.5 6 12 18 Q11.5 29 13.5 35 Q15.5 38.5 18.5 36.5 Q21 38 24 36.8 Q27 38 29.5 36.5 Q32.5 38.5 34.5 35 Q36.5 29 36 18 Q35.5 6 24 6 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "zopf": return `<path d="M33 20 Q41 24 37 34 Q35 30 32 27 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
@@ -140,6 +185,8 @@ function haarHinten(a: Aussehen, f: string): string {
   }
 }
 function haarVorne(a: Aussehen, f: string): string {
+  const sp = spezial(a);
+  if (sp) return a.kopf === "keins" ? sp.vorne(f) : "";
   // Lange Haare: Strähnen rahmen das Gesicht und gehen in das Haar hinter dem Kopf über
   const straehnen = `<path d="M13.4 15 Q12.6 22 14.2 27.5 Q15.6 24 15.8 18 Z M34.6 15 Q35.4 22 33.8 27.5 Q32.4 24 32.2 18 Z" fill="${f}" stroke="#1f2937" stroke-width=".8"/>`;
   if (a.kopf !== "keins") return a.frisur === "lang" ? straehnen : a.frisur === "locken" ? `<path d="M13.2 17 Q13 22 14.5 24" stroke="${f}" stroke-width="2.5" fill="none"/><path d="M34.8 17 Q35 22 33.5 24" stroke="${f}" stroke-width="2.5" fill="none"/>` : "";
@@ -207,11 +254,13 @@ function antenne(spitze: [number, number], fuss: [number, number], stufe: number
 
 /** SVG der Figur (viewBox 48×62) in drei Ansichten. Seite = Blick nach rechts (links per Spiegelung). */
 export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = "vorne", stufe = auraStufe): string {
-  const haut = farbe(a, "haut"), haar = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
+  const haut = farbe(a, "haut"), haarFarbe = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
+  const haar = haarFuellung(a, haarFarbe);
   const hose = a.unten === "hose";
   const beinFarbe = hose ? un : "#1e293b";
   const armFarbe = dunkler(ob, 0.82);
   const rucksack = stufe > 0;
+  const spezialLang = spezial(a)?.lang ?? false;
   const umhangSvg = a.umhang ? UMHANG_NACH_ID.get(a.umhang)?.svg ?? "" : "";
   const bein = (x: number, k: string) => `<g class="f-bein ${k}"><rect x="${x}" y="46" width="5.4" height="11" rx="2.2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.4} 56 h6.4 v1.2 q0 1.6 -1.6 1.6 h-3.2 q-1.6 0 -1.6 -1.6 Z" fill="#1f2937"/></g>`;
   const huefte = (x0: number, x1: number) => (hose ? `<path d="M${x0} 43 H${x1} V47.5 Q${x1} 50.2 ${x1 - 2.8} 50.2 H${x0 + 2.8} Q${x0} 50.2 ${x0} 47.5 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");
@@ -219,6 +268,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const kopfTeile = `${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${hutUndAura(a)}`;
   const rahmen = (innen: string) => `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg f-${ansicht}">
   <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
+  ${haarDefs(a, haarFarbe)}
   <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
   ${innen}
   ${a.begleiter && ansicht !== "hinten" ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
@@ -230,7 +280,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   if (ansicht === "seite") {
     // Blick nach rechts: schmaler Körper, ein Auge, Rucksack und Umhang am Rücken (links)
     const kurzHaar = a.kopf === "keins" && a.frisur !== "glatze" ? `<path d="M13 19 Q12.5 7 24 6.8 Q33.5 7 35 14 Q29 10.5 23 13 Q19 15 18.5 21 Q15 23 13 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
-    const langHinten = a.kopf !== "kopftuch" && (a.frisur === "lang" || a.frisur === "locken") ? `<path d="M13 15 Q10.5 28 14 36 Q17 37.5 19 35 Q17 27 18.5 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const langHinten = a.kopf !== "kopftuch" && (a.frisur === "lang" || a.frisur === "locken" || spezialLang) ? `<path d="M13 15 Q10.5 28 14 36 Q17 37.5 19 35 Q17 27 18.5 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
     const zopf = a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M13.5 19 Q6 22 9 32 Q11 28 15 25 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : a.frisur === "dutt" && a.kopf === "keins" ? `<circle cx="16" cy="8.5" r="4" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
     const koerper = a.unten === "kleid" ? `<path d="M19 29 Q24 27.5 30 29 L33 53 L15 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>` : `<rect x="18" y="29" width="12.5" height="21" rx="6" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
     const defs = /<defs>[\s\S]*?<\/defs>/.exec(umhangSvg)?.[0] ?? "";
@@ -246,7 +296,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       <ellipse cx="21" cy="19.5" rx="1.8" ry="2.4" fill="${dunkler(haut, 0.9)}" stroke="#1f2937" stroke-width=".7"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="21" cy="23" r="1.2" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
-      ${kurzHaar}${a.bart !== "keiner" ? `<path d="M27 22 Q29 27.5 33.5 25.5 Q35 22 34.5 20.5 Q31 23.5 27 22 Z" fill="${haar}" opacity="${a.bart === "stoppel" ? 0.45 : 1}"/>` : ""}
+      ${kurzHaar}${a.bart !== "keiner" ? `<path d="M27 22 Q29 27.5 33.5 25.5 Q35 22 34.5 20.5 Q31 23.5 27 22 Z" fill="${haarFarbe}" opacity="${a.bart === "stoppel" ? 0.45 : 1}"/>` : ""}
       ${kopfTeile}
       <g class="f-augen"><circle cx="30.5" cy="18.5" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="30.5" cy="18.5" r="3.2"/><path d="M27.3 18.3 L21.5 17.5"/></g>` : ""}
@@ -261,8 +311,8 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     const kahl = a.frisur === "glatze" && a.kopf === "keins";
     const hinterkopf = a.kopf === "kopftuch" ? `<circle cx="24" cy="18" r="11.6" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1.2"/><path d="M19 28 L24 34 L29 28 Z" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1"/>`
       : kahl ? "" : `<path d="M12.6 18 Q12.6 6.5 24 6.5 Q35.4 6.5 35.4 18 Q35.4 26 31 28 Q24 30 17 28 Q12.6 26 12.6 18 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`;
-    const lang = a.kopf !== "kopftuch" && a.frisur === "lang" ? `<path d="M13.5 22 Q12.5 33 15 37 Q24 40 33 37 Q35.5 33 34.5 22 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`
-      : a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M22 27 Q20 36 24 42 Q28 36 26 27 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/><path d="M21.6 31 h4.8 M22 35 h4" stroke="${dunkler(haar)}" stroke-width=".8"/>`
+    const lang = a.kopf !== "kopftuch" && (a.frisur === "lang" || spezialLang) ? `<path d="M13.5 22 Q12.5 33 15 37 Q24 40 33 37 Q35.5 33 34.5 22 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`
+      : a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M22 27 Q20 36 24 42 Q28 36 26 27 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/><path d="M21.6 31 h4.8 M22 35 h4" stroke="${dunkler(haarFarbe)}" stroke-width=".8"/>`
       : a.frisur === "dutt" && a.kopf === "keins" ? `<circle cx="24" cy="6.5" r="4.2" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
     const koerper = a.unten === "kleid" ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>` : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
     const umhang = umhangSvg ? `<g class="f-umhang f-umhang-ruecken">${umhangSvg}</g>` : "";
@@ -300,13 +350,37 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
-      ${bart(a, haar)}
+      ${bart(a, haarFarbe)}
       ${haarVorne(a, haar)}${kopfTeile}
       <g class="f-augen"><circle cx="20" cy="19" r="1.7" fill="#1f2937"/><circle cx="28" cy="19" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="20" cy="19" r="3.3"/><circle cx="28" cy="19" r="3.3"/><path d="M23.3 19 L24.7 19"/></g>` : ""}
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
     </g>
   </g>`);
+}
+
+/**
+ * Figur im Fahrzeug (0029): kleines Fahrzeug in Linienfarbe mit Fenster; darin Kopf und Schultern der Figur,
+ * sauber auf das Fenster zugeschnitten – nichts ragt heraus (Begleiter bleibt draußen).
+ */
+export function fahrzeugSvg(a: Aussehen = aktuell, breite = 46, stufe = auraStufe): string {
+  // Eigene Kennungen für Verläufe im Fenster: dieselbe Figur liegt (ausgeblendet) daneben, deren Verläufe würden sonst nicht greifen
+  const innen = figurSvg({ ...a, begleiter: null }, 38, "vorne", stufe)
+    .replace(/^<svg[^>]*>/, `<svg x="7" y="12" width="34" height="27" viewBox="4 -1 40 32" preserveAspectRatio="xMidYMin slice" overflow="hidden">`)
+    .replace(/id="([^"]+)"/g, 'id="$1-fz"').replace(/url\(#([^)]+)\)/g, "url(#$1-fz)");
+  return `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-fahrzeug-svg">
+  <ellipse cx="24" cy="59.5" rx="18" ry="2.4" fill="rgb(0 0 0 / .22)"/>
+  <rect x="3" y="5" width="42" height="50" rx="9" fill="var(--fz-farbe, #ea580c)" stroke="#1f2937" stroke-width="1.4"/>
+  <rect x="9" y="6.8" width="30" height="4.2" rx="1.5" fill="#1f2937"/><rect x="11" y="8" width="17" height="1.8" rx=".9" fill="#fbbf24" class="f-anzeige"/>
+  <rect x="7" y="12" width="34" height="27" rx="4" fill="#bae6fd" stroke="#1f2937" stroke-width="1.2"/>
+  ${innen}
+  <path d="M10 37 L19 14" stroke="#fff" stroke-width="1.6" opacity=".45"/>
+  <rect x="7" y="12" width="34" height="27" rx="4" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+  <rect x="3" y="42" width="42" height="4" fill="rgb(255 255 255 / .28)"/>
+  <circle cx="10.5" cy="49.5" r="2.6" fill="#fef3c7" stroke="#1f2937" stroke-width="1"/><circle cx="37.5" cy="49.5" r="2.6" fill="#fef3c7" stroke="#1f2937" stroke-width="1"/>
+  <rect x="17" y="47.5" width="14" height="3" rx="1.5" fill="#1f2937" opacity=".55"/>
+  <circle cx="12" cy="56.5" r="3" fill="#1f2937"/><circle cx="36" cy="56.5" r="3" fill="#1f2937"/>
+</svg>`;
 }
 
 /** Grundfarbe des Umhangs für die Seitenansicht. */
@@ -342,7 +416,8 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
   let blick: Blick = "vorne";
   let pause = false;
   const zeichnen = () => {
-    el.innerHTML = `${figurSvg(opt.aussehen ?? aktuell, 46, blick === "vorne" ? "vorne" : blick === "hinten" ? "hinten" : "seite", opt.aussehen ? 0 : auraStufe)}<span class="f-puls"></span>`;
+    const aus = opt.aussehen ?? aktuell, st = opt.aussehen ? 0 : auraStufe;
+    el.innerHTML = `${figurSvg(aus, 46, blick === "vorne" ? "vorne" : blick === "hinten" ? "hinten" : "seite", st)}${art === "mensch" && !opt.zuhause ? fahrzeugSvg(aus, 46, st) : ""}<span class="f-puls"></span>`;
     el.classList.toggle("f-blick-links", blick === "links");
   };
   zeichnen();

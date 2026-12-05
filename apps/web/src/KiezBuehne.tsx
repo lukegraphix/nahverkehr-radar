@@ -58,7 +58,8 @@ export function KiezBuehne({ szene, onAntippen, gekauft, sport, besucher, plaetz
     const teil = (id: string) => b.querySelector<SVGGElement>(`.kz-teil[data-id="${id}"]`);
     const ausblenden = (id: string, an: boolean) => teil(id)?.classList.toggle("kz-weg", an);
 
-    const ich = neu("Deine Figur", undefined, () => daten.current.sport());
+    // Übungen mit Gerät (Seil, Ball, Matte) nur über den Ablauf unten – dort wird das Gerät ausgeblendet
+    const ich = neu("Deine Figur", undefined, () => daten.current.sport().filter((x) => !GERAET[x]));
     setzen(ich, MITTE);
     if (ruhig) return () => { ich.f.stoppen(); ich.box.remove(); };
 
@@ -135,7 +136,18 @@ export function KiezBuehne({ szene, onAntippen, gekauft, sport, besucher, plaetz
           ich.box.classList.remove("faehrt");
           ausblenden("kiez.fahrrad", false);
         });
-        // 4) Spazieren, umdrehen (Rücken zeigen), Grundübungen in der Mitte
+        // 4) Friseur: zur Tür, umdrehen, schneiden – Kiosk: Kaffee holen
+        if (teil("kiez.friseur")) moeglich.push(async () => {
+          await gehe(ich, 63);
+          ich.f.blick("hinten"); blase(ich, "✂️ Schnipp, schnapp", 2200); await pause(2300);
+          ich.f.blick("vorne"); ich.f.aktion("winken"); await pause(900);
+        });
+        if (teil("kiez.kiosk")) moeglich.push(async () => {
+          await gehe(ich, 118);
+          ich.f.blick("hinten"); await pause(1200);
+          ich.f.blick("vorne"); blase(ich, "☕", 1600); await pause(1700);
+        });
+        // 5) Spazieren, umdrehen (Rücken zeigen), Grundübungen in der Mitte
         moeglich.push(async () => {
           await gehe(ich, 120 + Math.random() * 140);
           ich.f.blick("hinten"); await pause(1600);

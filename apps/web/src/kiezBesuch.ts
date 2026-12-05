@@ -9,9 +9,9 @@ import { useSyncExternalStore } from "react";
 import { kiezSchliessen, kiezVeroeffentlichen, type OeffentlicherKiez, type SortimentEintrag } from "./api.ts";
 import { aussehen, aussehenAbonnieren } from "./figur.ts";
 import { aktiverHeimat, heimatAbonnieren, heimatStand } from "./heimat.ts";
-import { KIEZ, standStufe } from "./kiez.ts";
+import { KIEZ, platzWahl, sichtbar, standStufe } from "./kiez.ts";
 import { frischerRucksack, spielAbonnieren, spielstand, type Spielstand } from "./spiel.ts";
-import { abstandM, PRODUKTE, saisonsAm, sortiment, type Produkt } from "./wirtschaft.ts";
+import { abstandM, friseurFrisur, PRODUKTE, saisonsAm, sortiment, type Produkt } from "./wirtschaft.ts";
 
 export const HANDEL = { mindestKm: 50, aufschlag: 1.5, maxPreis: 10, plaetze: 2 } as const;
 export const PRODUKT_NACH_ID = new Map(PRODUKTE.map((p) => [p.id, p]));
@@ -48,7 +48,9 @@ export function oeffentlichesSortiment(s: Spielstand, heimat: ReturnType<typeof 
   const eigen = sortiment(stufe, { saisons: saisonsAm(new Date()), ortsMerkmale: ortsMerkmale(heimat), heimat }).map((p) => ({ id: p.id, preis: p.preis }));
   const erlaubt = new Set(handelErlaubt(s, heimat));
   const handel = stufe >= 3 ? s.handel.filter((id) => erlaubt.has(id)).slice(0, HANDEL.plaetze).map((id) => ({ id, preis: handelsPreis(PRODUKT_NACH_ID.get(id)!), handel: true, bestand: r[id]?.anzahl ?? 0 })) : [];
-  return [...eigen, ...handel.filter((h) => !eigen.some((e) => e.id === h.id))];
+  // Friseur am Eckhaus: verkauft die Frisur dieser Stadt (dauerhaft, einmal je Besucher)
+  const friseur = platzWahl("eck", s.gekauft, s.platziert ?? {}) === "kiez.friseur" ? [{ id: friseurFrisur(heimat).id, preis: friseurFrisur(heimat).preis }] : [];
+  return [...eigen, ...handel.filter((h) => !eigen.some((e) => e.id === h.id)), ...friseur];
 }
 
 function paket(): Omit<OeffentlicherKiez, "id"> | string {
@@ -58,7 +60,7 @@ function paket(): Omit<OeffentlicherKiez, "id"> | string {
   if (!a.spitzname) return "Gib zuerst unter „Figur gestalten“ einen Spitznamen ein.";
   const s = spielstand();
   if (standStufe(s.gekauft) < 1) return "Zum Öffnen brauchst du einen Verkaufsstand – sonst gibt es für Besucher nichts zu kaufen.";
-  const teile = KIEZ.filter((w) => w.preis === 0 || s.gekauft[w.id]).map((w) => w.id);
+  const teile = KIEZ.filter((w) => sichtbar(w, s.gekauft, s.platziert ?? {})).map((w) => w.id);
   const { spitzname: _s, ...figur } = a;
   return { haltName: h.name, lat: h.lat, lon: h.lon, spitzname: a.spitzname, figur, teile, sortiment: oeffentlichesSortiment(s, h) };
 }

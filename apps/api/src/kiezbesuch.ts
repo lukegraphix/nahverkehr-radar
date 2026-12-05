@@ -4,11 +4,11 @@
  * Der Server führt das Kassenbuch der Verkäufer; Grenzen gegen Missbrauch:
  * - Käufer: höchstens 10 Käufe in 24 h, höchstens 2 je Kiez in 24 h
  * - Verkäufer: höchstens 40 Funken Einnahmen aus Besuchen in 24 h („für heute ausverkauft“)
- * - Preise 1–10 Funken, höchstens 5 Produkte (3 eigene + 2 Handelswaren)
+ * - Preise 1–10 Funken, höchstens 6 Produkte (3 eigene + 2 Handelswaren + Friseur-Frisur)
  */
 import type pg from "pg";
 
-export const KIEZ_GRENZEN = { kaeufeJeTag: 10, jeKiezJeTag: 2, einnahmenJeTag: 40, maxProdukte: 5, maxTeile: 60 } as const;
+export const KIEZ_GRENZEN = { kaeufeJeTag: 10, jeKiezJeTag: 2, einnahmenJeTag: 40, maxProdukte: 6, maxTeile: 60 } as const;
 
 /** handel: Weiterverkauf aus dem Rucksack; bestand: so viele Stück sind da (Server zählt mit, 0027). */
 export interface SortimentEintrag { id: string; preis: number; handel?: boolean; bestand?: number }

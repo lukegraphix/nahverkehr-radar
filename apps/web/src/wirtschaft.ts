@@ -93,8 +93,8 @@ export const verkehrsFaktor = (abf: number | null) => (abf === null ? 1 : 0.8 + 
 
 // ---------- Stand-Produkte / Sortiment ----------
 /** Warenart bestimmt Haltbarkeit und Nutzen (0027). Andenken verderben nie, man hat jedes nur einmal. */
-export type Warenart = "getraenk" | "essen" | "suess" | "blumen" | "andenken";
-export const HALTBAR_TAGE_JE_ART: Record<Warenart, number | null> = { getraenk: 3, essen: 7, suess: 21, blumen: 4, andenken: null };
+export type Warenart = "getraenk" | "essen" | "suess" | "blumen" | "andenken" | "frisur";
+export const HALTBAR_TAGE_JE_ART: Record<Warenart, number | null> = { getraenk: 3, essen: 7, suess: 21, blumen: 4, andenken: null, frisur: null };
 export interface Produkt {
   id: string; name: string; symbol: string; art: Warenart;
   /** Andenken, das die Figur tragen kann (Editor) */
@@ -152,6 +152,18 @@ export const PRODUKTE: Produkt[] = [
   { id: "waffeln", name: "Waffeln", symbol: "🧇", art: "suess", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
   { id: "crepes", name: "Crêpes", symbol: "🥞", art: "suess", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
   { id: "zuckerwatte", name: "Zuckerwatte", symbol: "🍭", art: "suess", spezial: true, faktor: 1.15, rang: 5, preis: 2 },
+  // Friseur-Frisuren (0029): nur beim Friseur, je Stadt/Region eine; dauerhaft, nicht handelbar
+  { id: "frisur-irokese", name: "Frisur „Kiez-Irokese“", symbol: "✂️", art: "frisur", region: "berlin", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-messewelle", name: "Frisur „Messe-Welle“", symbol: "✂️", art: "frisur", region: "leipzig", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-flechtkranz", name: "Frisur „Flechtkranz“", symbol: "✂️", art: "frisur", region: "bayern", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-surfer", name: "Frisur „Küsten-Surfer“", symbol: "✂️", art: "frisur", region: "kueste", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-tolle", name: "Frisur „Karnevals-Tolle“", symbol: "✂️", art: "frisur", region: "rheinland", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-barock", name: "Frisur „Barock-Locken“", symbol: "✂️", art: "frisur", region: "dresden", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-bob", name: "Frisur „Schwaben-Bob“", symbol: "✂️", art: "frisur", region: "schwaben", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-wuschel", name: "Frisur „Thüringer Wuschel“", symbol: "✂️", art: "frisur", region: "thueringen", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-banker", name: "Frisur „Banker-Scheitel“", symbol: "✂️", art: "frisur", region: "frankfurt", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-hafenlocke", name: "Frisur „Hafen-Locke“", symbol: "✂️", art: "frisur", region: "hamburg", faktor: 1, rang: -1, preis: 10 },
+  { id: "frisur-fransen", name: "Frisur „Pony-Fransen“", symbol: "✂️", art: "frisur", faktor: 1, rang: -1, preis: 10 },
   { id: "kartoffelpuffer", name: "Kartoffelpuffer", symbol: "🥔", art: "essen", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
 ];
 
@@ -177,7 +189,7 @@ function hash(s: string): number {
 /** Spezialität dieser Haltestelle: regionale, sonst eine feste aus der Liste (je Haltestelle verschieden). */
 export function spezialitaet(heimat: KiezKontext["heimat"]): Produkt {
   const r = region(heimat);
-  const regional = r ? PRODUKTE.find((p) => p.region === r) : undefined;
+  const regional = r ? PRODUKTE.find((p) => p.region === r && p.spezial) : undefined;
   if (regional) return regional;
   const frei = PRODUKTE.filter((p) => p.spezial && !p.region);
   return frei[hash(heimat?.name ?? "") % frei.length]!;
@@ -188,7 +200,7 @@ export function spezialitaet(heimat: KiezKontext["heimat"]): Produkt {
  */
 export function sortiment(stufe: number, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">): Produkt[] {
   if (stufe <= 0) return [];
-  const saison = PRODUKTE.filter((p) => !p.spezial && !p.ort && (!p.saison || k.saisons.includes(p.saison))).sort((a, b) => b.rang - a.rang);
+  const saison = PRODUKTE.filter((p) => !p.spezial && !p.ort && p.art !== "frisur" && (!p.saison || k.saisons.includes(p.saison))).sort((a, b) => b.rang - a.rang);
   const aus: Produkt[] = [saison[0]!];
   if (stufe >= 2) aus.push(spezialitaet(k.heimat));
   if (stufe >= 3) aus.push(PRODUKTE.filter((p) => p.ort && k.ortsMerkmale.includes(p.ort) && (!p.saison || k.saisons.includes(p.saison))).sort((a, b) => b.rang - a.rang)[0] ?? saison[1] ?? saison[0]!);
@@ -287,4 +299,11 @@ export const GENIESSEN = { prozent: 5, stunden: 24, maxAktiv: 2 } as const;
 export const SAMMELBUCH_BONUS = 10;
 export const haltbarTage = (p: Pick<Produkt, "art">) => HALTBAR_TAGE_JE_ART[p.art];
 /** Zählt fürs Sammelbuch: regionale/feste Spezialitäten, Umgebungsprodukte und Andenken. */
-export const sammelbar = (p: Produkt) => Boolean(p.spezial || p.ort || p.region || p.art === "andenken");
+export const sammelbar = (p: Produkt) => Boolean(p.spezial || p.ort || p.region || p.art === "andenken" || p.art === "frisur");
+/** Dauerhaft (einmal besitzen, nicht handelbar): Andenken und Frisuren. */
+export const dauerhaft = (p: Pick<Produkt, "art">) => p.art === "andenken" || p.art === "frisur";
+/** Welche Frisur der Friseur an diesem Heimathalt schneidet (Region, sonst Pony-Fransen). */
+export function friseurFrisur(heimat: { lat: number; lon: number } | null | undefined): Produkt {
+  const r = region(heimat);
+  return PRODUKTE.find((p) => p.art === "frisur" && p.region === r) ?? PRODUKTE.find((p) => p.id === "frisur-fransen")!;
+}

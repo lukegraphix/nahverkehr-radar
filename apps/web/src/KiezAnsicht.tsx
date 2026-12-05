@@ -7,10 +7,10 @@ import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { ortsMerkmale } from "./kiezBesuch.ts";
-import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, postenVon, sportArten, standStufe, WARE_NACH_ID, type Ware } from "./kiez.ts";
+import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
-import { aktiveStaerkungen, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
-import { ANTENNE, GENIESSEN, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
+import { aktiveStaerkungen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { ANTENNE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
 import { kiezIch } from "./api.ts";
 import { useKiezOffen } from "./kiezBesuch.ts";
@@ -186,7 +186,8 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: ortsMerkmale(heim), abfahrtenProStunde: heim?.verkehr?.abf ?? null, heimat: heim ?? null,
     staerkungProzent: aktiveStaerkungen(sp, jetzt).length * GENIESSEN.prozent };
   const merkmale = heim?.umgebung?.merkmale ?? [];
-  const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons), kontext);
+  const platziert = sp.platziert ?? {};
+  const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons, platziert), kontext);
   const proTag = ein.proTag;
   const k = kasse(sp.kasse.seit, sp.letzteFahrt, proTag, jetzt);
   const stStufe = standStufe(sp.gekauft);
@@ -224,7 +225,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
           ))}
         </div>
       )}
-      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht)} onAntippen={kiezAntippen} gekauft={sp.gekauft}
+      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, undefined, platziert)} onAntippen={kiezAntippen} gekauft={sp.gekauft}
         sport={() => sportArten(spielstand().gekauft)} plaetze={besucherPlaetze}
         besucher={[...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher]} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">
@@ -250,6 +251,28 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
         <h3 className="pr-titel">Nur jetzt: {kontext.saisons.filter((x) => SAISONS[x].fest).map((x) => SAISONS[x].name).join(" · ")}</h3>
         <LadenListe waren={saisonal} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       </>}
+      {WAHL_PLAETZE.filter((pl) => KIEZ.filter((w) => w.platz === pl && sp.gekauft[w.id]).length > 1).map((pl) => (
+        <div key={pl} className="kiez-platzwahl">
+          <span className="klein">Auf dem Platz „{KIEZ_PLAETZE.find((x) => x.id === pl)?.name ?? pl}“ steht:</span>
+          <div className="ed-chips" role="radiogroup">
+            {KIEZ.filter((w) => w.platz === pl && sp.gekauft[w.id]).map((w) => (
+              <button key={w.id} role="radio" aria-checked={platzWahl(pl, sp.gekauft, platziert) === w.id} className="ed-chip" onClick={() => platzieren(pl, w.id)}>{w.name}</button>
+            ))}
+          </div>
+          <span className="klein">Die anderen Gebäude bleiben in deinem Kiez-Inventar und können jederzeit zurück.</span>
+        </div>
+      ))}
+      {platzWahl("eck", sp.gekauft, platziert) === "kiez.friseur" && (() => {
+        const fr = friseurFrisur(heim);
+        const hat = Boolean(sp.gekauft[fr.id] || sp.andenken[fr.id]);
+        return (
+          <div className="kiez-kasse">
+            <div className="kk-text"><strong>✂️ Dein Friseur</strong><span className="klein">Schneidet hier die {fr.name.replace("Frisur ", "")}. Besucher können sie bei dir kaufen; andere Städte haben andere Frisuren.</span></div>
+            {hat ? <span className="kl-fertig">✓ Hast du</span>
+              : <button className="knopf kl-kaufen" disabled={sp.funken < fr.preis} onClick={() => setMeldung(spielKaufen(fr.id, fr.preis))}>Schneiden · {fr.preis} ✦</button>}
+          </div>
+        );
+      })()}
       <h3 className="pr-titel">Bauen</h3>
       <LadenListe waren={dauerhaft} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <h3 className="pr-titel">Funkturm</h3>

@@ -3,7 +3,7 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { useEffect, useRef, useState } from "react";
-import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPITZNAME, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
+import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
 import { isoWoche, meilensteinWert, spielKaufen, TAGESBONUS, tagesziele, tagKey, useSpiel, wochenziele } from "./spiel.ts";
 import { AUSSTATTUNG, HUETE, MEILENSTEINE, SELTENHEIT, type AusstattungsArt, type Hut } from "./hute.ts";
 import { testmodusAktiv } from "./testmodus.ts";
@@ -174,7 +174,26 @@ function Editor({ onFertig }: { onFertig: () => void }) {
         <button className="knopf" onClick={() => aussehenSetzen(zufallsAussehen())}>🎲 Zufall</button>
       </div>
       <Farben a={a} feld="haut" label="Hautton" farben={HAUT} wert={a.haut} onWahl={(i) => s({ haut: i })} />
-      <Chips label="Frisur" werte={FRISUREN} wert={a.frisur} onWahl={(v) => s({ frisur: v })} />
+      <Chips label="Frisur" werte={FRISUREN} wert={a.frisur as (typeof FRISUREN)[number]} onWahl={(v) => s({ frisur: v })} />
+      {(() => {
+        const eigene = (Object.keys(SPEZIAL_FRISUREN) as SpezialFrisur[]).filter((id) => sp.gekauft[id] || sp.andenken[id]);
+        return (
+          <div className="ed-zeile"><span className="ed-label">Friseur-Frisuren ✂️</span>
+            {eigene.length ? <div className="ed-chips" role="radiogroup" aria-label="Friseur-Frisuren">
+              {eigene.map((id) => <button key={id} role="radio" aria-checked={a.frisur === id} className="ed-chip" onClick={() => s({ frisur: id })}>{SPEZIAL_FRISUREN[id].name} <span className="klein">· {SPEZIAL_FRISUREN[id].stadt}</span></button>)}
+            </div> : <span className="klein">Gibt es beim Friseur – jede Stadt hat ihre eigene. Baue einen Friseur in deinem Kiez oder besuche Kieze mit Friseur.</span>}
+          </div>
+        );
+      })()}
+      {a.frisur in SPEZIAL_FRISUREN && (
+        <div className="ed-zeile"><span className="ed-label">Spitzenfarbe (optional)</span>
+          <div className="ed-farben" role="radiogroup" aria-label="Spitzenfarbe">
+            <button role="radio" aria-checked={!a.spitzen} className="ed-farbe ed-keine" aria-label="Keine Spitzenfarbe" onClick={() => s({ spitzen: null })}>✕</button>
+            {HAARFARBE.map((c) => <button key={c} role="radio" aria-checked={a.spitzen === c} aria-label={`Spitzen ${c}`} className="ed-farbe" style={{ background: c }} onClick={() => s({ spitzen: c })} />)}
+            <label className={`ed-farbe ed-rad${a.spitzen && !(HAARFARBE as readonly string[]).includes(a.spitzen) ? " an" : ""}`} aria-label="Spitzen: eigene Farbe"><input type="color" value={a.spitzen ?? "#e2b25a"} onChange={(e) => s({ spitzen: e.target.value })} /></label>
+          </div>
+        </div>
+      )}
       <Farben a={a} feld="haar" label="Haarfarbe" farben={HAARFARBE} wert={a.haarfarbe} onWahl={(i) => s({ haarfarbe: i })} />
       <Chips label="Kopf" werte={KOPF} wert={a.kopf} onWahl={(v) => s({ kopf: v })} />
       {a.kopf !== "keins" && <Farben a={a} feld="kopf" label="Farbe Kopf" farben={AKZENT} wert={a.kopffarbe} onWahl={(i) => s({ kopffarbe: i })} />}

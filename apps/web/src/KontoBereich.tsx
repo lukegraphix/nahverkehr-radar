@@ -13,7 +13,7 @@ import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.t
 import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
 import { spielAbgleichen } from "./spielSync.ts";
 import { testmodusSetzen, useTestmodus } from "./testmodus.ts";
-import { spielEreignis, spielstand, testAllesFreischalten, testNpcBesuch } from "./spiel.ts";
+import { spielEreignis, spielstand, testAllesFreischalten, testNpcBesuch, testRucksackFuellen } from "./spiel.ts";
 import { ALLE_WAREN, standStufe } from "./kiez.ts";
 import { BEGLEITER, HUETE, MEILENSTEINE, UMHAENGE } from "./hute.ts";
 import { PRODUKTE, saisonsAm, sortiment } from "./wirtschaft.ts";
@@ -95,7 +95,22 @@ function AdminTest() {
           <div className="einst-wert admin-knoepfe">
             <button className="knopf" onClick={() => testAllesFreischalten(
               [...ALLE_WAREN.map((w) => w.id), ...HUETE.map((h) => h.id), ...UMHAENGE.map((h) => h.id), ...BEGLEITER.map((h) => h.id)],
-              MEILENSTEINE.map((m) => m.id), PRODUKTE.filter((p) => p.art === "andenken").map((p) => p.id))}>Freischalten</button>
+              MEILENSTEINE.map((m) => m.id), PRODUKTE.filter((p) => p.art === "andenken" || p.art === "frisur").map((p) => p.id))}>Freischalten</button>
+          </div>
+        </div>
+      )}
+      {an && (
+        <div className="einst-zeile">
+          <div className="einst-text"><span>Rucksack füllen</span><span className="klein">Waren aus Hamburg, Bayern, Dresden, von der Küste und aus Leipzig – zum Testen von Genießen und Handel (Markthalle, ab 50 km).</span></div>
+          <div className="einst-wert admin-knoepfe">
+            <button className="knopf" onClick={() => testRucksackFuellen([
+              { id: "franzbroetchen", anzahl: 5, herkunft: { haltName: "Hamburg Hbf", lat: 53.553, lon: 10.007 } },
+              { id: "brezn", anzahl: 5, herkunft: { haltName: "München Hbf", lat: 48.14, lon: 11.558 } },
+              { id: "eierschecke", anzahl: 3, herkunft: { haltName: "Dresden Hbf", lat: 51.04, lon: 13.732 } },
+              { id: "fischbroetchen", anzahl: 3, herkunft: { haltName: "Rostock Hbf", lat: 54.078, lon: 12.131 } },
+              { id: "lerche", anzahl: 2, herkunft: { haltName: "Leipzig Hbf", lat: 51.345, lon: 12.382 } },
+              { id: "tee", anzahl: 2, herkunft: { haltName: "Leipzig Hbf", lat: 51.345, lon: 12.382 } },
+            ])}>Füllen</button>
           </div>
         </div>
       )}

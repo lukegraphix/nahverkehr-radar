@@ -108,3 +108,44 @@ describe("Warenwirtschaft, Dailys, Ausstattung (0027)", () => {
     expect(figurSvg(bereinigen({ umhang: "umhang.rot", begleiter: "begleiter.hund" }))).toContain("f-begleiter");
   });
 });
+
+import { SPEZIAL_FRISUREN } from "./figur.ts";
+import { friseurFrisur, PRODUKTE as P2, sortiment as sorti2 } from "./wirtschaft.ts";
+import { KIEZ, platzWahl, postenVon, sichtbar } from "./kiez.ts";
+describe("Friseur und Platzwahl (0029)", () => {
+  it("Frisur je Region, sonst Pony-Fransen; nie im Stand-Sortiment", () => {
+    expect(friseurFrisur({ lat: 52.52, lon: 13.4 }).id).toBe("frisur-irokese");
+    expect(friseurFrisur({ lat: 51.34, lon: 12.37 }).id).toBe("frisur-messewelle");
+    expect(friseurFrisur({ lat: 52.0, lon: 7.9 }).id).toBe("frisur-fransen");
+    expect(sorti2(3, { saisons: ["winter"], ortsMerkmale: [], heimat: null }).some((p) => p.art === "frisur")).toBe(false);
+    for (const p of P2.filter((x) => x.art === "frisur")) expect(p.id in SPEZIAL_FRISUREN).toBe(true);
+  });
+  it("Friseur-Frisur mit Spitzenfarbe als Verlauf; fremde Werte verworfen", () => {
+    const a = bereinigen({ frisur: "frisur-irokese", spitzen: "#ff00aa", haarfarbe: 0 });
+    expect(a.frisur).toBe("frisur-irokese");
+    const svg = figurSvg(a, 46, "vorne", 0);
+    expect(svg).toContain("linearGradient");
+    expect(svg).toContain("#ff00aa");
+    expect(bereinigen({ frisur: "frisur-gibtsnicht", spitzen: "rot" })).toMatchObject({ spitzen: null });
+  });
+  it("Eckhaus: Café oder Friseur – nur das aufgestellte steht und verdient", () => {
+    const g = { "kiez.cafe": 1, "kiez.friseur": 1 };
+    expect(platzWahl("eck", g)).toBe("kiez.cafe");
+    expect(platzWahl("eck", g, { eck: "kiez.friseur" })).toBe("kiez.friseur");
+    const friseur = KIEZ.find((w) => w.id === "kiez.friseur")!, cafe = KIEZ.find((w) => w.id === "kiez.cafe")!;
+    expect(sichtbar(friseur, g, { eck: "kiez.friseur" })).toBe(true);
+    expect(sichtbar(cafe, g, { eck: "kiez.friseur" })).toBe(false);
+    expect(postenVon(g, ["winter"], { eck: "kiez.friseur" }).map((p) => p.ware)).toEqual(["kiez.friseur"]);
+  });
+  it("Frisur gekauft im fremden Kiez: dauerhaft, nicht im Rucksack", () => {
+    const s = ereignis(LEER2, { art: "kiezkauf", kaufId: "f", produkt: "frisur-irokese", preis: 10, herkunft: { haltName: "Berlin Hbf", lat: 52.52, lon: 13.37 } }, new Date(), "g").stand;
+    expect(s.andenken["frisur-irokese"]).toBeDefined();
+    expect(s.rucksack["frisur-irokese"]).toBeUndefined();
+  });
+  it("Fahrzeugfenster: Figur im Fahrzeug ohne Begleiter", async () => {
+    const { fahrzeugSvg } = await import("./figur.ts");
+    const svg = fahrzeugSvg(bereinigen({ begleiter: "begleiter.dackel" }), 46, 0);
+    expect(svg).toContain("f-fahrzeug-svg");
+    expect(svg).not.toContain("f-dackel");
+  });
+});

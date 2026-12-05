@@ -58,6 +58,8 @@ export interface Spielstand {
   sammelbuch: Record<string, { um: number; halt: string }>;
   andenken: Record<string, { um: number; halt: string }>;
   staerkungen: number[];
+  /** 0029: Welches Gebäude auf welchem Platz steht (mehrere je Platz möglich, z. B. Café oder Friseur am Eckhaus) */
+  platziert?: Record<string, string>;
   /** 0028: NPC-Besuche im Testmodus (für die Kiez-Szene) */
   npcBesuche?: { name: string; figur: unknown; produkt: string; um: number }[];
   /** 0027: Tagesaufgaben (Dailys) */
@@ -177,6 +179,7 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
       ? { datum: a.tag?.datum ?? "", zaehler: max((a.tag?.zaehler ?? {}) as Record<string, number>, (b.tag?.zaehler ?? {}) as Record<string, number>), erledigt: [...new Set([...(a.tag?.erledigt ?? []), ...(b.tag?.erledigt ?? [])])] }
       : structuredClone((a.tag?.datum ?? "") > (b.tag?.datum ?? "") ? a.tag : b.tag),
     rucksack: a.geaendert >= b.geaendert ? structuredClone(a.rucksack ?? {}) : structuredClone(b.rucksack ?? {}),
+    platziert: a.geaendert >= b.geaendert ? { ...(a.platziert ?? {}) } : { ...(b.platziert ?? {}) },
     handel: a.geaendert >= b.geaendert ? [...(a.handel ?? [])] : [...(b.handel ?? [])],
     auszeichnungen: (() => { const r = { ...(a.auszeichnungen ?? {}) }; for (const [k, v] of Object.entries(b.auszeichnungen ?? {})) r[k] = Math.min(r[k] ?? v, v); return r; })(),
   };
@@ -269,7 +272,7 @@ function ereignisKern(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal
     if (s.ausgaben[e.kaufId]) return { stand: alt, gewinne: [] };
     const p = PRODUKT.get(e.produkt);
     s.ausgaben = { ...s.ausgaben, [e.kaufId]: { um: jetzt.getTime(), preis: e.preis } };
-    if (p?.art === "andenken") {
+    if (p?.art === "andenken" || p?.art === "frisur") {
       s.andenken = { ...s.andenken, [e.produkt]: s.andenken[e.produkt] ?? { um: jetzt.getTime(), halt: e.herkunft.haltName } };
       gewinne.push({ plus: 0, grund: `${p.symbol} ${p.name} – gehört jetzt dir (−${e.preis} ✦)` });
     } else {
@@ -421,6 +424,16 @@ export function testNpcBesuch(name: string, figur: unknown, produkt: string, pre
   const neu = { ...r.stand, npcBesuche: [{ name, figur, produkt, um: Date.now() }, ...(r.stand.npcBesuche ?? [])].slice(0, 8) };
   letzteGewinne = [...letzteGewinne, ...r.gewinne.map((g) => ({ ...g, id: ++gewinnId }))].slice(-4);
   ablegen(neu, true);
+}
+
+/** Gebäude auf einen Platz stellen (Kiez-Inventar). */
+export function platzieren(platz: string, ware: string) { ablegen({ ...stand, platziert: { ...(stand.platziert ?? {}), [platz]: ware }, geaendert: Date.now() }, true); }
+/** Nur Admin-Testmodus: Rucksack mit Waren aus verschiedenen Städten füllen. */
+export function testRucksackFuellen(waren: { id: string; anzahl: number; herkunft: RucksackWare["herkunft"] }[]) {
+  if (!testmodusAktiv()) return;
+  const r = frischerRucksack(stand.rucksack);
+  for (const w of waren) r[w.id] = { anzahl: Math.min(20, (r[w.id]?.anzahl ?? 0) + w.anzahl), um: Date.now(), herkunft: w.herkunft };
+  ablegen({ ...stand, rucksack: r, geaendert: Date.now() }, true);
 }
 
 /** Handelsware für die Markthalle wählen (höchstens 2). */

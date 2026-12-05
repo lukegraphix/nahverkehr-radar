@@ -9,9 +9,9 @@ import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, standStufe } from "./kiez.ts";
 import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, spielEreignis, useSpiel } from "./spiel.ts";
 import { HANDEL, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
-import { GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
+import { dauerhaft, GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
 
-export const WARENART: Record<Warenart, string> = { getraenk: "Getränk · 3 Tage frisch", essen: "Essen · 7 Tage frisch", suess: "Süßes · 21 Tage frisch", blumen: "Blumen · 4 Tage frisch", andenken: "Andenken · für immer" };
+export const WARENART: Record<Warenart, string> = { getraenk: "Getränk · 3 Tage frisch", essen: "Essen · 7 Tage frisch", suess: "Süßes · 21 Tage frisch", blumen: "Blumen · 4 Tage frisch", andenken: "Andenken · für immer", frisur: "Frisur · für immer, nur beim Friseur" };
 import { useKonto } from "./konto.ts";
 import { useAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
@@ -22,10 +22,12 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
   const [laeuft, setLaeuft] = useState(false);
   const [meldeFrage, setMeldeFrage] = useState(false);
   const teile = Object.fromEntries(kiez.teile.filter((t) => KIEZ.some((w) => w.id === t)).map((t) => [t, 1]));
+  // veröffentlichte Teile sind bereits die aufgestellten – Platzwahl daraus ableiten
+  const platziertBesuch = Object.fromEntries(kiez.teile.flatMap((t) => { const w = KIEZ.find((x) => x.id === t); return w?.platz ? [[w.platz, t]] : []; }));
   const produkte = kiez.sortiment.filter((e) => PRODUKT_NACH_ID.has(e.id));
   const std = new Date().getHours();
   const szene = kiezSzene(teile, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: { name: kiez.haltName, lat: kiez.lat, lon: kiez.lon } }, std >= 18 || std < 7,
-    produkte.filter((p) => !p.handel).map((p) => PRODUKT_NACH_ID.get(p.id)!.symbol));
+    produkte.filter((p) => !p.handel && !dauerhaft(PRODUKT_NACH_ID.get(p.id)!)).map((p) => PRODUKT_NACH_ID.get(p.id)!.symbol), platziertBesuch);
   const markthalle = standStufe(sp.gekauft) >= 3;
   async function kaufen(id: string, preis: number, menge: 1 | 5 = 1) {
     setLaeuft(true); setMeldung(null);
@@ -35,7 +37,7 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
       const r = await kiezKaufen(kiez.id, id, menge, spitzname ? { spitzname, figur } : undefined);
       spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, menge: r.menge ?? menge, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
       const p = PRODUKT_NACH_ID.get(id)!;
-      setMeldung({ text: `${p.symbol} gekauft – ${kiez.spitzname} freut sich. ${p.art === "andenken" ? "Gehört jetzt dir (Andenken verderben nie)." : menge > 1 ? `Kiste mit ${menge} Stück im Rucksack.` : "Liegt in deinem Rucksack."}`, gut: true });
+      setMeldung({ text: `${p.symbol} gekauft – ${kiez.spitzname} freut sich. ${p.art === "frisur" ? "Neue Frisur – unter „Figur gestalten“ auswählen." : p.art === "andenken" ? "Gehört jetzt dir (Andenken verderben nie)." : menge > 1 ? `Kiste mit ${menge} Stück im Rucksack.` : "Liegt in deinem Rucksack."}`, gut: true });
     } catch (e) { setMeldung({ text: e instanceof ApiFehler ? e.message : "Kauf gerade nicht möglich", gut: false }); }
     finally { setLaeuft(false); }
   }
@@ -53,8 +55,8 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
           <ul className="kb-produkte">
             {produkte.map((e) => {
               const p = PRODUKT_NACH_ID.get(e.id)!;
-              const hat = p.art === "andenken" && Boolean(sp.andenken[e.id]);
-              const kiste = markthalle && p.art !== "andenken" && !e.handel;
+              const hat = dauerhaft(p) && Boolean(sp.andenken[e.id] || sp.gekauft[e.id]);
+              const kiste = markthalle && !dauerhaft(p) && !e.handel;
               const kistenPreis = e.preis * KISTE.preisFaktor;
               const neu = sammelbar(p) && !sp.sammelbuch[e.id];
               return (
