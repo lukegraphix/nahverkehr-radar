@@ -418,3 +418,4 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon { background-size: 30px; }
 .segment button { min-height: 40px; }
 .filter-klappe summary, .abschnitt.fuss details summary { min-height: 44px; }
+.anmelde-schritte { margin: 0; }

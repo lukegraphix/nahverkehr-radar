@@ -21,11 +21,17 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
   const [gesendet, setGesendet] = useState<string | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   if (stand && !stand.mailBereit) return <p className="klein">Anmeldung ist auf diesem Server noch nicht eingerichtet (E-Mail-Versand fehlt).</p>;
-  async function senden() {
-    setSendet(true); setFehler(null);
+  async function senden(form: HTMLFormElement) {
+    // Werte direkt aus den Feldern lesen: iOS-Autofill löst nicht immer onChange aus
+    const f = new FormData(form);
+    const adresse = String(f.get("email") ?? email).trim();
+    const einl = String(f.get("einladung") ?? code).trim();
+    setEmail(adresse); setCode(einl); setFehler(null);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresse)) { setFehler("Bitte zuerst deine E-Mail-Adresse eingeben – dorthin schicken wir den Anmeldelink."); return; }
+    setSendet(true);
     try {
-      const r = await linkAnfordern(email.trim(), code.trim() || null);
-      if (code.trim()) einladungMerken(code.trim());
+      const r = await linkAnfordern(adresse, einl || null);
+      if (einl) einladungMerken(einl);
       setGesendet(r.hinweis);
     } catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Senden fehlgeschlagen"); }
     finally { setSendet(false); }
@@ -40,17 +46,18 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
     );
   }
   return (
-    <form className="anmelde-form" onSubmit={(e) => { e.preventDefault(); void senden(); }}>
+    <form className="anmelde-form" noValidate onSubmit={(e) => { e.preventDefault(); void senden(e.currentTarget); }}>
+      <p className="anmelde-schritte klein"><strong>1.</strong> E-Mail eingeben{codeOffen ? <> · <strong>2.</strong> Einladungscode</> : null} · <strong>{codeOffen ? 3 : 2}.</strong> Link aus der Mail öffnen</p>
       <label>E-Mail-Adresse
-        <input type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" />
+        <input name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" />
       </label>
       {codeOffen ? (
         <label>Einladungscode
-          <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="aus deiner Einladung" />
+          <input name="einladung" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="aus deiner Einladung" />
         </label>
       ) : <button type="button" className="link" onClick={() => setCodeOffen(true)}>Ich habe einen Einladungscode</button>}
       {fehler && <p className="hinweis fehler">{fehler}</p>}
-      <button className="primaer" type="submit" disabled={sendet || !email.includes("@")}>{sendet ? "Sende …" : "Anmeldelink senden"}</button>
+      <button className="primaer" type="submit" disabled={sendet}>{sendet ? "Sende …" : code.trim() ? "Registrieren – Link senden" : "Anmelden – Link senden"}</button>
       <p className="klein">Kein Passwort: Du bekommst einen Link, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle.</p>
     </form>
   );
