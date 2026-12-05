@@ -681,3 +681,89 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .ed-farbe { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--hg); box-shadow: 0 0 0 1.5px var(--linie); }
 .ed-farbe[aria-checked="true"] { box-shadow: 0 0 0 3px var(--akzent); }
 .ed-vorschlaege .knopf { min-height: 40px; }
+
+/* ---- Sport zu Hause (G2, 0023) ---- */
+.f-sport .f-seil, .f-sport .f-ball { opacity: 0; }
+.f-seil, .f-ball, .figur .f-bein { transform-box: fill-box; }
+.f-seil { transform-origin: 50% 50%; }
+.f-ball { transform-origin: 50% 100%; }
+.figur.fa-hampelmann .f-arm-l { animation: f-hm-arm-l 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-arm-r { animation: f-hm-arm-r 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-bein-l { transform-origin: 50% 0; animation: f-hm-bein-l 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-bein-r { transform-origin: 50% 0; animation: f-hm-bein-r 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-koerper { animation: f-hopp 0.6s ease-in-out 4; }
+.figur.fa-kniebeuge .f-koerper { animation: f-knie 1.2s ease-in-out 2; }
+.figur.fa-kniebeuge .f-arm-l { animation: f-vor-l 1.2s ease-in-out 2; }
+.figur.fa-kniebeuge .f-arm-r { animation: f-vor-r 1.2s ease-in-out 2; }
+.figur.fa-joggen .f-bein-l { transform-origin: 50% 0; animation: f-schritt 0.35s ease-in-out 8; }
+.figur.fa-joggen .f-bein-r { transform-origin: 50% 0; animation: f-schritt 0.35s ease-in-out 8 reverse; }
+.figur.fa-joggen .f-arm-l { animation: f-pendel 0.35s ease-in-out 8; }
+.figur.fa-joggen .f-arm-r { animation: f-pendel 0.35s ease-in-out 8 reverse; }
+.figur.fa-joggen .f-koerper { animation: f-wippen 0.35s ease-in-out 8; }
+.figur.fa-seil .f-seil { animation: f-seil 0.6s linear 4; }
+.figur.fa-seil .f-koerper { animation: f-hopp 0.6s ease-in-out 4; }
+.figur.fa-seil .f-arm-l { transform: rotate(-30deg); }
+.figur.fa-seil .f-arm-r { transform: rotate(30deg); }
+.figur.fa-ball .f-ball { animation: f-ball 0.6s ease-in 4; }
+.figur.fa-ball .f-arm-r { animation: f-dribbeln 0.6s ease-in-out 4; }
+.figur.fa-yoga .f-arm-l { animation: f-yoga-l 3.2s ease-in-out; }
+.figur.fa-yoga .f-arm-r { animation: f-yoga-r 3.2s ease-in-out; }
+.figur.fa-yoga .f-bein-r { transform-origin: 50% 0; animation: f-yoga-bein 3.2s ease-in-out; }
+.figur.fa-yoga .f-augen { animation: f-augen-zu 3.2s ease-in-out; }
+@keyframes f-hm-arm-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(150deg); } }
+@keyframes f-hm-arm-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-150deg); } }
+@keyframes f-hm-bein-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(16deg); } }
+@keyframes f-hm-bein-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-16deg); } }
+@keyframes f-hopp { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes f-knie { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(5px) scaleY(0.94); } }
+@keyframes f-vor-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(80deg); } }
+@keyframes f-vor-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-80deg); } }
+@keyframes f-pendel { 0%, 100% { transform: rotate(25deg); } 50% { transform: rotate(-25deg); } }
+@keyframes f-wippen { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes f-seil { 0% { opacity: 1; transform: scaleY(1); } 50% { opacity: 1; transform: scaleY(-1); } 100% { opacity: 1; transform: scaleY(1); } }
+@keyframes f-ball { 0%, 100% { opacity: 1; transform: translateY(-10px); } 50% { opacity: 1; transform: translateY(0) scaleY(0.85); } }
+@keyframes f-dribbeln { 0%, 100% { transform: rotate(-15deg); } 50% { transform: rotate(5deg); } }
+@keyframes f-yoga-l { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(165deg) translateX(-2px); } }
+@keyframes f-yoga-r { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-165deg) translateX(2px); } }
+@keyframes f-yoga-bein { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-70deg) translateY(-2px); } }
+@keyframes f-augen-zu { 0%, 100% { transform: scaleY(1); } 25%, 75% { transform: scaleY(0.15); } }
+@media (prefers-reduced-motion: reduce) { .figur .f-sport * { animation: none !important; opacity: 0 !important; } }
+
+/* ---- Mein Kiez (G2, 0023) ---- */
+.pr-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.kiez { display: grid; gap: 0.7rem; }
+.kiez-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.kiez-buehne { position: relative; border-radius: 18px; overflow: hidden; background: var(--hg2); box-shadow: var(--schatten); }
+.kiez-buehne .kiez-szene { display: block; width: 100%; height: auto; }
+.kiez-figur { position: absolute; left: 44%; bottom: 3%; width: 16%; display: flex; justify-content: center; }
+.kiez-figur .lebende-figur { min-width: 0; }
+.kiez-szene .kz-wasser { animation: kz-wasser 1.6s ease-in-out infinite; }
+.kiez-szene:not(.nacht) .kz-licht { opacity: 0.35; }
+.kiez-szene.nacht .kz-licht { filter: drop-shadow(0 0 6px #fde68a); }
+@keyframes kz-wasser { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene .kz-wasser { animation: none; } }
+.kiez-laden { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.kiez-laden li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.5rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.kiez-laden li.gebaut { background: var(--ok-hg); }
+.kl-vorschau { width: 52px; height: 44px; }
+.kl-text { display: grid; gap: 0.1rem; min-width: 0; }
+.kl-kaufen { min-height: 44px; white-space: nowrap; }
+.kl-kaufen:not(:disabled) { background: linear-gradient(90deg, #f59e0b, #ea580c); color: #fff; }
+.kl-fertig { color: var(--ok); font-weight: 700; font-size: 0.85rem; }
+.hw-plaetze { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.hw-platz { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.3rem 0.6rem; align-items: center; padding: 0.55rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.hw-symbol { font-size: 1.3rem; }
+.hw-text { display: grid; min-width: 0; }
+.hw-name { text-align: left; overflow-wrap: anywhere; min-height: 32px; padding: 0; }
+.hw-knoepfe { display: flex; gap: 0.3rem; }
+.hw-knoepfe .knopf { min-height: 40px; }
+.hw-wahl, .hw-frage { grid-column: 1 / -1; display: grid; gap: 0.4rem; }
+.hw-wahl input { min-height: 44px; font: inherit; padding: 0 0.7rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); }
+.hw-bis { display: grid; gap: 0.2rem; }
+.hw-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.hw-liste .knopf { width: 100%; justify-content: flex-start; min-height: 44px; background: var(--hg); text-align: left; }
+.hw-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; }
+.vs-heimat { font-size: 1rem; }
+.heimat-marker { width: 30px; height: 30px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #f59e0b; box-shadow: var(--schatten); font-size: 15px; line-height: 1; pointer-events: none; }
+.heimat-marker { display: grid; place-items: center; }
+.kiez-figur .f-puls, .lebende-figur .f-puls { display: none; }

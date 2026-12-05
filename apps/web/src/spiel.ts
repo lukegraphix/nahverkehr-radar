@@ -35,8 +35,73 @@ export interface Spielstand {
   serie: { letzterTag: string | null; tage: number };
   belohnt: string[];
   checkins: Record<string, number>;
+  /** G2: verdiente Funken je Gerät (Zusammenführen ohne Doppelzählung) und Gekauftes mit Preis. */
+  verdient: Record<string, number>;
+  gekauft: Record<string, { um: number; preis: number }>;
+  /** letzte Änderung (ms) – für die Konto-Sicherung */
+  geaendert: number;
 }
-export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {} };
+export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0 };
+
+/** Kontostand = alles Verdiente minus alles Gekaufte. Funken lassen sich nie für Geld kaufen (0023). */
+export const kontostand = (s: Pick<Spielstand, "verdient" | "gekauft">) =>
+  Object.values(s.verdient).reduce((a, n) => a + n, 0) - Object.values(s.gekauft).reduce((a, k) => a + k.preis, 0);
+
+/** Alten Gerätestand (G1, nur `funken`) übernehmen. */
+export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): Spielstand {
+  const s: Spielstand = { ...structuredClone(LEER), ...(roh ?? {}) };
+  if (!roh?.verdient) s.verdient = s.funken > 0 ? { [geraet]: s.funken } : {};
+  s.gekauft ??= {};
+  s.funken = kontostand(s);
+  return s;
+}
+
+/** Kaufen im Funken-Laden. Nur mit genug Funken, jedes Stück einmal. */
+export function kaufen(alt: Spielstand, id: string, preis: number, jetzt: Date): { stand: Spielstand } | { fehler: string } {
+  if (alt.gekauft[id]) return { fehler: "Hast du schon" };
+  if (!Number.isInteger(preis) || preis < 0) return { fehler: "Nicht kaufbar" };
+  if (kontostand(alt) < preis) return { fehler: `Dir fehlen noch ${preis - kontostand(alt)} Funken` };
+  const s = structuredClone(alt);
+  s.gekauft[id] = { um: jetzt.getTime(), preis };
+  s.funken = kontostand(s);
+  s.geaendert = jetzt.getTime();
+  return { stand: s };
+}
+
+/**
+ * Zwei Stände (Gerät/Konto) zusammenführen – kommutativ und ohne Doppelzählung:
+ * Funken je Gerät als Maximum, Gekauftes/Stempel als Vereinigung, Wochenzähler als Maximum.
+ */
+export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
+  const max = (x: Record<string, number>, y: Record<string, number>) => {
+    const r = { ...x };
+    for (const [k, v] of Object.entries(y)) r[k] = Math.max(r[k] ?? 0, v);
+    return r;
+  };
+  const frueher = <T extends { um: number }>(x: Record<string, T>, y: Record<string, T>) => {
+    const r = { ...x };
+    for (const [k, v] of Object.entries(y)) if (!r[k] || v.um < r[k]!.um) r[k] = v;
+    return r;
+  };
+  let woche: Spielstand["woche"];
+  if (a.woche.kw === b.woche.kw) woche = { kw: a.woche.kw, zaehler: max(a.woche.zaehler as Record<string, number>, b.woche.zaehler as Record<string, number>), erledigt: [...new Set([...a.woche.erledigt, ...b.woche.erledigt])] };
+  else woche = structuredClone(a.woche.kw > b.woche.kw ? a.woche : b.woche);
+  const sa = a.serie.letzterTag ?? "", sb = b.serie.letzterTag ?? "";
+  const serie = sa === sb ? { letzterTag: a.serie.letzterTag, tage: Math.max(a.serie.tage, b.serie.tage) } : { ...(sa > sb ? a.serie : b.serie) };
+  const vk = (v: Spielstand["verlauf"][number]) => `${v.um}|${v.grund}`;
+  const verlauf = [...new Map([...a.verlauf, ...b.verlauf].map((v) => [vk(v), v])).values()].sort((x, y) => x.um - y.um).slice(-50);
+  const s: Spielstand = {
+    funken: 0, verlauf, woche, serie,
+    halte: frueher(a.halte, b.halte), linien: frueher(a.linien, b.linien),
+    belohnt: [...new Set([...a.belohnt, ...b.belohnt])].slice(-200),
+    checkins: max(a.checkins, b.checkins),
+    verdient: max(a.verdient, b.verdient),
+    gekauft: frueher(a.gekauft, b.gekauft),
+    geaendert: Math.max(a.geaendert, b.geaendert),
+  };
+  s.funken = kontostand(s);
+  return s;
+}
 
 export type Ereignis =
   | { art: "einstieg"; schluessel: string; halt: { key: string; name: string }; linie: { linie: string; vm: Verkehrsmittel; betreiber: string; farbe: string }; umstieg: boolean }
@@ -70,10 +135,11 @@ export function wochenziele(kw: string): Wochenziel[] {
   return aus;
 }
 
-export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date): { stand: Spielstand; gewinne: { plus: number; grund: string }[] } {
+export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal"): { stand: Spielstand; gewinne: { plus: number; grund: string }[] } {
   const s: Spielstand = structuredClone(alt);
+  s.verdient ??= {}; s.gekauft ??= {};
   const gewinne: { plus: number; grund: string }[] = [];
-  const gib = (plus: number, grund: string) => { s.funken += plus; gewinne.push({ plus, grund }); };
+  const gib = (plus: number, grund: string) => { s.funken += plus; s.verdient[geraet] = (s.verdient[geraet] ?? 0) + plus; gewinne.push({ plus, grund }); };
   const kw = isoWoche(jetzt);
   if (s.woche.kw !== kw) s.woche = { kw, zaehler: {}, erledigt: [] };
   const zaehle = (z: Zaehler) => { s.woche.zaehler[z] = (s.woche.zaehler[z] ?? 0) + 1; };
@@ -107,13 +173,39 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date): { stand: Sp
     if (!s.woche.erledigt.includes(z.id) && (s.woche.zaehler[z.zaehler] ?? 0) >= z.ziel) { s.woche.erledigt.push(z.id); gib(z.funken, `Wochenziel: ${z.text}`); }
   }
   s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
+  s.geaendert = jetzt.getTime();
   return { stand: s, gewinne };
 }
 
 // ---------- Gerätespeicher ----------
 const KEY = "radar.spiel";
-let stand: Spielstand = (() => { try { return { ...LEER, ...(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {}) }; } catch { return { ...LEER }; } })();
+/** Zufällige Geräte-ID (nur für die Funken-Zählung je Gerät, kein Tracking). */
+export const geraetId: string = (() => {
+  try {
+    let g = localStorage.getItem("radar.geraet");
+    if (!g) { g = Math.random().toString(36).slice(2, 10); localStorage.setItem("radar.geraet", g); }
+    return g;
+  } catch { return "lokal"; }
+})();
+let stand: Spielstand = (() => { try { return normalisieren(JSON.parse(localStorage.getItem(KEY) ?? "null"), geraetId); } catch { return normalisieren(null, geraetId); } })();
 const hoerer = new Set<() => void>();
+const aenderungsHoerer = new Set<(s: Spielstand) => void>();
+/** Für die Konto-Sicherung: wird nach jeder lokalen Änderung aufgerufen. */
+export function spielAenderungAbonnieren(h: (s: Spielstand) => void) { aenderungsHoerer.add(h); return () => { aenderungsHoerer.delete(h); }; }
+function ablegen(neu: Spielstand, lokal: boolean) {
+  stand = neu;
+  try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
+  hoerer.forEach((h) => h());
+  if (lokal) aenderungsHoerer.forEach((h) => h(stand));
+}
+/** Stand aus dem Konto übernehmen (zusammengeführt). */
+export function spielUebernehmen(s: Spielstand) { ablegen(zusammenfuehren(stand, s), false); }
+export function spielKaufen(id: string, preis: number): string | null {
+  const r = kaufen(stand, id, preis, new Date());
+  if ("fehler" in r) return r.fehler;
+  ablegen(r.stand, true);
+  return null;
+}
 type Gewinn = { plus: number; grund: string; id: number };
 let letzteGewinne: Gewinn[] = [];
 let gewinnId = 0;
@@ -121,13 +213,12 @@ export const spielstand = () => stand;
 export const gewinnListe = () => letzteGewinne;
 
 export function spielEreignis(e: Ereignis, jetzt = new Date()): number {
-  const r = ereignis(stand, e, jetzt);
+  const r = ereignis(stand, e, jetzt, geraetId);
   if (!r.gewinne.length) return 0;
-  stand = r.stand;
-  try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
-  letzteGewinne = [...letzteGewinne, ...r.gewinne.map((g) => ({ ...g, id: ++gewinnId }))].slice(-4);
-  hoerer.forEach((h) => h());
-  const ids = r.gewinne.map(() => gewinnId);
+  const neu = r.gewinne.map((g) => ({ ...g, id: ++gewinnId }));
+  letzteGewinne = [...letzteGewinne, ...neu].slice(-4);
+  ablegen(r.stand, true);
+  const ids = neu.map((g) => g.id);
   setTimeout(() => { letzteGewinne = letzteGewinne.filter((g) => !ids.includes(g.id)); hoerer.forEach((h) => h()); }, 4200);
   return r.gewinne.reduce((a, g) => a + g.plus, 0);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ereignis, FUNKEN, isoWoche, LEER, wochenziele, type Ereignis } from "./spiel.ts";
+import { ereignis, FUNKEN, isoWoche, kaufen, kontostand, LEER, normalisieren, wochenziele, zusammenfuehren, type Ereignis } from "./spiel.ts";
 
 const ein = (schluessel: string, halt = "A", linie = "3", umstieg = false): Ereignis => ({
   art: "einstieg", schluessel, halt: { key: `${halt}@0`, name: halt }, linie: { linie, vm: "tram", betreiber: "LVB", farbe: "#ea580c" }, umstieg,
@@ -47,5 +47,32 @@ describe("Spielregeln (Funken)", () => {
     }
     expect(boni).toBe(3);
     expect(s.woche.erledigt).toHaveLength(3);
+  });
+
+  it("Laden: nur mit genug Funken, jedes Stück einmal, Kontostand sinkt", () => {
+    const s = ereignis(LEER, ein("r1|0"), t, "g1").stand;
+    const k = kontostand(s);
+    expect("fehler" in kaufen(s, "kiez.depot", k + 1, t)).toBe(true);
+    const r = kaufen(s, "kiez.bank", 20, t);
+    if ("fehler" in r) throw new Error(r.fehler);
+    expect(r.stand.funken).toBe(k - 20);
+    expect(kaufen(r.stand, "kiez.bank", 20, t)).toEqual({ fehler: "Hast du schon" });
+  });
+  it("Zusammenführen: Funken zweier Geräte addiert, nichts doppelt, Käufe und Stempel vereinigt", () => {
+    const a1 = ereignis(LEER, ein("r1|0", "A", "3"), t, "g1").stand;
+    const b1 = ereignis(LEER, ein("r2|0", "B", "11"), t, "g2").stand;
+    const a2 = (kaufen(a1, "kiez.bank", 20, t) as { stand: typeof a1 }).stand;
+    const m = zusammenfuehren(a2, b1);
+    expect(m.funken).toBe(kontostand(a1) + kontostand(b1) - 20);
+    expect(Object.keys(m.halte).sort()).toEqual(["A@0", "B@0"]);
+    expect(Object.keys(m.gekauft)).toEqual(["kiez.bank"]);
+    // erneutes Zusammenführen ändert nichts (idempotent), Reihenfolge egal
+    expect(zusammenfuehren(m, b1).funken).toBe(m.funken);
+    expect(zusammenfuehren(b1, a2).funken).toBe(m.funken);
+  });
+  it("Alter G1-Stand wird übernommen", () => {
+    const s = normalisieren({ funken: 33, halte: {}, linien: {} } as never, "g9");
+    expect(s.verdient).toEqual({ g9: 33 });
+    expect(s.funken).toBe(33);
   });
 });

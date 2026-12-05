@@ -124,3 +124,10 @@ export const kontoFahrtenEntfernen = () => hole<{ entfernt: number }>("/api/kont
 
 export interface MeldungKurz { kategorie: MeldeKategorie; text: string; personen: number; minutenMedian: number | null; bewertung: MeldungsGruppe["bewertung"]; weitere: number }
 export const meldungenUebersicht = (fahrtIds: string[]) => post<{ fahrten: Record<string, MeldungKurz> }>("/api/meldungen/uebersicht", { fahrtIds });
+
+// ---- Spielstand mit dem Konto sichern (G2, 0023) ----
+export interface KontoSpiel { daten: { spiel?: unknown; figur?: { aussehen: unknown; um: number } } | null; geaendert: number }
+export const kontoSpiel = () => hole<KontoSpiel>("/api/konto/spiel");
+export const kontoSpielSpeichern = (daten: unknown, geaendert: number) =>
+  hole<{ ok: true }>("/api/konto/spiel", undefined, { method: "PUT", body: JSON.stringify({ daten, geaendert }) });
+export const kontoSpielEntfernen = () => hole<{ entfernt: boolean }>("/api/konto/spiel", undefined, { method: "DELETE" });

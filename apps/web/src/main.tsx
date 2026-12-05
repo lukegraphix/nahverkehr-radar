@@ -4,9 +4,11 @@ import { App } from "./App.tsx";
 import "./styles.css";
 import { themaAnwenden } from "./einstellungen.ts";
 import { syncStarten } from "./fahrtenSync.ts";
+import { spielSyncStarten } from "./spielSync.ts";
 
 themaAnwenden();
 syncStarten();
+spielSyncStarten();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 

@@ -12,8 +12,10 @@ export interface Einstellungen {
   grosseZiele: boolean;
   /** „Meine Fahrten“ mit dem Konto sichern (Opt-in). */
   fahrtenSync: boolean;
+  /** Spielstand (Funken, Stempel, Kiez) und Figur mit dem Konto sichern (Opt-in, 0023). */
+  spielSync: boolean;
 }
-const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false };
+const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false, spielSync: false };
 const KEY = "radar.einstellungen";
 const hoerer = new Set<() => void>();
 

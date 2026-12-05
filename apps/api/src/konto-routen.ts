@@ -11,11 +11,13 @@ import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./ko
 import { anmeldeText, type MailSender } from "./mail.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
+import { SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
 
 export interface KontoDeps {
   konten: Konten;
   meldungen: Meldungen;
   kontoFahrten?: KontoFahrten;
+  kontoSpiel?: KontoSpiel;
   mail: MailSender | null;
   zugang: "invite" | "offen";
   appOrigin: string | null;
@@ -142,6 +144,31 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.delete("/api/konto/fahrten", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       return { entfernt: await kf.alleEntfernen(k.id) };
+    });
+  }
+
+  // ---- Spielstand + Figur mit dem Konto sichern (G2, Opt-in) ----
+  if (d.kontoSpiel) {
+    const ks = d.kontoSpiel;
+    app.get("/api/konto/spiel", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return ks.lesen(k.id);
+    });
+    app.put("/api/konto/spiel", { bodyLimit: SPIEL_MAX_BYTES + 10_000, logLevel: "warn" }, async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({
+        daten: z.object({ spiel: z.record(z.string(), z.unknown()), figur: z.object({ aussehen: z.record(z.string(), z.unknown()), um: z.number().int().min(0) }).strict() }).strict(),
+        geaendert: z.number().int().positive(),
+      }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand ungültig"));
+      if (JSON.stringify(p.data.daten).length > SPIEL_MAX_BYTES) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand zu groß"));
+      await ks.speichern(k.id, p.data.daten, p.data.geaendert);
+      return { ok: true };
+    });
+    app.delete("/api/konto/spiel", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      return { entfernt: await ks.entfernen(k.id) };
     });
   }
 

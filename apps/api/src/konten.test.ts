@@ -8,6 +8,7 @@ import { Konten } from "./konten.ts";
 import { kontoRoutenRegistrieren } from "./konto-routen.ts";
 import { Meldungen } from "./meldungen.ts";
 import { KontoFahrten } from "./kontofahrten.ts";
+import { KontoSpiel } from "./kontospiel.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -23,7 +24,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -120,6 +121,24 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     await put(p2.cookie, "x", 1);
     await a.inject({ method: "DELETE", url: "/api/konto", headers: { cookie: p2.cookie, origin: ORIGIN } });
     expect((await db.query("SELECT count(*)::int n FROM konto_fahrt")).rows[0].n).toBe(0);
+  });
+
+  it("Mein Radar im Konto (0023): nur eigener Stand, Prüfung, Ausschalten löscht, Kontolöschung", async () => {
+    const a = await app("offen");
+    const code = await new Konten(db).einladungErstellen({ maxNutzungen: 2 });
+    const p1 = await anmelden(a, "s1@example.org", code);
+    const p2 = await anmelden(a, "s2@example.org", code);
+    const daten = { spiel: { funken: 40, verdient: { g1: 40 } }, figur: { aussehen: { frisur: "lang" }, um: 5 } };
+    expect((await a.inject({ url: "/api/konto/spiel" })).statusCode).toBe(401);
+    expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p1.cookie } })).json()).toEqual({ daten: null, geaendert: 0 });
+    expect((await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten, geaendert: 10 } })).json()).toEqual({ ok: true });
+    expect((await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten: { spiel: {}, heimat: {} }, geaendert: 11 } })).statusCode).toBe(400);
+    expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p1.cookie } })).json()).toEqual({ daten, geaendert: 10 });
+    expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p2.cookie } })).json().daten).toBeNull();
+    expect((await a.inject({ method: "DELETE", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN } })).json()).toEqual({ entfernt: true });
+    await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p2.cookie, origin: ORIGIN }, payload: { daten, geaendert: 10 } });
+    await a.inject({ method: "DELETE", url: "/api/konto", headers: { cookie: p2.cookie, origin: ORIGIN } });
+    expect((await db.query("SELECT count(*)::int n FROM konto_spiel s JOIN konto k ON k.id = s.konto_id WHERE k.email LIKE 's_@example.org'")).rows[0].n).toBe(0);
   });
 
   it("Missbrauch und Betreiberantwort: Personendaten abgelehnt, Flut begrenzt, Widerspruch -> umstritten, Antwort nur Betreiber", async () => {

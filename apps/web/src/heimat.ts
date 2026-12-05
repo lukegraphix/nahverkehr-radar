@@ -1,0 +1,85 @@
+/**
+ * Heimathalte (G2, 0023): bis zu 2 feste + 1 temporärer (z. B. Urlaub).
+ * - Datenschutz: immer eine Haltestelle, keine Adresse; bleibt nur auf diesem Gerät (keine Konto-Sicherung).
+ * - Erstes Belegen eines Platzes ist frei; danach höchstens eine Änderung pro Woche (über alle Plätze).
+ * - Entfernen geht immer (eigene Daten löschen darf nie warten), zählt aber nicht als Änderung –
+ *   ein erneutes Belegen desselben Platzes ist dann eine Änderung.
+ * - Der temporäre Platz endet automatisch (höchstens 60 Tage).
+ */
+import { useSyncExternalStore } from "react";
+
+export const PLAETZE = ["fest1", "fest2", "temp"] as const;
+export type Platz = (typeof PLAETZE)[number];
+export const PLATZ_NAME: Record<Platz, string> = { fest1: "Heimathalt 1", fest2: "Heimathalt 2", temp: "Unterwegs-Heimat" };
+export const WOCHE_MS = 7 * 86_400_000;
+export const TEMP_MAX_TAGE = 60;
+
+export interface HeimatHalt { name: string; zusatz: string | null; lat: number; lon: number; seit: number; bis?: string }
+export interface HeimatStand { plaetze: Partial<Record<Platz, HeimatHalt>>; benutzt: Platz[]; letzteAenderung: number | null }
+export const HEIMAT_LEER: HeimatStand = { plaetze: {}, benutzt: [], letzteAenderung: null };
+
+/** Abgelaufenen temporären Halt ausblenden. */
+export function aktiv(s: HeimatStand, jetzt: Date): Partial<Record<Platz, HeimatHalt>> {
+  const p = { ...s.plaetze };
+  if (p.temp?.bis && new Date(`${p.temp.bis}T23:59:59`).getTime() < jetzt.getTime()) delete p.temp;
+  return p;
+}
+
+/** Ab wann wieder geändert werden darf (null = jetzt). */
+export function naechsteAenderung(s: HeimatStand, jetzt: Date): Date | null {
+  if (s.letzteAenderung === null) return null;
+  const ab = s.letzteAenderung + WOCHE_MS;
+  return ab > jetzt.getTime() ? new Date(ab) : null;
+}
+
+/** Ist das Setzen dieses Platzes eine (limitierte) Änderung? */
+export const istAenderung = (s: HeimatStand, platz: Platz) => s.benutzt.includes(platz);
+
+export function heimatSetzen(s: HeimatStand, platz: Platz, halt: Omit<HeimatHalt, "seit"> | null, jetzt: Date):
+  { ok: true; stand: HeimatStand } | { ok: false; grund: string } {
+  if (!halt) {
+    const plaetze = { ...s.plaetze }; delete plaetze[platz];
+    return { ok: true, stand: { ...s, plaetze } };
+  }
+  if (platz === "temp") {
+    if (!halt.bis || !/^\d{4}-\d{2}-\d{2}$/.test(halt.bis)) return { ok: false, grund: "Bitte ein Enddatum wählen" };
+    const tage = (new Date(`${halt.bis}T23:59:59`).getTime() - jetzt.getTime()) / 86_400_000;
+    if (tage < 0) return { ok: false, grund: "Das Enddatum liegt in der Vergangenheit" };
+    if (tage > TEMP_MAX_TAGE) return { ok: false, grund: `Höchstens ${TEMP_MAX_TAGE} Tage` };
+  }
+  const aenderung = istAenderung(s, platz);
+  if (aenderung) {
+    const ab = naechsteAenderung(s, jetzt);
+    if (ab) return { ok: false, grund: `Nächste Änderung ab ${ab.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}` };
+  }
+  const neu: HeimatHalt = { name: halt.name, zusatz: halt.zusatz, lat: halt.lat, lon: halt.lon, seit: jetzt.getTime(), ...(platz === "temp" ? { bis: halt.bis } : {}) };
+  return {
+    ok: true,
+    stand: {
+      plaetze: { ...s.plaetze, [platz]: neu },
+      benutzt: aenderung ? s.benutzt : [...s.benutzt, platz],
+      letzteAenderung: aenderung ? jetzt.getTime() : s.letzteAenderung,
+    },
+  };
+}
+
+// ---------- Gerätespeicher ----------
+const KEY = "radar.heimat";
+let stand: HeimatStand = (() => { try { return { ...HEIMAT_LEER, ...(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {}) }; } catch { return { ...HEIMAT_LEER }; } })();
+const hoerer = new Set<() => void>();
+export const heimatStand = () => stand;
+export function heimatAendern(platz: Platz, halt: Omit<HeimatHalt, "seit"> | null): string | null {
+  const r = heimatSetzen(stand, platz, halt, new Date());
+  if (!r.ok) return r.grund;
+  stand = r.stand;
+  try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
+  hoerer.forEach((h) => h());
+  return null;
+}
+export function heimatAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
+export const useHeimat = () => useSyncExternalStore(heimatAbonnieren, heimatStand, heimatStand);
+/** Aktive Heimathalte als Liste (für Schnellwahl und Karte). */
+export function heimatListe(s: HeimatStand = stand, jetzt = new Date()): { platz: Platz; halt: HeimatHalt }[] {
+  const a = aktiv(s, jetzt);
+  return PLAETZE.flatMap((p) => (a[p] ? [{ platz: p, halt: a[p]! }] : []));
+}

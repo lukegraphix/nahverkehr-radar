@@ -12,6 +12,7 @@ import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
 import { figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
+import { heimatListe, useHeimat } from "./heimat.ts";
 
 /** Gebiet des Deutschland-Fahrplans (wie die API-Prüfung); die Karte lässt etwas Rand zum Umsehen. */
 export const DE_GEBIET = { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 };
@@ -294,6 +295,26 @@ export function Karte(p: Props) {
   }, [p.eigenePosition?.lat, p.eigenePosition?.lon]);
   useEffect(() => { if (p.ichZustand) ichMarker.current?.f.zustand(p.ichZustand.zustand, p.ichZustand.farbe); }, [p.ichZustand?.zustand, p.ichZustand?.farbe]);
   useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
+
+  // Heimathalte (0023): kleines Haus, nur auf diesem Gerät; Tipp zeigt den Namen
+  const heimat = useHeimat();
+  const heimatMarker = useRef<Marker[]>([]);
+  useEffect(() => {
+    const setzen = () => {
+      const m = karte.current; if (!m) return;
+      heimatMarker.current.forEach((x) => x.remove());
+      heimatMarker.current = heimatListe(heimat).map(({ platz, halt }) => {
+        const el = document.createElement("button");
+        el.className = "heimat-marker";
+        el.textContent = platz === "temp" ? "🧳" : "🏠";
+        el.setAttribute("aria-label", `Heimathalt ${halt.name}`);
+        el.title = halt.name;
+        return new Marker({ element: el, anchor: "bottom", offset: [0, -2] }).setLngLat([halt.lon, halt.lat]).addTo(m);
+      });
+    };
+    wennBereit(setzen);
+  }, [heimat]);
+  useEffect(() => () => { heimatMarker.current.forEach((x) => x.remove()); }, []);
 
   // Halte und Steige
   useEffect(() => {

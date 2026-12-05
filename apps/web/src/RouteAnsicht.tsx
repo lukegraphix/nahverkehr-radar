@@ -10,6 +10,7 @@ import { herkunft, uhrzeit, VM_NAME } from "./format.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { Aktionsleiste } from "./Aktionen.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
+import { heimatListe, useHeimat } from "./heimat.ts";
 
 export type Ziel = { art: "standort"; lat: number; lon: number } | { art: "ort"; ort: Ort };
 
@@ -50,6 +51,7 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
   const [vorschlaege, setVorschlaege] = useState<Ort[]>([]);
   const [offen, setOffen] = useState(false);
   const id = useRef(`feld-${Math.random().toString(36).slice(2, 8)}`);
+  const heimat = heimatListe(useHeimat());
   useEffect(() => { setText(zielName(wert)); }, [wert]);
   useEffect(() => {
     if (!offen || text.trim().length < 2 || text === zielName(wert)) { setVorschlaege([]); return; }
@@ -73,12 +75,20 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
       )}
       </span>
       {(ortet || gpsFehler) && <p className={`ortfeld-hinweis klein${gpsFehler ? " warn" : ""}`} role="status">{ortet ? "Standort wird bestimmt …" : gpsFehler}</p>}
-      {offen && ((standort || gps) || vorschlaege.length > 0) && (text.length < 2 || vorschlaege.length > 0) && (
+      {offen && ((standort || gps) || heimat.length > 0 || vorschlaege.length > 0) && (text.length < 2 || vorschlaege.length > 0) && (
         <ul className="vorschlaege" id={`${id.current}-liste`} role="listbox">
           {(standort || gps) && text.length < 2 && (
             <li><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => void meinStandort()}>
               <UiSymbol name="standort" groesse={18} /> Mein Standort</button></li>
           )}
+          {text.length < 2 && heimat.map(({ platz, halt }) => (
+            <li key={platz}><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => {
+              onWahl({ art: "ort", ort: { typ: "halt", haltId: null, name: halt.name, zusatz: halt.zusatz, lat: halt.lat, lon: halt.lon, verkehrsmittel: [] } as Ort }); setOffen(false);
+            }}>
+              <span className="vs-heimat" aria-hidden>{platz === "temp" ? "🧳" : "🏠"}</span>
+              <span>{halt.name}{halt.zusatz && <span className="klein"> · {halt.zusatz}</span>}</span>
+            </button></li>
+          ))}
           {vorschlaege.map((o, i) => (
             <li key={`${o.name}-${i}`}><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => { onWahl({ art: "ort", ort: o }); setOffen(false); }}>
               <span className="vs-symbole">{o.typ === "halt" ? o.verkehrsmittel.slice(0, 3).map((v) => <VmSymbol key={v} vm={v} groesse={16} titel={VM_NAME[v]} />) : <UiSymbol name={o.typ === "adresse" ? "route" : "suche"} groesse={16} />}</span>

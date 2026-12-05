@@ -48,12 +48,21 @@ export function zufallsAussehen(): Aussehen {
 const KEY = "radar.figur";
 let aktuell: Aussehen = (() => { try { return { ...STANDARD, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Aussehen>) }; } catch { return { ...STANDARD }; } })();
 const hoerer = new Set<() => void>();
+const aenderung = new Set<() => void>();
+let um: number = (() => { try { return Number(localStorage.getItem(`${KEY}.um`) ?? 0) || 0; } catch { return 0; } })();
 export const aussehen = () => aktuell;
-export function aussehenSetzen(a: Partial<Aussehen>) {
-  aktuell = { ...aktuell, ...a };
-  try { localStorage.setItem(KEY, JSON.stringify(aktuell)); } catch { /* privat */ }
+/** Zeitpunkt der letzten Änderung im Editor (für die Konto-Sicherung). */
+export const aussehenUm = () => um;
+export function aussehenAbonnieren(h: () => void) { aenderung.add(h); return () => { aenderung.delete(h); }; }
+function ablegen(a: Aussehen, zeit: number, lokal: boolean) {
+  aktuell = a; um = zeit;
+  try { localStorage.setItem(KEY, JSON.stringify(aktuell)); localStorage.setItem(`${KEY}.um`, String(um)); } catch { /* privat */ }
   hoerer.forEach((h) => h());
+  if (lokal) aenderung.forEach((h) => h());
 }
+export function aussehenSetzen(a: Partial<Aussehen>) { ablegen({ ...aktuell, ...a }, Date.now(), true); }
+/** Aussehen aus dem Konto übernehmen, wenn es neuer ist. */
+export function aussehenUebernehmen(a: Partial<Aussehen>, zeit: number) { if (zeit > um) ablegen({ ...STANDARD, ...a }, zeit, false); }
 export function useAussehen(): Aussehen {
   return useSyncExternalStore((h) => { hoerer.add(h); return () => { hoerer.delete(h); }; }, aussehen, aussehen);
 }
@@ -146,14 +155,19 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
     </g>
   </g>
+  <g class="f-sport"><ellipse class="f-seil" cx="24" cy="32" rx="19" ry="28" fill="none" stroke="#7c2d12" stroke-width="1.2"/><g class="f-ball"><circle cx="40" cy="54" r="4.2" fill="#f97316" stroke="#1f2937" stroke-width="1"/><path d="M36 54 H44 M40 50 V58" stroke="#1f2937" stroke-width=".6"/></g></g>
   <g class="f-fenster"><rect x="5" y="25" width="38" height="30" rx="5" fill="none" stroke="var(--fz-farbe, #ea580c)" stroke-width="4"/><rect x="3" y="50" width="42" height="10" rx="3" fill="var(--fz-farbe, #ea580c)"/></g>
 </svg>`;
 }
 
 // ---------- Marker / Animation ----------
 const AKTIONEN = ["links", "rechts", "winken", "uhr", "huepfen", "strecken", "winken", "links"] as const;
-export type Aktion = (typeof AKTIONEN)[number];
-const DAUER: Record<Aktion, number> = { links: 1400, rechts: 1400, winken: 1800, uhr: 2000, huepfen: 900, strecken: 1500 };
+/** Sport zu Hause (G2): Grundübungen immer, Seil/Ball/Yoga mit dem passenden Kiez-Teil. */
+export const SPORT = ["hampelmann", "kniebeuge", "joggen", "strecken", "seil", "ball", "yoga"] as const;
+export type Sport = (typeof SPORT)[number];
+export type Aktion = (typeof AKTIONEN)[number] | Sport;
+const ALLE: readonly Aktion[] = [...new Set<Aktion>([...AKTIONEN, ...SPORT])];
+const DAUER: Record<Aktion, number> = { links: 1400, rechts: 1400, winken: 1800, uhr: 2000, huepfen: 900, strecken: 1500, hampelmann: 2400, kniebeuge: 2400, joggen: 2800, seil: 2400, ball: 2400, yoga: 3200 };
 export type Zustand = "frei" | "laufen" | "warten" | "fahrt" | "ankunft";
 
 const PIN_SVG = `<svg viewBox="0 0 32 44" width="30" height="41" aria-hidden="true"><ellipse cx="16" cy="42" rx="7" ry="2" fill="rgb(0 0 0 / .2)"/>
@@ -161,7 +175,7 @@ const PIN_SVG = `<svg viewBox="0 0 32 44" width="30" height="41" aria-hidden="tr
 
 export interface FigurSteuerung { el: HTMLElement; stoppen: () => void; zustand: (z: Zustand, fahrzeugFarbe?: string) => void; aktion: (a: Aktion) => void }
 
-export function figurErzeugen(art: "mensch" | "pin", titel: string): FigurSteuerung {
+export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhause?: () => readonly Sport[] } = {}): FigurSteuerung {
   const el = document.createElement("div");
   el.className = art === "mensch" ? "figur" : "figur-pin";
   el.setAttribute("role", "img");
@@ -176,7 +190,7 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string): FigurSteuer
   let aus: ReturnType<typeof setTimeout> | null = null;
   let zustand: Zustand = "frei";
   const tun = (a: Aktion) => {
-    for (const x of AKTIONEN) el.classList.remove(`fa-${x}`);
+    for (const x of ALLE) el.classList.remove(`fa-${x}`);
     void el.offsetWidth;
     el.classList.add(`fa-${a}`);
     if (aus) clearTimeout(aus);
@@ -185,13 +199,15 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string): FigurSteuer
   // Beim Warten öfter auf die Uhr, beim Fahren und Laufen öfter umschauen
   const auswahl = (): Aktion => {
     const r = Math.random();
+    if (opt.zuhause) { const sp = opt.zuhause(); return r < 0.8 && sp.length ? sp[Math.floor(Math.random() * sp.length)]! : r < 0.9 ? "winken" : "links"; }
     if (zustand === "warten" && r < 0.5) return "uhr";
     if (zustand === "fahrt") return r < 0.45 ? "links" : r < 0.85 ? "rechts" : "winken";
     if (zustand === "laufen") return r < 0.5 ? "links" : "rechts";
     return AKTIONEN[Math.floor(Math.random() * AKTIONEN.length)]!;
   };
   const naechste = () => {
-    timer = setTimeout(() => { if (document.visibilityState === "visible") tun(auswahl()); naechste(); }, 4000 + Math.random() * 5000);
+    const pause = opt.zuhause ? 1800 + Math.random() * 2500 : 4000 + Math.random() * 5000;
+    timer = setTimeout(() => { if (document.visibilityState === "visible") tun(auswahl()); naechste(); }, pause);
   };
   if (!ruhig) { naechste(); setTimeout(() => tun("winken"), 600); }
   el.addEventListener("click", (e) => { e.stopPropagation(); if (!ruhig) tun("winken"); });

@@ -3,21 +3,26 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { useEffect, useRef, useState } from "react";
-import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, type Aussehen } from "./figur.ts";
+import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, type Aussehen, type Sport } from "./figur.ts";
 import { isoWoche, useSpiel, wochenziele } from "./spiel.ts";
+import { spielSyncText } from "./spielSync.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
+import { KiezAnsicht } from "./KiezAnsicht.tsx";
 
 /** Lebendige Figur (gleiche Animationen wie auf der Karte). */
-export function LebendeFigur({ groesse = 1.8 }: { groesse?: number }) {
+export function LebendeFigur({ groesse = 1.8, zuhause }: { groesse?: number; zuhause?: () => readonly Sport[] }) {
   const ref = useRef<HTMLDivElement>(null);
+  const zh = useRef(zuhause);
+  zh.current = zuhause;
+  const mitSport = Boolean(zuhause);
   useEffect(() => {
-    const f = figurErzeugen("mensch", "Deine Figur");
+    const f = figurErzeugen("mensch", "Deine Figur", mitSport ? { zuhause: () => zh.current?.() ?? [] } : {});
     f.el.style.transform = `scale(${groesse})`;
     f.el.style.transformOrigin = "50% 100%";
     ref.current?.appendChild(f.el);
     return () => { f.stoppen(); f.el.remove(); };
-  }, [groesse]);
+  }, [groesse, mitSport]);
   return <div className="lebende-figur" ref={ref} style={{ height: 59 * groesse + 6 }} />;
 }
 
@@ -89,7 +94,9 @@ function Editor({ onFertig }: { onFertig: () => void }) {
 export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const sp = useSpiel();
   const [editor, setEditor] = useState(false);
+  const [kiez, setKiez] = useState(false);
   if (editor) return <Editor onFertig={() => setEditor(false)} />;
+  if (kiez) return <KiezAnsicht onZurueck={() => setKiez(false)} />;
   const kw = isoWoche(new Date());
   const ziele = wochenziele(kw);
   const zaehler = sp.woche.kw === kw ? sp.woche.zaehler : {};
@@ -104,7 +111,10 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
         <div className="pr-werte">
           <span className="pr-funken"><strong>{sp.funken}</strong> Funken ✦</span>
           <span className="klein">{sp.serie.tage >= 1 ? `🔥 Serie: ${sp.serie.tage} ${sp.serie.tage === 1 ? "Tag" : "Tage in Folge"} – morgen weiterfahren` : "Begleite eine Fahrt, um Funken zu sammeln"}</span>
-          <button className="knopf" onClick={() => setEditor(true)}><UiSymbol name="person" groesse={18} /> Figur gestalten</button>
+          <span className="pr-knoepfe">
+            <button className="knopf" onClick={() => setEditor(true)}><UiSymbol name="person" groesse={18} /> Figur gestalten</button>
+            <button className="knopf" onClick={() => setKiez(true)}>🏠 Mein Kiez</button>
+          </span>
         </div>
       </div>
       <h3 className="pr-titel">Wochenziele</h3>
@@ -133,7 +143,7 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
           <ul className="pr-verlauf">{[...sp.verlauf].reverse().slice(0, 8).map((v, i) => <li key={i}><strong>+{v.plus}</strong> {v.grund}</li>)}</ul>
         </>
       )}
-      <p className="klein einst-hinweis">Funken gibt es nur, wenn GPS bestätigt, dass du wirklich mitfährst – und „Pünktlich“ zählt genauso viel wie „Verspätet“. Dein Fortschritt liegt auf diesem Gerät.</p>
+      <p className="klein einst-hinweis">Funken gibt es nur, wenn GPS bestätigt, dass du wirklich mitfährst – und „Pünktlich“ zählt genauso viel wie „Verspätet“. {spielSyncText()}</p>
     </section>
   );
 }

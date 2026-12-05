@@ -3,7 +3,7 @@
  * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { abmelden, antworten, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
+import { abmelden, antworten, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, kontoSpielEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
 import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
 import { KAT_NAME } from "./Meldungen.tsx";
 import { Logo } from "./Logo.tsx";
@@ -11,6 +11,7 @@ import { UiSymbol } from "./symbole.tsx";
 import { uhrzeit } from "./format.ts";
 import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.ts";
 import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
+import { spielAbgleichen } from "./spielSync.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
@@ -33,6 +34,29 @@ function FahrtenSichern() {
             einstellungSetzen({ fahrtenSync: false });
             try { const r = await kontoFahrtenEntfernen(); setHinweis(`Aus. ${r.entfernt} ${r.entfernt === 1 ? "Kopie" : "Kopien"} im Konto gelöscht – die Fahrten bleiben auf diesem Gerät.`); }
             catch { setHinweis("Aus. Kopien im Konto konnten gerade nicht gelöscht werden – bitte später erneut ein- und ausschalten."); }
+          }} />
+        </div>
+      </div>
+      {hinweis && <p className="klein einst-hinweis" role="status">{hinweis}</p>}
+    </>
+  );
+}
+
+/** Opt-in: Funken, Stempel, Kiez und Figur mit dem Konto sichern (0023). Heimathalte bleiben auf dem Gerät. */
+function SpielSichern() {
+  const e = useEinstellungen();
+  const [hinweis, setHinweis] = useState<string | null>(null);
+  return (
+    <>
+      <div className="einst-zeile">
+        <div className="einst-text"><span>Mein Radar mit Konto sichern</span><span className="klein">Funken, Stempelheft, Kiez und Figur – auch auf anderen Geräten. Heimathalte bleiben nur auf diesem Gerät.</span></div>
+        <div className="einst-wert">
+          <Schalter label="Mein Radar mit Konto sichern" an={e.spielSync} onChange={async (b) => {
+            setHinweis(null);
+            if (b) { einstellungSetzen({ spielSync: true }); await spielAbgleichen(); setHinweis("An. Dein Fortschritt ist gesichert."); return; }
+            einstellungSetzen({ spielSync: false });
+            try { await kontoSpielEntfernen(); setHinweis("Aus. Kopie im Konto gelöscht – dein Fortschritt bleibt auf diesem Gerät."); }
+            catch { setHinweis("Aus. Die Kopie im Konto konnte gerade nicht gelöscht werden – bitte später erneut ein- und ausschalten."); }
           }} />
         </div>
       </div>
@@ -237,6 +261,7 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
         <div className="einst-wert"><button className="knopf" onClick={async () => { await abmelden().catch(() => {}); await kontoAktualisieren(); }}>Abmelden</button></div>
       </div>
       <FahrtenSichern />
+      <SpielSichern />
       {betreiber && <button className="einst-link" onClick={onModeration}><UiSymbol name="melden" groesse={18} /> Fahrgastmeldungen beantworten <UiSymbol name="rechts" groesse={16} /></button>}
       {mod && (
         <>
