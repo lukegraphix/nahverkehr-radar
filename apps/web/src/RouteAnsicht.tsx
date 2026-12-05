@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
 import { ApiFehler, orte, reisen, type MeldungKurz } from "./api.ts";
 import { HinweisBox, HinweisMarken, useMeldungen } from "./Hinweise.tsx";
+import { kartenBereich, kartenZeigen } from "./kartenfokus.ts";
+import { dekodiere } from "./polyline.ts";
 import { merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { einstellungen } from "./einstellungen.ts";
 import { herkunft, uhrzeit, VM_NAME } from "./format.ts";
@@ -89,6 +91,15 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
   );
 }
 
+/** Ortsname als Knopf: zeigt den Ort auf der Karte (Ring + Name). */
+export function OrtKnopf({ name, lat, lon }: { name: string; lat: number; lon: number }) {
+  return (
+    <button className="orts-knopf" onClick={() => kartenZeigen(lat, lon, name)} aria-label={`${name} auf der Karte zeigen`}>
+      <span>{name}</span><UiSymbol name="karte" groesse={15} />
+    </button>
+  );
+}
+
 const BEWERTUNG: Record<Reise["bewertung"], { text: string; klasse: string }> = {
   sicher: { text: "Umstiege entspannt", klasse: "ok" },
   knapp: { text: "Umstieg knapp", klasse: "knapp" },
@@ -142,6 +153,8 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, on
             <li key={i} className="abschnitt fuss">
               <details>
                 <summary><VmSymbol vm="fuss" groesse={20} /><span><strong>{a.dauerMin} min zu Fuß</strong>{a.distanzM ? ` · ${a.distanzM} m` : ""} → {a.nach.name}</span></summary>
+                <button className="knopf fussweg-karte" onClick={() => kartenBereich(a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [[a.von.lon, a.von.lat], [a.nach.lon, a.nach.lat]], `Fußweg zu ${a.nach.name}`)}>
+                  <UiSymbol name="karte" groesse={18} /> Weg auf der Karte zeigen</button>
                 <ol className="anweisungen">
                   {a.anweisungen.map((w, k) => <li key={k}><span>{w.text}</span>{w.distanzM > 0 && <span className="klein">{w.distanzM} m</span>}</li>)}
                 </ol>
@@ -153,10 +166,10 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, on
           <li key={i} className={`abschnitt fahrt vm-rand-${a.verkehrsmittel}`}>
             <div className="ab-kopf"><LinienMarke vm={a.verkehrsmittel} linie={a.linie} /> <span>Richtung {a.richtung}</span>
               <button className="link" onClick={() => onFahrt(a.fahrtId)}>Verlauf</button></div>
-            <div className="ab-zeile"><strong>{uhrzeit(a.einstieg.zeit.geplant)}</strong> {a.einstieg.name}{a.einstieg.steig && <span className="steig"> · Gl./Steig {a.einstieg.steig}</span>}</div>
+            <div className="ab-zeile"><strong>{uhrzeit(a.einstieg.zeit.geplant)}</strong> <OrtKnopf name={a.einstieg.name} lat={a.einstieg.lat} lon={a.einstieg.lon} />{a.einstieg.steig && <span className="steig"> · Gl./Steig {a.einstieg.steig}</span>}</div>
             <div className="klein">{a.zwischenhalte.length ? `${a.zwischenhalte.length} Zwischenhalte · ` : ""}{herkunft(a.einstieg.zeit, jetzt)}{a.ausfall && <strong className="warn"> · fällt aus</strong>}</div>
             <HinweisBox offiziell={a.hinweise} fahrgast={meldungen[a.fahrtId]} titel={a.linie} />
-            <div className="ab-zeile"><strong>{uhrzeit(a.ausstieg.zeit.geplant)}</strong> {a.ausstieg.name}{a.ausstieg.steig && <span className="steig"> · Gl./Steig {a.ausstieg.steig}</span>}</div>
+            <div className="ab-zeile"><strong>{uhrzeit(a.ausstieg.zeit.geplant)}</strong> <OrtKnopf name={a.ausstieg.name} lat={a.ausstieg.lat} lon={a.ausstieg.lon} />{a.ausstieg.steig && <span className="steig"> · Gl./Steig {a.ausstieg.steig}</span>}</div>
             {umstieg && (
               <div className={`umstieg ${BEWERTUNG[umstieg.bewertung].klasse}`}>
                 Umstieg: {umstieg.zeitMin} min, davon {umstieg.fussMin} min Weg → {umstieg.pufferMin >= 0 ? `${umstieg.pufferMin} min Puffer` : `${-umstieg.pufferMin} min zu wenig`}

@@ -6,6 +6,7 @@ import { OrtFeld, ReiseDetail, wegpunkt, type Ziel } from "./RouteAnsicht.tsx";
 import { Aktionsleiste } from "./Aktionen.tsx";
 import { ereignisText, herkunft, minutenBis, uhrzeit, verspaetungMin, VM_NAME } from "./format.ts";
 import { MeldenBereich } from "./Meldungen.tsx";
+import { kartenZeigen } from "./kartenfokus.ts";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 
 export function LinienMarke({ vm, linie }: { vm: Verkehrsmittel; linie: string }) {
@@ -124,8 +125,9 @@ export function FahrtAnsicht({ f, onZurueck, jetzt, einstiegHaltId, standort, on
           <li key={`${h.halt.id}-${i}`} className={`${i < naechster ? "vorbei" : ""}${i === naechster ? " naechster" : ""}${h.haltEntfaellt ? " entfaellt" : ""}`}
 >
             <span className="punkt" aria-hidden />
-            <span className="hname">{h.halt.name}{h.halt.steig && <span className="klein"> · Steig {h.halt.steig}</span>}
-              {h.haltEntfaellt && <strong className="warn"> · Halt entfällt</strong>}</span>
+            <button className="hname orts-knopf" onClick={() => kartenZeigen(h.halt.lat, h.halt.lon, h.halt.name)} aria-label={`${h.halt.name} auf der Karte zeigen`}>
+              <span>{h.halt.name}{h.halt.steig && <span className="klein"> · Steig {h.halt.steig}</span>}
+              {h.haltEntfaellt && <strong className="warn"> · Halt entfällt</strong>}</span><UiSymbol name="karte" groesse={16} /></button>
             <span className="hzeit">{h.ankunft && <>an {uhrzeit(h.ankunft.geplant)}<br /></>}{h.abfahrt && <>ab {uhrzeit(h.abfahrt.geplant)}</>}
               {nehmen && !plan && i > Math.max(einstiegIndex, naechster - 1) && <button className="aussteigen" onClick={() => void planen({ ausstiegHaltId: h.halt.id })}>Hier aussteigen</button>}</span>
           </li>

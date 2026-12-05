@@ -82,6 +82,7 @@ const UI: Record<string, string> = {
   hoch: `<path d="M6 15l6-6 6 6"/>`,
   runter: `<path d="M6 9l6 6 6-6"/>`,
   vergroessern: `<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>`,
+  karte: `<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>`,
   melden: `<path d="M4 10v4h3l7 4V6L7 10z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5M20 7.5a7 7 0 0 1 0 9"/>`,
   person: `<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>`,
   schild: `<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>`,

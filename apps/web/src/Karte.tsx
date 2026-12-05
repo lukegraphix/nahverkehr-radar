@@ -9,6 +9,8 @@ import { fahrzeuge as ladeFahrzeuge } from "./api.ts";
 import { aktuellePositionen, vorbereiten, type VorbereiteterAbschnitt } from "./fahrzeuge.ts";
 import { kartenstil } from "./kartenstil.ts";
 import { istDunkel } from "./einstellungen.ts";
+import type { Fokus } from "./kartenfokus.ts";
+import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
 import { dekodiere } from "./polyline.ts";
 import { kartenbildSvg, VM_FARBE } from "./symbole.tsx";
 
@@ -30,6 +32,8 @@ interface Props {
   eigenePosition?: { lat: number; lon: number; genauigkeitM: number } | null;
   /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
   kamera?: { art: "strecke" | "ich"; n: number } | null;
+  /** Haltestelle/Bereich aus einer Liste zeigen (kartenfokus.ts). */
+  fokus?: Fokus | null;
   /** Meldet, ob die Karte der eigenen Position folgt (endet, sobald der Nutzer die Karte verschiebt). */
   onFolgen?: (folgt: boolean) => void;
   /** Dunkles Kartenthema (Einstellungen). */
@@ -87,10 +91,17 @@ async function bilderLaden(m: MlMap) {
     img.onerror = () => ok();
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   });
-  await Promise.all(ALLE_VERKEHRSMITTEL.flatMap((vm) => [
-    laden(`halt-${vm}`, kartenbildSvg(vm, "kreis", 64), 64),
-    laden(`fz-${vm}`, kartenbildSvg(vm, "fahrzeug", 72), 72),
-  ]));
+  const laden2 = (name: string, svg: string, b: number, h: number) => new Promise<void>((ok) => {
+    const img = new Image(b, h);
+    img.onload = () => { if (!m.hasImage(name)) m.addImage(name, img, { pixelRatio: 2 }); ok(); };
+    img.onerror = () => ok();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+  await Promise.all([
+    ...ALLE_VERKEHRSMITTEL.map((vm) => laden(`halt-${vm}`, kartenbildSvg(vm, "kreis", 64), 64)),
+    // Fahrzeuge als Seitenansicht je Typ (ICE, IC, RE, RB, S, U, Tram, Bus, SEV, Fähre …)
+    ...ALLE_FAHRZEUGTYPEN.map((t) => laden2(`fz-${t}`, fahrzeugSvg(t, 160), 160, 80)),
+  ]);
 }
 
 export function Karte(p: Props) {
@@ -111,7 +122,7 @@ export function Karte(p: Props) {
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("load", async () => {
       await bilderLaden(m);
-      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich"]) m.addSource(q, { type: "geojson", data: LEER });
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus"]) m.addSource(q, { type: "geojson", data: LEER });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
       m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
@@ -149,9 +160,9 @@ export function Karte(p: Props) {
       m.addLayer({
         id: "fahrzeuge", type: "symbol", source: "fahrzeuge", minzoom: 12,
         layout: {
-          "icon-image": ["concat", "fz-", ["get", "vm"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.42, 16, 0.6],
+          "icon-image": ["concat", "fz-", ["get", "typ"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 15, 0.75, 17, 0.95],
           "icon-allow-overlap": true, "text-field": ["get", "linie"], "text-font": ["Noto Sans Bold"], "text-size": 11,
-          "text-offset": [0, 1.45], "text-anchor": "top", "text-optional": true,
+          "text-offset": ["interpolate", ["linear"], ["zoom"], 12, ["literal", [0, 1.1]], 17, ["literal", [0, 1.9]]], "text-anchor": "top", "text-optional": true,
         },
         paint: { "text-color": ["get", "farbe"], "text-halo-color": "#ffffff", "text-halo-width": 2, "icon-opacity": 0.95 },
       });
@@ -159,6 +170,9 @@ export function Karte(p: Props) {
         id: "ich-genauigkeit", type: "circle", source: "ich",
         paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 10, ["/", ["get", "genauigkeit"], 150], 20, ["*", ["get", "genauigkeit"], 6]], "circle-color": "#2563eb", "circle-opacity": 0.12 },
       });
+      // Gewählte Haltestelle: großer Ring + Name, bis etwas anderes gewählt wird
+      m.addLayer({ id: "fokus-ring", type: "circle", source: "fokus", paint: { "circle-radius": 18, "circle-color": "#f59e0b", "circle-opacity": 0.25, "circle-stroke-color": "#f59e0b", "circle-stroke-width": 3 } });
+      m.addLayer({ id: "fokus-name", type: "symbol", source: "fokus", layout: { "text-field": ["get", "name"], "text-size": 14, "text-offset": [0, -1.9], "text-anchor": "bottom", "text-font": ["Noto Sans Bold"], "text-allow-overlap": true }, paint: { "text-color": "#92400e", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
       m.addLayer({ id: "ich", type: "circle", source: "ich", paint: { "circle-radius": 8, "circle-color": "#2563eb", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
       m.on("click", "halte", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
@@ -299,6 +313,7 @@ export function Karte(p: Props) {
       }
       folgen.current = false;
       rueck.current.onFolgen?.(false);
+      (m.getSource("fokus") as GeoJSONSource | undefined)?.setData(LEER);
       const b = new LngLatBounds();
       const r = rueck.current.reise, f = rueck.current.fahrt;
       if (r) r.abschnitte.forEach((a) => {
@@ -312,6 +327,30 @@ export function Karte(p: Props) {
       if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 600, maxZoom: 16 });
     });
   }, [p.kamera?.n]);
+
+  // „Auf der Karte zeigen“: Haltestelle anfliegen bzw. Bereich (Fußweg) einpassen, Ring + Name setzen
+  useEffect(() => {
+    const m = karte.current;
+    const f = p.fokus;
+    if (!m || !f) return;
+    wennBereit(() => {
+      folgen.current = false;
+      rueck.current.onFolgen?.(false);
+      const src = m.getSource("fokus") as GeoJSONSource | undefined;
+      if (f.art === "punkt") {
+        src?.setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: { name: f.name }, geometry: { type: "Point", coordinates: [f.lon, f.lat] } }] });
+        m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+        m.easeTo({ center: [f.lon, f.lat], zoom: Math.max(m.getZoom(), 16), padding: kartenRand(), duration: 700 });
+      } else {
+        src?.setData(LEER);
+        const b = new LngLatBounds();
+        f.punkte.forEach((q) => b.extend(q));
+        einpassen(m, b, { padding: kartenRand(), duration: 700, maxZoom: 18 });
+      }
+    });
+  }, [p.fokus?.n]);
+  // Ring entfernen, wenn eine andere Fahrt/Reise angezeigt wird
+  useEffect(() => { wennBereit(() => (karte.current?.getSource("fokus") as GeoJSONSource | undefined)?.setData(LEER)); }, [p.fahrt?.fahrtId, p.reise?.id]);
 
   // Position folgen
   useEffect(() => {
@@ -349,7 +388,7 @@ export function Karte(p: Props) {
       src.setData({
         type: "FeatureCollection",
         features: jetzt.map(({ v, pos }) => ({
-          type: "Feature", properties: { fahrtId: v.a.fahrtId, linie: v.a.linie, vm: v.a.verkehrsmittel, farbe: VM_FARBE[v.a.verkehrsmittel] },
+          type: "Feature", properties: { fahrtId: v.a.fahrtId, linie: v.a.linie, vm: v.a.verkehrsmittel, typ: fahrzeugTyp(v.a.verkehrsmittel, v.a.linie), farbe: VM_FARBE[v.a.verkehrsmittel] },
           geometry: { type: "Point", coordinates: pos },
         })),
       });

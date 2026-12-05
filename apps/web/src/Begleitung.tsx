@@ -13,6 +13,7 @@ import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
+import { OrtKnopf } from "./RouteAnsicht.tsx";
 
 type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
 
@@ -272,7 +273,9 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         )}
         {naechste?.art === "fahrt" && phase !== "beendet" && (
           <span className="naechste">
-            <LinienMarke vm={naechste.verkehrsmittel} linie={naechste.linie} /> {phase === "fahrt" ? `bis ${naechste.ausstieg.name} (an ${uhrzeit(naechste.ausstieg.zeit.geplant)})` : `ab ${naechste.einstieg.name} um ${uhrzeit(naechste.einstieg.zeit.erwartet ?? naechste.einstieg.zeit.geplant)}${naechste.einstieg.steig ? `, Gl./Steig ${naechste.einstieg.steig}` : ""}`}
+            <LinienMarke vm={naechste.verkehrsmittel} linie={naechste.linie} /> {phase === "fahrt"
+              ? <>bis <OrtKnopf name={naechste.ausstieg.name} lat={naechste.ausstieg.lat} lon={naechste.ausstieg.lon} /> (an {uhrzeit(naechste.ausstieg.zeit.geplant)})</>
+              : <>ab <OrtKnopf name={naechste.einstieg.name} lat={naechste.einstieg.lat} lon={naechste.einstieg.lon} /> um {uhrzeit(naechste.einstieg.zeit.erwartet ?? naechste.einstieg.zeit.geplant)}{naechste.einstieg.steig ? `, Gl./Steig ${naechste.einstieg.steig}` : ""}</>}
           </span>
         )}
         {phase === "fussweg" && <span className="klein">Gehzeit {gehMin !== null ? `${gehMin} min (geroutet ab deinem Standort)` : `${gehAnnahme} min (geplant)`} + {zugangMin} min Zugang + {reserveMin} min Reserve</span>}

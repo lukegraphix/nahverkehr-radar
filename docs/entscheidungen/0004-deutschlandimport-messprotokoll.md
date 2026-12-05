@@ -156,6 +156,47 @@ python3 -I -m unittest discover -s tests/worker -v
 
 ## 10. Nächste Arbeit
 1. **Betreiber:** Kapazität des Live-Servers bestätigen, sobald ein Zugang für Paket 6 besteht (A4).
-2. **Paket 1 Rest:** Update mit dem nächsten gtfs.de-Stand messen (wiederverwendete OSM-Teile, Dauer, RAM).
+2. ~~Paket 1 Rest: Update messen~~ – erledigt 05.12.2026, siehe Abschnitt 11.
 3. **Paket 2:** API über MOTIS (`stoptimes`, `plan`, `geocode`) mit Fernverkehrserkennung über die Gattung, Haltestellen-Zuordnung über Name + Koordinate, DBF-Adapter für RE/RB-Echtzeit.
 4. **Echtzeit:** Lizenzliste je Betreiber für den gtfs.de-Strom erstellen, danach als zuschaltbare Quelle mit Positivliste anbinden.
+
+## 11. Update-Pfad (gemessen 05.12.2026) ✅
+Termin aus Paket 1: Ist ein neuer gtfs.de-Stand da, wird der echte Update-Pfad gemessen.
+- **Prüfung per HEAD** (10:00): `Last-Modified: Sat, 05 Dec 2026 02:43:24 GMT`, 370.431.465 Byte, neuer als 28.11.2026.
+- **Download:** 55 s nach `~/radar-data/downloads/gtfs-de-full-20261205.zip` (sha256 `44726700bdc3051e…`), ZIP-Test ohne Fehler.
+- **Neuer Stand `20261205-gtfsde`:** OSM gleich (`germany-20261204.osm.pbf`), Basis `20261204-gtfsde`, neue Option `BASIS=` in `infra/router/import.sh`. Die Basis wird echt kopiert (`cp -a --reflink=auto`), keine Hardlinks, weil MOTIS Dateien neu schreibt und sonst den aktiven Stand verändern würde. Der Router war während des Imports gestoppt (RAM).
+
+| Schritt | erster Import (04.12.) | Update (05.12.) |
+|---|---|---|
+| Kopie der Basis | – | 80 s |
+| Prüfung (Profil + Mindestwerte) | bestanden | bestanden (u. a. IC 25, Gültigkeit bis 04.01.2027) |
+| OSM, Straßenrouting (osr), Kacheln | ca. 12 min | **übersprungen** (Hash in `data/meta` unverändert) |
+| Fahrplan, Ortssuche, Zuordnung, Fußwege | ca. 2,5 min | ca. 2,5 min |
+| Linienverläufe (`route_shapes`) | 43:32 min | **11:40 min** (Cache `routed_shapes_cache.mdb` aus der Basis) |
+| **MOTIS gesamt** | **56:57 min** | **14:31 min** |
+| Spitzen-RAM (RSS) | 10,5 GB | 10,3 GB (Grenze 11 GB) |
+| Platte `data/` | 23 GB | 25 GB |
+| Haltestellenindex (`halte-import`) | – | 288 s, 692.589 Halte |
+| Bahnsteige (OSM, unverändert) | Import | per SQL vom Vorstand übernommen, 12.607 |
+| Router bereit nach Neustart | 6,2 s | 11 s (inkl. Image-Neubau) |
+| Smoke-Test | bestanden | bestanden |
+
+- **Fehler beim ersten Start und Behebung:** MOTIS hat den `server:`-Block diesmal an den **Anfang** von `data/config.yml` geschrieben. Das Startskript des Containers löschte „ab `server:` bis Dateiende“ und damit die ganze Konfiguration. Der Router lief dann mit 72 MB ohne Daten (alle API-Pfade 404, Healthcheck trotzdem grün). Behebung: Nur der `server:`-Block wird entfernt, egal an welcher Stelle (`awk`), und ohne `timetable:` bricht der Start ab (`infra/router/container/entrypoint.sh`).
+- **Ausfallzeit für Nutzer:** Router aus von 10:04 bis 10:28 (Import 14:31 min, Haltindex 4:48 min, Fehlersuche). Ohne den Startfehler etwa 21 min. Auf dem Live-Server (Paket 6) läuft der Import auf dem Entwicklungsrechner, der fertige Stand kommt per rsync. Dort entfällt die Ausfallzeit bis auf den Neustart (≈ 10 s).
+- **Platz:** zwei Stände (aktiv + vorher) 48 GB, danach 83 GB frei. Rücksprung bleibt `infra/router/aktivieren.sh --zurueck` + `radar-worker aktivieren 20261204-gtfsde` + `docker compose restart router`.
+- **Offen:** Router- und Haltindex-Umschaltung zu einem Befehl zusammenfassen. Den Healthcheck des Routers um eine echte API-Abfrage ergänzen, damit „gesund ohne Daten“ auffällt.
+
+### Befehle Update
+```bash
+curl -sI -L https://download.gtfs.de/germany/free/latest.zip | grep -i last-modified
+curl -sS --fail -L -R -o ~/radar-data/downloads/gtfs-de-full-<datum>.zip https://download.gtfs.de/germany/free/latest.zip
+docker compose stop router
+systemd-run --user --unit=radar-import-<stand> --working-directory=$PWD --collect --setenv=BASIS=<vorstand> \
+  bash infra/router/import.sh <stand> ~/radar-data/downloads/germany-<osm-datum>.osm.pbf ~/radar-data/downloads/gtfs-de-full-<datum>.zip
+# Haltindex (Node-Container, DATABASE_URL aus .env), Bahnsteige übernehmen
+docker run --rm --network host --user 1000:1000 --env-file <(grep ^DATABASE_URL= .env) -e HOME=/tmp -v $PWD:/w -v $S:$S:ro -w /w node:24-bookworm-slim \
+  node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import <stand> $S/gtfs.zip --profil $S/gtfs-profil.json
+docker compose exec -T db psql -U radar -d radar -c "INSERT INTO bahnsteig (snapshot, osm_id, ref, name, geom) SELECT '<stand>', osm_id, ref, name, geom FROM bahnsteig WHERE snapshot = '<vorstand>'"
+infra/router/aktivieren.sh <stand> && docker compose run --rm worker node_modules/.bin/tsx apps/worker/src/cli.ts aktivieren <stand>
+docker compose up -d router && python3 -I infra/router/smoke.py
+```

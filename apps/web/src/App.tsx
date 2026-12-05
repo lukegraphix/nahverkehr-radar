@@ -14,6 +14,7 @@ import { altbestandUebernehmen, begleitungBeenden, type FahrtSuche } from "./fah
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
+import { useKartenFokus } from "./kartenfokus.ts";
 
 type Tab = "radar" | "route" | "fahrten" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
@@ -97,6 +98,9 @@ export function App() {
   const [routeFokus, setRouteFokus] = useState(0);
   const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
   const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
+  const fokus = useKartenFokus();
+  // „Auf der Karte zeigen“: großes Panel auf mittlere Höhe, damit die Karte sichtbar ist (Folge eines Tipps, kein Automatismus)
+  useEffect(() => { if (fokus) setPanel((p) => (p === "gross" ? "auf" : p)); }, [fokus?.n]);
   const [folgt, setFolgt] = useState(false);
   useEffect(() => { altbestandUebernehmen(begleitung); }, []);
   const konto = useKonto();
@@ -240,7 +244,7 @@ export function App() {
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} onFolgen={setFolgt} dunkel={dunkel}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => { if (tab !== "radar") return; setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null); }}
         onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); oeffnen(); }}
         onFahrt={(id) => { setFahrtEinstieg(null); setFahrtId(id); oeffnen(); }}

@@ -7,6 +7,9 @@
 #   RADAR_DATA       Wurzel der Datenstände (Standard: ~/radar-data)
 #   MOTIS_DIR        entpacktes MOTIS-Release (Standard: $RADAR_DATA/motis/v2.11.4)
 #   IMPORT_MEM_MAX   harte RAM-Grenze für den Import (Standard: 11G), schützt andere Dienste auf dem Host
+#   BASIS            optional: vorhandener Stand, dessen data/ vorher KOPIERT wird (keine Hardlinks – MOTIS schreibt
+#                    Dateien neu und würde sonst den aktiven Stand verändern). MOTIS überspringt dann Schritte,
+#                    deren Eingaben (Hash in data/meta) unverändert sind, z. B. OSM, Straßenrouting, Kacheln.
 #
 # Ergebnis: $RADAR_DATA/snapshots/<stand-name>/ mit data/, import.log, messung.txt
 # Der Stand wird NICHT aktiviert; das macht infra/router/aktivieren.sh nach der Prüfung.
@@ -24,6 +27,13 @@ ziel=$RADAR_DATA/snapshots/$name
 if [[ -e $ziel/data ]]; then echo "Stand $name existiert bereits" >&2; exit 1; fi
 mkdir -p "$ziel"
 cd "$ziel"
+kopie_sek=0
+if [[ -n ${BASIS:-} ]]; then
+  [[ -d $RADAR_DATA/snapshots/$BASIS/data ]] || { echo "Basis $BASIS fehlt" >&2; exit 1; }
+  t0=$(date +%s)
+  cp -a --reflink=auto "$RADAR_DATA/snapshots/$BASIS/data" data
+  kopie_sek=$(( $(date +%s) - t0 ))
+fi
 ln -sfn "$osm" germany.osm.pbf
 ln -sfn "$gtfs" gtfs.zip
 ln -sfn "$MOTIS_DIR/tiles-profiles" tiles-profiles
@@ -36,6 +46,7 @@ cp "$repo/infra/router/config.de.yml" config.yml
   echo "osm=$osm $(stat -c %s "$osm") Byte"
   echo "gtfs=$gtfs $(stat -c %s "$gtfs") Byte $(sha256sum "$gtfs" | cut -c1-16)"
   echo "mem_max=$IMPORT_MEM_MAX"
+  echo "basis=${BASIS:--} kopie_sek=$kopie_sek"
 } > messung.txt
 
 # Fahrplan vor dem teuren Import profilieren und gegen Mindestwerte prüfen.

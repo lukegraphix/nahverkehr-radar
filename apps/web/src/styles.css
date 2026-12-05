@@ -451,3 +451,17 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .mod-knoepfe { display: flex; gap: 0.4rem; flex: none; }
 .antwort-feld { flex-basis: 100%; display: grid; gap: 0.35rem; }
 .antwort-feld textarea { font: inherit; padding: 0.6rem; border-radius: 12px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); resize: vertical; }
+
+/* „Auf der Karte zeigen“: Ortsnamen als Knöpfe mit Stecknadel */
+.orts-knopf { display: inline-flex; align-items: center; gap: 0.25rem; border: 0; background: none; padding: 0.1rem 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--akzent) 45%, transparent); text-underline-offset: 3px; min-height: 32px; }
+.orts-knopf .ui-symbol { color: var(--akzent); flex: none; }
+.orts-knopf:active { opacity: 0.6; }
+.verlauf .hname.orts-knopf { justify-content: space-between; width: 100%; text-decoration: none; min-height: 40px; padding: 0.15rem 0.3rem; margin: -0.15rem -0.3rem; border-radius: 8px; }
+.verlauf .hname.orts-knopf:hover, .verlauf .hname.orts-knopf:focus-visible { background: var(--hg2); }
+.verlauf .hname.orts-knopf .ui-symbol { opacity: 0.6; }
+.fussweg-karte { margin: 0.4rem 0; min-height: 44px; }
+.legende-titel { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; }
+.legende-fahrzeuge { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.35rem 0.6rem; }
+.legende-fahrzeuge li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
+.legende-fahrzeuge img { flex: none; }

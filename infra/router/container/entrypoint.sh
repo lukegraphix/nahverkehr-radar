@@ -10,6 +10,9 @@ for f in /data/*; do
   case "$(basename "$f")" in config.yml|logs) ;; *) ln -s "$f" "/run/motis/data/$(basename "$f")" ;; esac
 done
 mkdir -p /run/motis/data/logs
-sed '/^server:/,$d' /data/config.yml > /run/motis/data/config.yml
+# Nur den server:-Block entfernen, egal an welcher Stelle er steht (MOTIS schreibt ihn je nach Lauf
+# an den Anfang oder ans Ende – 05.12.2026: am Anfang, „bis Dateiende löschen“ entfernte die ganze Konfiguration).
+awk '/^[^[:space:]#][^:]*:/ { im_server = ($0 ~ /^server:/) } !im_server' /data/config.yml > /run/motis/data/config.yml
+grep -q '^timetable:' /run/motis/data/config.yml || { echo "config.yml ohne timetable – Abbruch" >&2; exit 1; }
 printf 'server:\n  host: 0.0.0.0\n  port: 8080\n  web_folder: /opt/motis/ui\n' >> /run/motis/data/config.yml
 exec /opt/motis/motis server -d /run/motis/data

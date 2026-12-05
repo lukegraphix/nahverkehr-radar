@@ -6,6 +6,7 @@ import { setzen, useEinstellungen, type Thema } from "./einstellungen.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { kartenbildSvg, UiSymbol } from "./symbole.tsx";
 import { Logo } from "./Logo.tsx";
+import { ALLE_FAHRZEUGTYPEN, FAHRZEUG_NAME, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
 
 function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
   return <section className="einst-gruppe"><h2>{titel}</h2><div className="einst-karte">{children}</div></section>;
@@ -83,12 +84,19 @@ export function EinstellungenAnsicht({ konto }: { konto?: ReactNode }) {
               <tr key={v}>
                 <td>{VM_NAME[v]}</td>
                 <td><img alt="" width={28} height={28} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(kartenbildSvg(v, "kreis", 64))}`} /></td>
-                <td><img alt="" width={30} height={30} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(kartenbildSvg(v, "fahrzeug", 72))}`} /></td>
+                <td><img alt="" width={48} height={24} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fahrzeugSvg(fahrzeugTyp(v, { fernzug: "ICE", regionalzug: "RE", s_bahn: "S1", u_bahn: "U2", tram: "11", bus: "800", faehre: "F1", seilbahn: "", sonstiges: "" }[v]), 96))}`} /></td>
                 <td><LinienMarke vm={v} linie={{ fernzug: "ICE 28", regionalzug: "RE10", s_bahn: "S1", u_bahn: "U2", tram: "11", bus: "800", faehre: "F1", seilbahn: "", sonstiges: "" }[v]} /></td>
               </tr>
             ))}
           </tbody>
         </table>
+        <h3 className="legende-titel">Fahrzeuge auf der Karte</h3>
+        <ul className="legende-fahrzeuge">
+          {ALLE_FAHRZEUGTYPEN.filter((t) => t !== "sonstig").map((t) => (
+            <li key={t}><img alt="" width={64} height={32} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fahrzeugSvg(t, 128))}`} /><span>{FAHRZEUG_NAME[t]}</span></li>
+          ))}
+        </ul>
+        <p className="klein">Position nach Fahrplan bzw. Prognose zwischen zwei Halten – keine GPS-Ortung der Fahrzeuge.</p>
         <ul className="legende-weiteres">
           <li><span className="leg-linie fuss" /> Fußweg</li>
           <li><span className="leg-linie fahrt" /> Fahrt (Farbe = Verkehrsmittel), gestrichelt = Verlauf nur geschätzt</li>
