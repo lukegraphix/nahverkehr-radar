@@ -59,7 +59,7 @@ export class KiezBesuche {
     return r.rows.map((z) => ({ id: z.oeffentlich_id, haltName: z.halt_name, lat: z.lat, lon: z.lon, spitzname: z.spitzname, figur: z.figur, teile: z.teile, sortiment: z.sortiment }));
   }
 
-  async kaufen(kaeufer: string, kiezId: string, produkt: string, menge = 1):
+  async kaufen(kaeufer: string, kiezId: string, produkt: string, menge = 1, besucher: { spitzname: string; figur: unknown } | null = null):
     Promise<{ ok: true; preis: number; menge: number; handel: boolean; haltName: string; lat: number; lon: number } | { ok: false; grund: string }> {
     const c = await this.db.connect();
     try {
@@ -79,7 +79,8 @@ export class KiezBesuche {
       const e = (await c.query<{ s: number }>("SELECT coalesce(sum(preis), 0)::int s FROM kiez_verkauf WHERE verkaeufer = $1 AND um > now() - interval '24 hours'", [k.konto_id])).rows[0]!.s;
       if (e + preis > KIEZ_GRENZEN.einnahmenJeTag) { await c.query("ROLLBACK"); return { ok: false, grund: "Dieser Stand ist für heute ausverkauft" }; }
       // Je Stück eine Zeile (Abholen zählt verkaufte Handelsware stückweise)
-      for (let i = 0; i < menge; i++) await c.query("INSERT INTO kiez_verkauf (verkaeufer, kaeufer, produkt, preis, handel) VALUES ($1, $2, $3, $4, $5)", [k.konto_id, kaeufer, produkt, i === 0 ? preis : 0, Boolean(p.handel)]);
+      for (let i = 0; i < menge; i++) await c.query("INSERT INTO kiez_verkauf (verkaeufer, kaeufer, produkt, preis, handel, besucher_name, besucher_figur) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [k.konto_id, kaeufer, produkt, i === 0 ? preis : 0, Boolean(p.handel), i === 0 ? besucher?.spitzname ?? null : null, i === 0 && besucher ? JSON.stringify(besucher.figur) : null]);
       if (p.handel) await c.query("UPDATE kiez_oeffentlich SET sortiment = $2 WHERE konto_id = $1",
         [k.konto_id, JSON.stringify(k.sortiment.map((x) => (x.id === produkt ? { ...x, bestand: (x.bestand ?? 0) - menge } : x)).filter((x) => !x.handel || (x.bestand ?? 0) > 0))]);
       await c.query("COMMIT");
@@ -94,6 +95,13 @@ export class KiezBesuche {
     const verkauft: Record<string, number> = {};
     for (const z of r.rows) if (z.handel) verkauft[z.produkt] = (verkauft[z.produkt] ?? 0) + 1;
     return { summe: r.rows.reduce((a, z) => a + z.preis, 0), anzahl: r.rows.filter((z) => z.preis > 0).length, verkauft };
+  }
+
+  /** Letzte Besucher (48 h, höchstens 8) für die Szene im eigenen Kiez. */
+  async letzteBesucher(kontoId: string): Promise<{ name: string | null; figur: unknown | null; produkt: string; um: string }[]> {
+    const r = await this.db.query<{ besucher_name: string | null; besucher_figur: unknown; produkt: string; um: Date }>(
+      "SELECT besucher_name, besucher_figur, produkt, um FROM kiez_verkauf WHERE verkaeufer = $1 AND preis > 0 AND um > now() - interval '48 hours' ORDER BY um DESC LIMIT 8", [kontoId]);
+    return r.rows.map((z) => ({ name: z.besucher_name, figur: z.besucher_figur, produkt: z.produkt, um: z.um.toISOString() }));
   }
 
   async offen(kontoId: string): Promise<{ summe: number; anzahl: number }> {

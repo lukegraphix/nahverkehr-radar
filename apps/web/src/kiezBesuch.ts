@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { kiezSchliessen, kiezVeroeffentlichen, type OeffentlicherKiez, type SortimentEintrag } from "./api.ts";
 import { aussehen, aussehenAbonnieren } from "./figur.ts";
-import { aktiv, heimatAbonnieren, heimatStand } from "./heimat.ts";
+import { aktiverHeimat, heimatAbonnieren, heimatStand } from "./heimat.ts";
 import { KIEZ, standStufe } from "./kiez.ts";
 import { frischerRucksack, spielAbonnieren, spielstand, type Spielstand } from "./spiel.ts";
 import { abstandM, PRODUKTE, saisonsAm, sortiment, type Produkt } from "./wirtschaft.ts";
@@ -31,8 +31,7 @@ const setzen = (o: boolean, f: string | null) => { offen = o; fehler = f; schnap
 
 /** Heimathalt für den Kiez: erster fester, sonst zweiter, sonst Unterwegs-Heimat. */
 export function kiezHeimat() {
-  const a = aktiv(heimatStand(), new Date());
-  return a.fest1 ?? a.fest2 ?? a.temp ?? null;
+  return aktiverHeimat(heimatStand())?.halt ?? null;
 }
 
 /** Handelsware, die gerade angeboten werden darf (im Rucksack, frisch, weit genug her). */
@@ -58,6 +57,7 @@ function paket(): Omit<OeffentlicherKiez, "id"> | string {
   const a = aussehen();
   if (!a.spitzname) return "Gib zuerst unter „Figur gestalten“ einen Spitznamen ein.";
   const s = spielstand();
+  if (standStufe(s.gekauft) < 1) return "Zum Öffnen brauchst du einen Verkaufsstand – sonst gibt es für Besucher nichts zu kaufen.";
   const teile = KIEZ.filter((w) => w.preis === 0 || s.gekauft[w.id]).map((w) => w.id);
   const { spitzname: _s, ...figur } = a;
   return { haltName: h.name, lat: h.lat, lon: h.lon, spitzname: a.spitzname, figur, teile, sortiment: oeffentlichesSortiment(s, h) };

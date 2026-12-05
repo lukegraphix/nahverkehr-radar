@@ -90,9 +90,19 @@ const umhang = (f: string, innen: string, extra = "") => `<path d="M15 31 Q24 28
 export const UMHAENGE: Hut[] = [
   { id: "umhang.rot", name: "Roter Umhang", seltenheit: "normal", preis: 150, svg: umhang("#dc2626", "#fbbf24") },
   { id: "umhang.regenbogen", name: "Regenbogen-Umhang", seltenheit: "selten", preis: 200,
-    svg: `<path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="#e40303" ${K}/>${["#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"].map((c, i) => `<path d="M${15 - i * 1.1} ${34 + i * 4} Q24 ${32 + i * 4.4} ${33 + i * 1.1} ${34 + i * 4} L${33.6 + i * 1.1} ${37.4 + i * 4} Q24 ${35.6 + i * 4.4} ${14.4 - i * 1.1} ${37.4 + i * 4} Z" fill="${c}"/>`).join("")}<path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="none" ${K}/>` },
+    svg: `<defs><linearGradient id="fu-regenbogen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e40303"/><stop offset=".2" stop-color="#ff8c00"/><stop offset=".4" stop-color="#ffed00"/><stop offset=".6" stop-color="#008026"/><stop offset=".8" stop-color="#004dff"/><stop offset="1" stop-color="#750787"/></linearGradient>
+      <linearGradient id="fu-glanz" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="fu-form"><path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z"/></clipPath></defs>
+      <path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="url(#fu-regenbogen)" opacity=".82" ${K}/>
+      <g clip-path="url(#fu-form)"><rect class="f-glanz" x="-6" y="26" width="9" height="34" fill="url(#fu-glanz)" transform="skewX(-18)"/></g>` },
   { id: "umhang.sterne", name: "Sternenhimmel-Umhang", seltenheit: "episch", preis: 260,
-    svg: umhang("#1e1b4b", "#a5b4fc", [[13, 45], [20, 50], [33, 47], [36, 52], [27, 53]].map(([x, y]) => `<path d="M${x} ${y! - 1.6} l.5 1.1 l1.1 .5 l-1.1 .5 l-.5 1.1 l-.5 -1.1 l-1.1 -.5 l1.1 -.5 Z" fill="#fde047"/>`).join("")) },
+    svg: umhang("#1e1b4b", "#a5b4fc", [[13, 45], [20, 50], [33, 47], [36, 52], [27, 53], [18, 40], [30, 41], [24, 46]].map(([x, y], i) => `<path class="f-funkeln" style="animation-delay:${(i * 0.45).toFixed(2)}s" d="M${x} ${y! - 1.6} l.5 1.1 l1.1 .5 l-1.1 .5 l-.5 1.1 l-.5 -1.1 l-1.1 -.5 l1.1 -.5 Z" fill="${i % 3 ? "#fde047" : "#e0e7ff"}"/>`).join("")) },
+  { id: "umhang.obsidian", name: "Obsidian-Umhang", seltenheit: "legendaer", preis: 480,
+    svg: `<defs><radialGradient id="fu-loch" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#000"/><stop offset=".25" stop-color="#1e0b3a"/><stop offset=".55" stop-color="#3b0764"/><stop offset="1" stop-color="#0a0a0a"/></radialGradient></defs>
+      <path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="url(#fu-loch)" ${K}/>
+      <g class="f-strudel"><path d="M24 45 m-7 0 a7 5 0 1 1 14 0 a5 3.5 0 1 1 -10 0 a3 2 0 1 1 6 0" fill="none" stroke="#a855f7" stroke-width=".8" opacity=".75"/><circle cx="24" cy="45" r="1.8" fill="#000" stroke="#c084fc" stroke-width=".5"/></g>
+      ${[[14, 38], [34, 40], [20, 52], [31, 51], [12, 48]].map(([x, y], i) => `<circle class="f-funkeln" style="animation-delay:${(i * 0.5).toFixed(1)}s" cx="${x}" cy="${y}" r=".8" fill="#e9d5ff"/>`).join("")}
+      <path d="M10.5 52 Q24 55.5 37.5 52" stroke="#7c3aed" stroke-width="1.2" fill="none"/>` },
   { id: "umhang.vampir", name: "Vampir-Umhang", seltenheit: "selten", preis: 180, saison: "halloween",
     svg: `${umhang("#111827", "#b91c1c")}<path d="M15 31 L11 22 L18 29 Z M33 31 L37 22 L30 29 Z" fill="#b91c1c" ${K}/>` },
   { id: "umhang.gold", name: "Goldener Sammler-Umhang", seltenheit: "legendaer", preis: null, meilenstein: "sammler20", svg: umhang("#f59e0b", "#fff7ed") },

@@ -12,7 +12,7 @@ import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
 import { figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
-import { heimatListe, useHeimat } from "./heimat.ts";
+import { heimatListe, kiezAmHeimatOeffnen, useHeimat } from "./heimat.ts";
 
 /** Gebiet des Deutschland-Fahrplans (wie die API-Prüfung); die Karte lässt etwas Rand zum Umsehen. */
 export const DE_GEBIET = { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 };
@@ -330,9 +330,11 @@ export function Karte(p: Props) {
         const el = document.createElement("button");
         el.className = "heimat-marker";
         el.textContent = platz === "temp" ? "🧳" : "🏠";
-        el.setAttribute("aria-label", `Heimathalt ${halt.name}`);
-        el.title = halt.name;
-        return new Marker({ element: el, anchor: "bottom", offset: [0, -2] }).setLngLat([halt.lon, halt.lat]).addTo(m);
+        el.setAttribute("aria-label", `Kiez am Heimathalt ${halt.name} öffnen`);
+        el.title = `Mein Kiez · ${halt.name}`;
+        el.addEventListener("click", (ev) => { ev.stopPropagation(); kiezAmHeimatOeffnen(platz); });
+        // oben rechts neben das Stationssymbol, damit es nicht verdeckt wird
+        return new Marker({ element: el, anchor: "bottom-left", offset: [8, -8] }).setLngLat([halt.lon, halt.lat]).addTo(m);
       });
     };
     wennBereit(setzen);

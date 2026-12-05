@@ -19,7 +19,7 @@ import { abstandM, ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
 import { vorbeigefahren } from "./kiezBesuch.ts";
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
-import { simulationStarten, simulationStoppen, useSimulation, useTestmodus } from "./testmodus.ts";
+import { simFaktor, simulationStarten, simulationStoppen, useSimulation, useTestmodus } from "./testmodus.ts";
 import { antennenStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
@@ -384,8 +384,12 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     <section aria-label="Reisebegleitung" className="begleitung">
       <div className="kopf kopf-rechts">
         {test && (sim?.id === reise.id
-          ? <button className="knopf test-knopf" onClick={() => simulationStoppen()}>🧪 Simulation stoppen</button>
-          : <button className="knopf test-knopf" onClick={() => simulationStarten(reise)}>🧪 Fahrt simulieren</button>)}
+          ? <button className="knopf test-knopf" onClick={() => simulationStoppen()}>🧪 Simulation stoppen{simFaktor() > 1 ? ` (${simFaktor()}×)` : ""}</button>
+          : <span className="test-sim">
+              <button className="knopf test-knopf" onClick={() => simulationStarten(reise, 1)}>🧪 Echtzeit</button>
+              <button className="knopf test-knopf" onClick={() => simulationStarten(reise, 5)}>🧪 5×</button>
+              <button className="knopf test-knopf" onClick={() => simulationStarten(reise, 15)}>🧪 15×</button>
+            </span>)}
         <button className="link" onClick={() => { simulationStoppen(); void begleitungBeenden(reise.id).then(onBeenden); }}>Begleitung beenden</button>
       </div>
 

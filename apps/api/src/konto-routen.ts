@@ -202,7 +202,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.get("/api/kiez/ich", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       reply.header("cache-control", "private, no-store");
-      return { kiez: await kb.eigener(k.id), einnahmen: await kb.offen(k.id) };
+      return { kiez: await kb.eigener(k.id), einnahmen: await kb.offen(k.id), besucher: await kb.letzteBesucher(k.id) };
     });
     app.put("/api/kiez", { bodyLimit: 20_000 }, async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
@@ -226,9 +226,11 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     });
     app.post("/api/kiez/kauf", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
-      const p = z.object({ kiez: z.uuid(), produkt: z.string().regex(/^[a-z0-9-]{1,30}$/), menge: z.union([z.literal(1), z.literal(5)]).optional() }).strict().safeParse(req.body);
+      const p = z.object({ kiez: z.uuid(), produkt: z.string().regex(/^[a-z0-9-]{1,30}$/), menge: z.union([z.literal(1), z.literal(5)]).optional(),
+        besucher: z.object({ spitzname: z.string().trim().regex(SPITZNAME), figur: z.record(z.string(), z.unknown()) }).strict().optional() }).strict().safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kauf ungültig"));
-      const r = await kb.kaufen(k.id, p.data.kiez, p.data.produkt, p.data.menge ?? 1);
+      const b = p.data.besucher && !grundPruefen(p.data.besucher.spitzname) && JSON.stringify(p.data.besucher.figur).length <= 4000 ? p.data.besucher : null;
+      const r = await kb.kaufen(k.id, p.data.kiez, p.data.produkt, p.data.menge ?? 1, b);
       if (!r.ok) return reply.code(409).send(fehler("ungueltige_anfrage", r.grund));
       return r;
     });

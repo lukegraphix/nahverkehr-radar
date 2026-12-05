@@ -58,6 +58,8 @@ export interface Spielstand {
   sammelbuch: Record<string, { um: number; halt: string }>;
   andenken: Record<string, { um: number; halt: string }>;
   staerkungen: number[];
+  /** 0028: NPC-Besuche im Testmodus (für die Kiez-Szene) */
+  npcBesuche?: { name: string; figur: unknown; produkt: string; um: number }[];
   /** 0027: Tagesaufgaben (Dailys) */
   tag: { datum: string; zaehler: Partial<Record<TagesZaehler, number>>; erledigt: string[] };
 }
@@ -112,7 +114,9 @@ export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): 
   s.gekauft ??= {};
   s.kasse ??= { seit: 0 }; s.funde ??= { tag: "", keys: [] }; s.letzteFahrt ??= null;
   s.statistik = { ...STATISTIK_LEER, ...(s.statistik ?? {}) }; s.auszeichnungen ??= {};
-  s.ausgaben ??= {}; s.rucksack ??= {}; s.handel ??= []; s.sammelbuch ??= {}; s.andenken ??= {}; s.staerkungen ??= []; s.tag ??= { datum: "", zaehler: {}, erledigt: [] };
+  s.ausgaben ??= {}; s.rucksack ??= {}; s.handel ??= [];
+  // 0028: Antennen-Stufen brauchen jetzt den Funkturm – wer schon ausgebaut hat, bekommt ihn geschenkt
+  if (s.gekauft["ausruestung.antenne.1"] && !s.gekauft["kiez.funkturm"]) s.gekauft = { ...s.gekauft, "kiez.funkturm": { um: s.gekauft["ausruestung.antenne.1"].um, preis: 0 } }; s.sammelbuch ??= {}; s.andenken ??= {}; s.staerkungen ??= []; s.tag ??= { datum: "", zaehler: {}, erledigt: [] };
   s.funken = kontostand(s);
   return s;
 }
@@ -398,6 +402,27 @@ function ablegen(neu: Spielstand, lokal: boolean) {
 }
 /** Stand aus dem Konto übernehmen (zusammengeführt). */
 export function spielUebernehmen(s: Spielstand) { ablegen(zusammenfuehren(stand, s), false); }
+/** Nur Admin-Testmodus: alles freischalten (ohne Kosten) – nur im Test-Spielstand. */
+export function testAllesFreischalten(waren: string[], meilensteine: string[], andenken: string[]) {
+  if (!testmodusAktiv()) return;
+  const t = Date.now();
+  const gekauft = { ...stand.gekauft };
+  for (const id of waren) gekauft[id] ??= { um: t, preis: 0 };
+  const auszeichnungen = { ...stand.auszeichnungen };
+  for (const id of meilensteine) auszeichnungen[id] ??= t;
+  const and = { ...stand.andenken };
+  for (const id of andenken) and[id] ??= { um: t, halt: "Testmodus" };
+  ablegen({ ...stand, gekauft, auszeichnungen, andenken: and, letzteFahrt: t, geaendert: t }, true);
+}
+/** Nur Admin-Testmodus: ein NPC kauft am eigenen Stand. */
+export function testNpcBesuch(name: string, figur: unknown, produkt: string, preis: number) {
+  if (!testmodusAktiv()) return;
+  const r = ereignis(stand, { art: "verkaeufe", summe: preis, anzahl: 1, verkauft: {} }, new Date(), geraetId);
+  const neu = { ...r.stand, npcBesuche: [{ name, figur, produkt, um: Date.now() }, ...(r.stand.npcBesuche ?? [])].slice(0, 8) };
+  letzteGewinne = [...letzteGewinne, ...r.gewinne.map((g) => ({ ...g, id: ++gewinnId }))].slice(-4);
+  ablegen(neu, true);
+}
+
 /** Handelsware für die Markthalle wählen (höchstens 2). */
 export function handelSetzen(ids: string[]) { ablegen({ ...stand, handel: ids.slice(0, 2), geaendert: Date.now() }, true); }
 export function spielKaufen(id: string, preis: number): string | null {

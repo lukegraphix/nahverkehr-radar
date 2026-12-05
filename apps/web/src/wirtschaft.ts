@@ -64,6 +64,7 @@ export const KIEZ_PLAETZE: KiezPlatz[] = [
   { id: "eck", name: "Eckhaus", typ: "gebaeude", faktor: 1.1 },
   { id: "kiosk", name: "Ladenplatz", typ: "gebaeude", faktor: 1 },
   { id: "depot", name: "Depot-Grundstück", typ: "gebaeude", faktor: 1.15 },
+  { id: "turm", name: "Funkturm", typ: "klein", faktor: 1 },
   { id: "halt", name: "Am Halt", typ: "klein", faktor: 1.2 },
   { id: "markt", name: "Marktplatz", typ: "stand", faktor: 1 },
   { id: "schild", name: "Haltestelle", typ: "start", faktor: 1 },

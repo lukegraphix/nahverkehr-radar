@@ -98,3 +98,25 @@ export function heimatListe(s: HeimatStand = stand, jetzt = new Date()): { platz
   const a = aktiv(s, jetzt);
   return PLAETZE.flatMap((p) => (a[p] ? [{ platz: p, halt: a[p]! }] : []));
 }
+
+// ---------- Aktiver Heimathalt für den Kiez (0028) ----------
+const AKTIV_KEY = "radar.heimat.aktiv";
+let aktivPlatz: Platz | null = (() => { try { const v = localStorage.getItem(AKTIV_KEY); return (PLAETZE as readonly string[]).includes(v ?? "") ? (v as Platz) : null; } catch { return null; } })();
+/** Welcher Heimathalt im Kiez gezeigt (und bei Besuchen geöffnet) wird. */
+export function aktiverHeimat(s: HeimatStand = stand, jetzt = new Date()): { platz: Platz; halt: HeimatHalt } | null {
+  const a = aktiv(s, jetzt);
+  if (aktivPlatz && a[aktivPlatz]) return { platz: aktivPlatz, halt: a[aktivPlatz]! };
+  for (const p of PLAETZE) if (a[p]) return { platz: p, halt: a[p]! };
+  return null;
+}
+export function heimatAktivSetzen(p: Platz) {
+  aktivPlatz = p;
+  try { localStorage.setItem(AKTIV_KEY, p); } catch { /* privat */ }
+  stand = { ...stand };
+  hoerer.forEach((h) => h());
+}
+/** Karte: Tipp aufs Haus öffnet den Kiez dieses Heimathalts. */
+export function kiezAmHeimatOeffnen(p: Platz) {
+  heimatAktivSetzen(p);
+  window.dispatchEvent(new CustomEvent("radar:kiez-oeffnen"));
+}

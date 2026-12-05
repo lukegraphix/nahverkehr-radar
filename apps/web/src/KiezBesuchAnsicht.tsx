@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiFehler, kiezAbholen, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } from "./api.ts";
-import { bereinigen, figurSvg } from "./figur.ts";
+import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, standStufe } from "./kiez.ts";
 import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, spielEreignis, useSpiel } from "./spiel.ts";
 import { HANDEL, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
@@ -30,7 +30,9 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
   async function kaufen(id: string, preis: number, menge: 1 | 5 = 1) {
     setLaeuft(true); setMeldung(null);
     try {
-      const r = await kiezKaufen(kiez.id, id, menge);
+      const ich = aussehenJetzt();
+      const { spitzname, ...figur } = ich;
+      const r = await kiezKaufen(kiez.id, id, menge, spitzname ? { spitzname, figur } : undefined);
       spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, menge: r.menge ?? menge, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
       const p = PRODUKT_NACH_ID.get(id)!;
       setMeldung({ text: `${p.symbol} gekauft – ${kiez.spitzname} freut sich. ${p.art === "andenken" ? "Gehört jetzt dir (Andenken verderben nie)." : menge > 1 ? `Kiste mit ${menge} Stück im Rucksack.` : "Liegt in deinem Rucksack."}`, gut: true });
@@ -44,7 +46,7 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
           <button className="knopf" onClick={onZu} aria-label="Schließen">✕</button></div>
         <div className="kiez-buehne">
           <div dangerouslySetInnerHTML={{ __html: szene }} />
-          <div className="kiez-figur" dangerouslySetInnerHTML={{ __html: `<div class="figur">${figurSvg(bereinigen(kiez.figur))}</div>` }} />
+          <div className="kiez-figur" dangerouslySetInnerHTML={{ __html: `<div class="figur">${figurSvg(bereinigen(kiez.figur), 46, "vorne", 0)}</div>` }} />
         </div>
         <h3 className="pr-titel">Am Stand</h3>
         {produkte.length === 0 ? <p className="klein leer">Hier gibt es noch keinen Stand.</p> : (
@@ -74,7 +76,7 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
         <p className="klein kb-melden">{meldeFrage
           ? <>Spitzname oder Kiez unpassend? <button className="knopf warn" onClick={() => { void kiezMelden(kiez.id).then(() => setMeldung({ text: "Danke – die Moderation schaut es sich an.", gut: true })).catch(() => {}); setMeldeFrage(false); }}>Melden</button> <button className="knopf" onClick={() => setMeldeFrage(false)}>Abbrechen</button></>
           : <button className="link" onClick={() => setMeldeFrage(true)}>Kiez melden</button>}</p>
-        <p className="klein">Deine Funken gehen an {kiez.spitzname}. Essen und Getränke kannst du genießen (+{GENIESSEN.prozent} % Kiez-Einnahmen für 24 h) oder – mit einer Markthalle und ab {HANDEL.mindestKm} km Entfernung – weiterverkaufen, am günstigsten als Kiste. Andenken behältst du für immer.</p>
+        <p className="klein">Bei einem Kauf sieht {kiez.spitzname} deine Figur{aussehenJetzt().spitzname ? ` und deinen Spitznamen „${aussehenJetzt().spitzname}“` : ""} als Besuch im Kiez (48 h). Deine Funken gehen an {kiez.spitzname}. Essen und Getränke kannst du genießen (+{GENIESSEN.prozent} % Kiez-Einnahmen für 24 h) oder – mit einer Markthalle und ab {HANDEL.mindestKm} km Entfernung – weiterverkaufen, am günstigsten als Kiste. Andenken behältst du für immer.</p>
       </div>
     </div>,
     document.body,

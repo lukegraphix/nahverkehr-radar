@@ -849,3 +849,55 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes f-wedeln { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
 .figur.fz-fahrt .f-begleiter { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .f-schwanz, .figur .f-umhang { animation: none !important; } }
+/* Legende: lange Namen umbrechen statt überlaufen (0028) */
+.legende-fahrzeuge { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)) !important; }
+.legende-fahrzeuge li { min-width: 0; }
+.legende-fahrzeuge li span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.legende-fahrzeuge img { flex: none; }
+/* Heimathaus neben dem Stationssymbol statt darüber (0028) */
+.heimat-marker { width: 24px !important; height: 24px !important; font-size: 12px !important; border-width: 1.5px !important; pointer-events: auto !important; cursor: pointer; }
+.test-sim { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
+/* Kiez-Effekte (0028) */
+.kiez-szene .kz-blink { animation: kz-blink 1.6s steps(2) infinite; }
+@keyframes kz-blink { 50% { opacity: 0.25; } }
+.kiez-szene .kz-welle { animation: kz-welle 2.4s ease-out infinite; opacity: 0; }
+@keyframes kz-welle { 0% { opacity: 0; transform: translateY(4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+.kiez-szene .kz-birne { animation: kz-birne 2.2s ease-in-out infinite; }
+@keyframes kz-birne { 50% { opacity: 0.45; } }
+.kiez-szene .kz-gucker { opacity: 0; transition: opacity 0.4s; }
+.kiez-szene .kz-teil { cursor: pointer; }
+.kiez-szene .kz-teil.e-gucken .kz-gucker { opacity: 1; }
+.kiez-szene .kz-teil.e-wackeln { transform-box: fill-box; transform-origin: 50% 100%; animation: e-wackeln 0.6s ease-in-out; }
+.kiez-szene .kz-teil.e-hupf { transform-box: fill-box; transform-origin: 50% 100%; animation: e-hupf 0.9s cubic-bezier(.3,.7,.4,1) 2; }
+.kiez-szene .kz-teil.e-flackern { animation: e-flackern 1.2s steps(6); }
+.kiez-szene .kz-teil.e-licht rect { filter: brightness(1.35); }
+@keyframes e-wackeln { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes e-hupf { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-26px); } 70% { transform: translateY(0) scaleY(0.85); } }
+@keyframes e-flackern { 0%, 40%, 80% { opacity: 1; } 20%, 60% { opacity: 0.4; } }
+.kiez-buehne .kz-katze { position: absolute; bottom: 4%; left: -12%; width: 9%; pointer-events: none; animation: kz-katze 2.6s linear forwards; }
+@keyframes kz-katze { to { left: 108%; } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene *, .kiez-buehne .kz-katze { animation: none !important; } }
+/* Figur-Ansichten und Umhang-Effekte (0028) */
+.figur.f-blick-links .f-svg { transform: scaleX(-1); }
+.f-seite .f-arm-seite { transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-seite .f-arm-seite { animation: f-pendel 0.7s ease-in-out infinite; }
+.figur.fz-laufen .f-umhang-ruecken, .figur.fz-laufen .f-seite .f-umhang { animation: f-wehen 0.7s ease-in-out infinite; }
+.f-glanz { animation: f-glanz 3.2s ease-in-out infinite; }
+@keyframes f-glanz { 0% { transform: skewX(-18deg) translateX(0); } 60%, 100% { transform: skewX(-18deg) translateX(60px); } }
+.f-funkeln { transform-box: fill-box; transform-origin: 50% 50%; animation: f-funkeln 2.2s ease-in-out infinite; }
+@keyframes f-funkeln { 0%, 100% { opacity: 0.3; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
+.f-strudel { transform-box: fill-box; transform-origin: 50% 50%; animation: f-strudel 9s linear infinite; }
+.figur.fz-laufen .f-strudel { animation-duration: 2.5s; }
+@keyframes f-strudel { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .f-glanz, .f-funkeln, .f-strudel { animation: none !important; } }
+/* Kiez-Bühne (0028) */
+.kiez-akteur { position: absolute; bottom: 3%; width: 0; display: flex; justify-content: center; pointer-events: none; }
+.kiez-akteur .figur { flex: none; transform: scale(var(--s, 1.25)); transform-origin: 50% 100%; pointer-events: auto; }
+.kiez-akteur .f-puls { display: none; }
+.kiez-akteur.faehrt .figur::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -4px; height: 22px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 24'><g fill='none' stroke='%231f2937' stroke-width='2.4'><circle cx='12' cy='14' r='8'/><circle cx='48' cy='14' r='8'/></g><path d='M12 14 L24 3 L40 3 L48 14 M24 3 L30 14 L12 14' fill='none' stroke='%232563eb' stroke-width='2.6' stroke-linejoin='round'/></svg>") center / contain no-repeat; }
+.kiez-akteur.kiez-besucher .figur { filter: saturate(0.9); }
+.kb-name { position: absolute; bottom: calc(var(--s, 1.25) * 60px); transform: none; font-size: 0.62rem; font-weight: 700; background: rgb(255 255 255 / 0.85); color: #1f2937; padding: 0 0.3rem; border-radius: 6px; white-space: nowrap; }
+.kiez-blase { position: absolute; bottom: calc(var(--s, 1.25) * 76px); left: 50%; transform: translateX(-50%); background: #fff; color: #1f2937; border: 1.5px solid #1f2937; border-radius: 10px; padding: 0.05rem 0.4rem; font-size: 0.8rem; white-space: nowrap; animation: funken-ein 0.25s ease-out; }
+.kiez-szene .kz-teil { transition: opacity 0.45s; }
+.kiez-szene .kz-teil.kz-weg { opacity: 0; }

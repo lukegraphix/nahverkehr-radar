@@ -35,6 +35,12 @@ export function testmodusAbonnieren(h: () => void) { hoerer.add(h); return () =>
 export const useTestmodus = () => useSyncExternalStore(testmodusAbonnieren, testmodusAktiv, testmodusAktiv);
 /** Speicher-Schlüssel des Spielstands: im Testmodus getrennt (Rolle wird beim Laden noch nicht sicher gekannt → nur Flag). */
 export const spielSchluessel = () => (an ? "radar.spiel.test" : "radar.spiel");
+/** Figur im Testmodus getrennt (beim ersten Mal von der Live-Figur kopiert) – nichts bleibt im Livemodus hängen. */
+export function figurSchluessel(): string {
+  if (!an) return "radar.figur";
+  try { if (!localStorage.getItem("radar.figur.test") && localStorage.getItem("radar.figur")) localStorage.setItem("radar.figur.test", localStorage.getItem("radar.figur")!); } catch { /* privat */ }
+  return "radar.figur.test";
+}
 export const testFlag = () => an;
 
 // ---------- Plan-Position ----------
@@ -66,6 +72,22 @@ export function planPosition(r: Reise, t: number): { lat: number; lon: number } 
   return letzte ?? { lat: 51.16, lon: 10.45 };
 }
 
+// ---------- Testuhr (Zeitraffer, nur während einer Simulation) ----------
+const EchtDate = Date;
+const echtJetzt = () => EchtDate.now();
+let uhr: { realStart: number; simStart: number; faktor: number } | null = null;
+const simJetzt = () => (uhr ? uhr.simStart + (echtJetzt() - uhr.realStart) * uhr.faktor : echtJetzt());
+function uhrStellen(simStart: number, faktor: number) {
+  uhr = { realStart: echtJetzt(), simStart, faktor };
+  class SimDate extends EchtDate {
+    constructor(...a: unknown[]) { if (a.length === 0) super(simJetzt()); else super(...(a as [string | number])); }
+    static override now() { return simJetzt(); }
+  }
+  (globalThis as { Date: DateConstructor }).Date = SimDate as unknown as DateConstructor;
+}
+function uhrZurueck() { uhr = null; (globalThis as { Date: DateConstructor }).Date = EchtDate; }
+export const simFaktor = () => uhr?.faktor ?? 1;
+
 // ---------- Simuliertes GPS ----------
 let sim: Reise | null = null;
 const simHoerer = new Set<() => void>();
@@ -83,14 +105,22 @@ function simPosition(): GeolocationPosition {
   const coords = { latitude: p.lat + rausch(), longitude: p.lon + rausch(), accuracy: 8, altitude: null, altitudeAccuracy: null, heading: null, speed: null };
   return { coords: { ...coords, toJSON: () => coords }, timestamp: Date.now(), toJSON: () => ({ coords, timestamp: Date.now() }) } as GeolocationPosition;
 }
-export function simulationStarten(r: Reise) {
+/**
+ * Simulation starten. Mit Zeitraffer (faktor > 1) springt die Testuhr kurz vor den Start der Reise und läuft schneller –
+ * die ganze App (Phasen, Einstieg, Kurs, Funde) sieht dieselbe Uhr, die Figur fährt also sofort los.
+ */
+export function simulationStarten(r: Reise, faktor = 1) {
   if (!testmodusAktiv()) return;
   sim = r;
-  takt ??= setInterval(() => { if (sim) { const p = simPosition(); beobachter.forEach((cb) => cb(p)); } }, 2000);
+  if (faktor > 1) uhrStellen(Math.max(echtJetzt(), Date.parse(r.start) - 45_000), faktor);
+  else uhrZurueck();
+  if (takt) clearInterval(takt);
+  takt = setInterval(() => { if (sim) { const p = simPosition(); beobachter.forEach((cb) => cb(p)); } }, faktor > 1 ? 1000 : 2000);
   simHoerer.forEach((h) => h());
 }
 export function simulationStoppen() {
   sim = null;
+  uhrZurueck();
   if (takt) { clearInterval(takt); takt = null; }
   simHoerer.forEach((h) => h());
 }

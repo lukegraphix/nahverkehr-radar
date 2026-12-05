@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPITZNAME, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
 import { isoWoche, meilensteinWert, spielKaufen, TAGESBONUS, tagesziele, tagKey, useSpiel, wochenziele } from "./spiel.ts";
 import { AUSSTATTUNG, HUETE, MEILENSTEINE, SELTENHEIT, type AusstattungsArt, type Hut } from "./hute.ts";
+import { testmodusAktiv } from "./testmodus.ts";
 import { PRODUKTE, SAISONS, SAMMELBUCH_BONUS, saisonsAm, sammelbar } from "./wirtschaft.ts";
 import { spielSyncText } from "./spielSync.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
@@ -80,7 +81,9 @@ function Inventar() {
   const [meldung, setMeldung] = useState<string | null>(null);
   const saisons = saisonsAm(new Date());
   const besitzt = (h: Hut) => Boolean(sp.gekauft[h.id] || (h.meilenstein && sp.auszeichnungen[h.meilenstein]));
-  const sortiert = [...AUSSTATTUNG[reiter]].sort((x, y) => Number(besitzt(y)) - Number(besitzt(x)));
+  const test = testmodusAktiv();
+  // Normale Nutzer sehen nur, was es gerade gibt (Saison) oder was sie besitzen; im Testmodus alles
+  const sortiert = [...AUSSTATTUNG[reiter]].filter((h) => test || besitzt(h) || !h.saison || saisons.includes(h.saison)).sort((x, y) => Number(besitzt(y)) - Number(besitzt(x)));
   const feld = reiter;
   return (
     <div className="ed-zeile inventar">
@@ -194,10 +197,10 @@ function Editor({ onFertig }: { onFertig: () => void }) {
   );
 }
 
-export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
+export function ProfilAnsicht({ onZurueck, kiezAuf = false }: { onZurueck: () => void; kiezAuf?: boolean }) {
   const sp = useSpiel();
   const [editor, setEditor] = useState(false);
-  const [kiez, setKiez] = useState(false);
+  const [kiez, setKiez] = useState(kiezAuf);
   if (editor) return <Editor onFertig={() => setEditor(false)} />;
   if (kiez) return <KiezAnsicht onZurueck={() => setKiez(false)} />;
   const kw = isoWoche(new Date());

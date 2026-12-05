@@ -5,12 +5,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
+import { testmodusAktiv } from "./testmodus.ts";
 import { ortsMerkmale } from "./kiezBesuch.ts";
 import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, postenVon, sportArten, standStufe, WARE_NACH_ID, type Ware } from "./kiez.ts";
-import { aktiv, heimatAendern, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
+import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
 import { ANTENNE, GENIESSEN, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
-import { LebendeFigur } from "./ProfilAnsicht.tsx";
+import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
+import { kiezIch } from "./api.ts";
+import { useKiezOffen } from "./kiezBesuch.ts";
+import { useKonto } from "./konto.ts";
 import { KiezBesucheBereich } from "./KiezBesuchAnsicht.tsx";
 import { kartenZeigen } from "./kartenfokus.ts";
 import { UiSymbol } from "./symbole.tsx";
@@ -102,10 +106,25 @@ function Heimathalte() {
   );
 }
 
-function heimatPlatz(h: ReturnType<typeof useHeimat>): { platz: Platz; halt: HeimatHalt } | null {
-  const a = aktiv(h, new Date());
-  for (const p of ["fest1", "fest2", "temp"] as const) if (a[p]) return { platz: p, halt: a[p]! };
-  return null;
+const heimatPlatz = (h: ReturnType<typeof useHeimat>) => aktiverHeimat(h);
+
+const KATZE = `<svg viewBox="0 0 40 24" class="kz-katze" aria-hidden="true"><path d="M6 18 Q8 9 20 10 Q30 9 31 15 L31 20 H8 Z" fill="#1f2937"/><circle cx="32" cy="12" r="5" fill="#1f2937"/><path d="M29 8 l1 -4 l2 3 Z M34 8 l1.5 -3.5 l1 4 Z" fill="#1f2937"/><path d="M6 15 Q0 12 2 5" stroke="#1f2937" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="33.5" cy="11.5" r=".9" fill="#fde047"/><path d="M11 20 v3 M16 20 v3 M24 20 v3 M29 20 v3" stroke="#1f2937" stroke-width="2"/></svg>`;
+/** Antippen im Kiez: 1–2 kleine Zufallseffekte je Teil (0028). */
+function kiezAntippen(e: React.MouseEvent<HTMLDivElement>) {
+  const teil = (e.target as Element).closest<SVGGElement>(".kz-teil");
+  const buehne = e.currentTarget;
+  const zufall = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)]!;
+  if (teil) {
+    const id = teil.dataset.id ?? "";
+    const effekt = id === "kiez.ball" ? "e-hupf" : id === "kiez.laterne" ? "e-flackern" : id === "kiez.cafe" || id === "kiez.kiosk" ? zufall(["e-gucken", "e-licht", "e-gucken"])
+      : id === "kiez.depot" ? "e-licht" : "e-wackeln";
+    teil.classList.remove(effekt); void teil.getBoundingClientRect(); teil.classList.add(effekt);
+    setTimeout(() => teil.classList.remove(effekt), effekt === "e-gucken" ? 2600 : 1900);
+  }
+  if (Math.random() < 0.25 && !buehne.querySelector(".kz-katze")) {
+    buehne.insertAdjacentHTML("beforeend", KATZE);
+    setTimeout(() => buehne.querySelector(".kz-katze")?.remove(), 2800);
+  }
 }
 
 const MERKMAL: Record<string, string> = { kino: "🎬 Kino", stadion: "🏟️ Stadion", hochschule: "🎓 Hochschule", theater: "🎭 Theater", markt: "🧺 Markt", badestelle: "🏖️ Badestelle", zoo: "🦁 Zoo", freizeitpark: "🎢 Freizeitpark", sehenswuerdigkeit: "🏛️ Sehenswürdigkeit" };
@@ -174,12 +193,23 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const sorti = sortiment(stStufe, kontext);
   const summe = (art: string) => ein.teile.filter((t) => t.art === art).reduce((a, t) => a + t.wert, 0);
   const zahl = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
-  const laden = KIEZ.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || (sp.gekauft[w.id] && w.preis));
+  const ladenSaisons = testmodusAktiv() ? (Object.keys(SAISONS) as (keyof typeof SAISONS)[]) : kontext.saisons;
+  const laden = KIEZ.filter((w) => imLaden(w, sp.gekauft, ladenSaisons) || (sp.gekauft[w.id] && w.preis));
   const saisonal = laden.filter((w) => w.angebot);
   const dauerhaft = laden.filter((w) => !w.angebot);
   const antennen = ANTENNEN.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || sp.gekauft[w.id]);
+  const turmFehlt = !sp.gekauft["kiez.funkturm"];
   const stufe = antennenStufe(sp.gekauft);
   const gebaut = KIEZ.filter((w) => sp.gekauft[w.id] || w.preis === 0).length;
+  // Besucher-Plätze in der vorderen Reihe: Grundplatz + Wohlfühlen + größerer Stand (höchstens 4)
+  const besucherPlaetze = Math.min(4, 1 + Math.floor(ein.wohlfuehl / 6) + (stStufe >= 2 ? 1 : 0));
+  const [serverBesucher, setServerBesucher] = useState<BuehnenBesucher[]>([]);
+  const { offen } = useKiezOffen();
+  const { stand: konto } = useKonto();
+  useEffect(() => {
+    if (!offen || !konto?.angemeldet) return;
+    kiezIch().then((r) => setServerBesucher(r.besucher.map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })))).catch(() => {});
+  }, [offen, konto?.angemeldet]);
   return (
     <section className="kiez" aria-label="Mein Kiez">
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
@@ -187,10 +217,16 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
         <span><strong>{heim ? `Kiez am ${heim.name}` : "Mein Kiez"}</strong><span className="klein"> · {gebaut} Teile</span></span>
         <span className="pr-funken"><strong>{sp.funken}</strong> ✦</span>
       </div>
-      <div className="kiez-buehne">
-        <div dangerouslySetInnerHTML={{ __html: kiezSzene(sp.gekauft, kontext, nacht) }} />
-        <div className="kiez-figur"><LebendeFigur groesse={1.25} zuhause={() => sportArten(spielstand().gekauft)} /></div>
-      </div>
+      {heimatListe(h).length > 1 && (
+        <div className="ed-chips" role="radiogroup" aria-label="Heimathalt wählen">
+          {heimatListe(h).map(({ platz, halt }) => (
+            <button key={platz} role="radio" aria-checked={hp?.platz === platz} className="ed-chip" onClick={() => heimatAktivSetzen(platz)}>{platz === "temp" ? "🧳" : "🏠"} {halt.name}</button>
+          ))}
+        </div>
+      )}
+      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht)} onAntippen={kiezAntippen} gekauft={sp.gekauft}
+        sport={() => sportArten(spielstand().gekauft)} plaetze={besucherPlaetze}
+        besucher={[...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher]} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">
         <div className="kk-text">
           <strong>Kasse: {k.betrag} ✦</strong>
@@ -216,8 +252,9 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       </>}
       <h3 className="pr-titel">Bauen</h3>
       <LadenListe waren={dauerhaft} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
-      <h3 className="pr-titel">Ausrüstung</h3>
-      <p className="klein">Funkenantenne: unterwegs liegen jeden Tag Funken an den Strecken. Je höher die Stufe, desto größer der Umkreis, in dem du sie entdeckst (jetzt {fundRadius(stufe)} m, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag). Gilt nur in begleiteten Fahrten.</p>
+      <h3 className="pr-titel">Funkturm</h3>
+      {turmFehlt && <p className="klein">Baue zuerst den Funkturm (unter „Bauen“) – dann kannst du ihn Stufe für Stufe ausbauen.</p>}
+      <p className="klein">Unterwegs liegen Funken an den Strecken. Je höher die Stufe, desto größer der Umkreis, in dem du sie entdeckst (jetzt {fundRadius(stufe)} m, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag). Gilt nur in begleiteten Fahrten.</p>
       <LadenListe waren={antennen} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <KiezBesucheBereich />
       <Heimathalte />

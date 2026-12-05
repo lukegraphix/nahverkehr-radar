@@ -13,7 +13,11 @@ import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.t
 import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
 import { spielAbgleichen } from "./spielSync.ts";
 import { testmodusSetzen, useTestmodus } from "./testmodus.ts";
-import { spielEreignis } from "./spiel.ts";
+import { spielEreignis, spielstand, testAllesFreischalten, testNpcBesuch } from "./spiel.ts";
+import { ALLE_WAREN, standStufe } from "./kiez.ts";
+import { BEGLEITER, HUETE, MEILENSTEINE, UMHAENGE } from "./hute.ts";
+import { PRODUKTE, saisonsAm, sortiment } from "./wirtschaft.ts";
+import { zufallsAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
@@ -82,6 +86,30 @@ function AdminTest() {
           <div className="einst-wert admin-knoepfe">
             <button className="knopf" onClick={() => spielEreignis({ art: "test", plus: 100 })}>+100 ✦</button>
             <button className="knopf" onClick={() => spielEreignis({ art: "test", plus: 1000 })}>+1000 ✦</button>
+          </div>
+        </div>
+      )}
+      {an && (
+        <div className="einst-zeile">
+          <div className="einst-text"><span>Alles freischalten</span><span className="klein">Alle Kiez-Teile, Ausrüstung, Hüte, Umhänge, Begleiter (auch Saison- und Auszeichnungsstücke) und Andenken – nur im Test-Spielstand.</span></div>
+          <div className="einst-wert admin-knoepfe">
+            <button className="knopf" onClick={() => testAllesFreischalten(
+              [...ALLE_WAREN.map((w) => w.id), ...HUETE.map((h) => h.id), ...UMHAENGE.map((h) => h.id), ...BEGLEITER.map((h) => h.id)],
+              MEILENSTEINE.map((m) => m.id), PRODUKTE.filter((p) => p.art === "andenken").map((p) => p.id))}>Freischalten</button>
+          </div>
+        </div>
+      )}
+      {an && (
+        <div className="einst-zeile">
+          <div className="einst-text"><span>NPC-Besuch</span><span className="klein">Ein erfundener Fahrgast kauft an deinem Stand und erscheint in deinem Kiez.</span></div>
+          <div className="einst-wert admin-knoepfe">
+            <button className="knopf" onClick={() => {
+              const namen = ["Pendlerin Paula", "Nachtbus-Nick", "Tram-Toni", "S-Bahn-Sam", "Opa Otto", "Radlerin Rike"];
+              const s = spielstand();
+              const so = sortiment(Math.max(1, standStufe(s.gekauft)), { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: null });
+              const p = so[Math.floor(Math.random() * so.length)]!;
+              testNpcBesuch(namen[Math.floor(Math.random() * namen.length)]!, zufallsAussehen(), p.id, p.preis);
+            }}>Besuch schicken</button>
           </div>
         </div>
       )}

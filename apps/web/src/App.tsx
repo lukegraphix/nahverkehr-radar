@@ -124,6 +124,12 @@ export function App() {
   useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
   const [moderation, setModeration] = useState(false);
   const [profil, setProfil] = useState(false);
+  const [kiezStart, setKiezStart] = useState(0);
+  useEffect(() => {
+    const auf = () => { setTab("einstellungen"); setFahrtId(null); setModeration(false); setProfil(true); setKiezStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
+    window.addEventListener("radar:kiez-oeffnen", auf);
+    return () => window.removeEventListener("radar:kiez-oeffnen", auf);
+  }, []);
   const [kontoMeldung, setKontoMeldung] = useState<{ art: "angemeldet" | "einladung" | "fehler"; text: string } | null>(null);
   // Anmelde-/Einladungslink aus der E-Mail auswerten, sonst nur Status holen
   useEffect(() => {
@@ -265,7 +271,7 @@ export function App() {
   ) : moderation ? (
     <ModerationAnsicht onZurueck={() => setModeration(false)} />
   ) : profil ? (
-    <ProfilAnsicht onZurueck={() => setProfil(false)} />
+    <ProfilAnsicht key={kiezStart} kiezAuf={kiezStart > 0} onZurueck={() => setProfil(false)} />
   ) : (
     <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} onProfil={() => setProfil(true)} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}

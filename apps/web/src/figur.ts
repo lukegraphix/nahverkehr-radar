@@ -7,6 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { BEGLEITER_NACH_ID, HUT_NACH_ID, UMHANG_NACH_ID } from "./hute.ts";
+import { figurSchluessel } from "./testmodus.ts";
 
 // ---------- Aussehen ----------
 export const HAUT = ["#fde2c8", "#f5cba7", "#e0ac7e", "#c68a5c", "#8d5a3b", "#5c3a24"] as const;
@@ -94,7 +95,7 @@ export function zufallsAussehen(): Aussehen {
   };
 }
 
-const KEY = "radar.figur";
+const KEY = figurSchluessel();
 let aktuell: Aussehen = (() => { try { return bereinigen(JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { return { ...STANDARD }; } })();
 const hoerer = new Set<() => void>();
 const aenderung = new Set<() => void>();
@@ -183,37 +184,115 @@ function anstecker(a: Aussehen): string {
 
 // ---------- Hut + Aura (Antennen-Stufe) ----------
 let auraStufe = 0;
-/** Lichtschein um den Hut zeigt die Stufe der Funkenantenne (0 = keiner). */
+/** Stufe des Funkturms: Rucksack mit Antenne und Funken an der Spitze (0 = kein Rucksack). */
 export function auraSetzen(stufe: number) { if (stufe !== auraStufe) { auraStufe = stufe; hoerer.forEach((h) => h()); } }
 const AURA_FARBE = ["", "#bae6fd", "#86efac", "#fde047", "#f0abfc", "#fbbf24"];
+/** Hut der Figur. Die Funken-Stufe zeigt jetzt die Antenne am Rucksack (0028), nicht mehr ein Kranz um den Hut. */
 function hutUndAura(a: Aussehen): string {
   const hut = a.hut ? HUT_NACH_ID.get(a.hut) : undefined;
-  const st = Math.max(0, Math.min(5, auraStufe));
-  const aura = st ? `<g class="f-aura">${Array.from({ length: 2 + st }, (_, i) => { const w = (-160 + (i * 140) / (1 + st)) * (Math.PI / 180); return `<path class="f-funke" style="animation-delay:${(i * 0.37).toFixed(2)}s" d="M${(24 + Math.cos(w) * 17).toFixed(1)} ${(6 + Math.sin(w) * 13).toFixed(1)} m0 -2.4 l.8 1.6 l1.6 .8 l-1.6 .8 l-.8 1.6 l-.8 -1.6 l-1.6 -.8 l1.6 -.8 Z" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".4"/>`; }).join("")}</g>` : "";
-  return `${aura}${hut ? `<g class="f-hut">${hut.svg}</g>` : ""}`;
+  return hut ? `<g class="f-hut">${hut.svg}</g>` : "";
 }
 
 /** SVG der Figur (viewBox 48×62). Zustands-Elemente (Bank, Fenster) sind immer da und werden per CSS gezeigt. */
-export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
+export type Ansicht = "vorne" | "seite" | "hinten";
+
+/** Rucksack mit Funkantenne (ab Funkturm-Stufe 1, 0028): Funken sprühen an der Antennenspitze. */
+function antenne(spitze: [number, number], fuss: [number, number], stufe: number): string {
+  const st = Math.max(0, Math.min(5, stufe));
+  if (!st) return "";
+  const [x, y] = spitze;
+  const funken = Array.from({ length: 1 + st }, (_, i) => { const w = (i / (1 + st)) * Math.PI * 2; return `<path class="f-funke" style="animation-delay:${(i * 0.33).toFixed(2)}s" d="M${(x + Math.cos(w) * 4.5).toFixed(1)} ${(y + Math.sin(w) * 4.5).toFixed(1)} m0 -1.8 l.6 1.2 l1.2 .6 l-1.2 .6 l-.6 1.2 l-.6 -1.2 l-1.2 -.6 l1.2 -.6 Z" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".3"/>`; }).join("");
+  return `<g class="f-antenne"><path d="M${fuss[0]} ${fuss[1]} L${x} ${y}" stroke="#475569" stroke-width="1.1" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="1.5" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".6"/>${funken}</g>`;
+}
+
+/** SVG der Figur (viewBox 48×62) in drei Ansichten. Seite = Blick nach rechts (links per Spiegelung). */
+export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = "vorne", stufe = auraStufe): string {
   const haut = farbe(a, "haut"), haar = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
   const hose = a.unten === "hose";
   const beinFarbe = hose ? un : "#1e293b";
+  const armFarbe = dunkler(ob, 0.82);
+  const rucksack = stufe > 0;
+  const umhangSvg = a.umhang ? UMHANG_NACH_ID.get(a.umhang)?.svg ?? "" : "";
   const bein = (x: number, k: string) => `<g class="f-bein ${k}"><rect x="${x}" y="46" width="5.4" height="11" rx="2.2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.4} 56 h6.4 v1.2 q0 1.6 -1.6 1.6 h-3.2 q-1.6 0 -1.6 -1.6 Z" fill="#1f2937"/></g>`;
-  const beine = `<g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>`;
-  const huefte = hose ? `<path d="M15.6 43 H32.4 V47.5 Q32.4 50.2 29.6 50.2 H18.4 Q15.6 50.2 15.6 47.5 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "";
-  const rock = a.unten === "rock" ? `<path d="M16 45 L32 45 L35 53 L13 53 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "";
+  const huefte = (x0: number, x1: number) => (hose ? `<path d="M${x0} 43 H${x1} V47.5 Q${x1} 50.2 ${x1 - 2.8} 50.2 H${x0 + 2.8} Q${x0} 50.2 ${x0} 47.5 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");
+  const rock = (x0: number, x1: number) => (a.unten === "rock" ? `<path d="M${x0 + 1} 45 L${x1 - 1} 45 L${x1 + 2} 53 L${x0 - 2} 53 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");
+  const kopfTeile = `${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${hutUndAura(a)}`;
+  const rahmen = (innen: string) => `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg f-${ansicht}">
+  <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
+  <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
+  ${innen}
+  ${a.begleiter && ansicht !== "hinten" ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
+  <g class="f-sport"><ellipse class="f-seil" cx="24" cy="32" rx="19" ry="28" fill="none" stroke="#7c2d12" stroke-width="1.2"/><g class="f-ball"><circle cx="40" cy="54" r="4.2" fill="#f97316" stroke="#1f2937" stroke-width="1"/><path d="M36 54 H44 M40 50 V58" stroke="#1f2937" stroke-width=".6"/></g></g>
+  <g class="f-fenster"><rect x="5" y="25" width="38" height="30" rx="5" fill="none" stroke="var(--fz-farbe, #ea580c)" stroke-width="4"/><rect x="3" y="50" width="42" height="10" rx="3" fill="var(--fz-farbe, #ea580c)"/></g>
+  ${a.begleiter && ansicht === "hinten" ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
+</svg>`;
+
+  if (ansicht === "seite") {
+    // Blick nach rechts: schmaler Körper, ein Auge, Rucksack und Umhang am Rücken (links)
+    const kurzHaar = a.kopf === "keins" && a.frisur !== "glatze" ? `<path d="M13 19 Q12.5 7 24 6.8 Q33.5 7 35 14 Q29 10.5 23 13 Q19 15 18.5 21 Q15 23 13 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const langHinten = a.kopf !== "kopftuch" && (a.frisur === "lang" || a.frisur === "locken") ? `<path d="M13 15 Q10.5 28 14 36 Q17 37.5 19 35 Q17 27 18.5 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const zopf = a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M13.5 19 Q6 22 9 32 Q11 28 15 25 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : a.frisur === "dutt" && a.kopf === "keins" ? `<circle cx="16" cy="8.5" r="4" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const koerper = a.unten === "kleid" ? `<path d="M19 29 Q24 27.5 30 29 L33 53 L15 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>` : `<rect x="18" y="29" width="12.5" height="21" rx="6" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
+    const defs = /<defs>[\s\S]*?<\/defs>/.exec(umhangSvg)?.[0] ?? "";
+    const umhang = umhangSvg ? `<g class="f-umhang">${defs}<path d="M20 30.5 Q14 40 9.5 54 Q17 56.5 23 54 Z" fill="${umhangFarbe(a)}" stroke="#1f2937" stroke-width="1.2" stroke-linejoin="round"/></g>` : "";
+    const sack = rucksack ? `<g class="f-rucksack"><rect x="11.5" y="31" width="7.5" height="13" rx="3" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="12.5" y="37" width="5.5" height="4" rx="1.2" fill="#92400e"/></g>${antenne([9, 18], [13.5, 31], stufe)}` : "";
+    return rahmen(`<g class="f-koerper">
+    ${umhang}${langHinten}${zopf}
+    <g class="f-beine">${bein(20.5, "f-bein-l")}${bein(22.5, "f-bein-r")}</g>
+    ${koerper}${huefte(18, 30.5)}${rock(18, 30.5)}${sack}
+    ${a.schal ? `<path d="M18.5 31 Q25 34.5 31 30.5 L31 34 Q25 38 18.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
+    <g class="f-arm f-arm-r f-arm-seite"><path d="M24.5 33 L26.5 44" stroke="${armFarbe}"/><circle cx="26.8" cy="44.6" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
+    <g class="f-kopf">
+      <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
+      <ellipse cx="21" cy="19.5" rx="1.8" ry="2.4" fill="${dunkler(haut, 0.9)}" stroke="#1f2937" stroke-width=".7"/>
+      ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="21" cy="23" r="1.2" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
+      ${kurzHaar}${a.bart !== "keiner" ? `<path d="M27 22 Q29 27.5 33.5 25.5 Q35 22 34.5 20.5 Q31 23.5 27 22 Z" fill="${haar}" opacity="${a.bart === "stoppel" ? 0.45 : 1}"/>` : ""}
+      ${kopfTeile}
+      <g class="f-augen"><circle cx="30.5" cy="18.5" r="1.7" fill="#1f2937"/></g>
+      ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="30.5" cy="18.5" r="3.2"/><path d="M27.3 18.3 L21.5 17.5"/></g>` : ""}
+      <path d="M34.6 18.5 Q36.2 20.5 34.4 21.4" fill="${haut}" stroke="#1f2937" stroke-width=".9"/>
+      <path d="M30.5 24 Q32.5 25.3 34 23.6" class="f-mund"/>
+    </g>
+  </g>`);
+  }
+
+  if (ansicht === "hinten") {
+    // Rücken: Haare decken den Kopf, Umhang und Rucksack vollständig sichtbar
+    const kahl = a.frisur === "glatze" && a.kopf === "keins";
+    const hinterkopf = a.kopf === "kopftuch" ? `<circle cx="24" cy="18" r="11.6" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1.2"/><path d="M19 28 L24 34 L29 28 Z" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1"/>`
+      : kahl ? "" : `<path d="M12.6 18 Q12.6 6.5 24 6.5 Q35.4 6.5 35.4 18 Q35.4 26 31 28 Q24 30 17 28 Q12.6 26 12.6 18 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`;
+    const lang = a.kopf !== "kopftuch" && a.frisur === "lang" ? `<path d="M13.5 22 Q12.5 33 15 37 Q24 40 33 37 Q35.5 33 34.5 22 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`
+      : a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M22 27 Q20 36 24 42 Q28 36 26 27 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/><path d="M21.6 31 h4.8 M22 35 h4" stroke="${dunkler(haar)}" stroke-width=".8"/>`
+      : a.frisur === "dutt" && a.kopf === "keins" ? `<circle cx="24" cy="6.5" r="4.2" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const koerper = a.unten === "kleid" ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>` : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
+    const umhang = umhangSvg ? `<g class="f-umhang f-umhang-ruecken">${umhangSvg}</g>` : "";
+    const sack = rucksack ? `<g class="f-rucksack"><rect x="17.5" y="31.5" width="13" height="14" rx="3.5" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="19" y="38.5" width="10" height="5" rx="1.5" fill="#92400e" stroke="#1f2937" stroke-width=".6"/><path d="M20 31.5 V29.5 M28 31.5 V29.5" stroke="#78350f" stroke-width="1.6"/></g>${antenne([33, 20], [28.5, 32], stufe)}` : "";
+    return rahmen(`<g class="f-koerper">
+    <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
+    ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}
+    <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
+    <g class="f-arm f-arm-r"><path d="M32 33 L38 44" stroke="${armFarbe}"/><circle cx="38" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
+    ${a.schal ? `<path d="M15.5 30 Q24 33.5 32.5 30 L32.5 33 Q24 36.5 15.5 33 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
+    ${umhang}${sack}
+    <g class="f-kopf">
+      <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
+      <ellipse cx="12.6" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/><ellipse cx="35.4" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/>
+      ${hinterkopf}${lang}${kopfTeile}
+    </g>
+  </g>`);
+  }
+
+  // Vorderansicht
   const koerper = a.unten === "kleid"
     ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`
     : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
-  const armFarbe = dunkler(ob, 0.82);
-  return `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg">
-  <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
-  <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
-  <g class="f-koerper">
-    ${a.umhang ? `<g class="f-umhang">${UMHANG_NACH_ID.get(a.umhang)?.svg ?? ""}</g>` : ""}
+  const gurte = rucksack ? `<path d="M17.5 30.5 Q18.5 38 17 44 M30.5 30.5 Q29.5 38 31 44" stroke="#78350f" stroke-width="1.6" fill="none" stroke-linecap="round"/>` : "";
+  return rahmen(`<g class="f-koerper">
+    ${umhangSvg ? `<g class="f-umhang">${umhangSvg}</g>` : ""}
+    ${rucksack ? antenne([37, 13], [31.5, 29], stufe) : ""}
     <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
-    ${beine}
-    ${koerper}${huefte}${rock}
+    <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
+    ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}${gurte}
     ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>${a.schalMuster === "fan" ? `<path d="M19 33 l1.4 3.4 M23 34.2 l0.4 3.6 M27 34 l-0.6 3.6 M30.5 32.6 l-1.2 3.3" stroke="#fff" stroke-width="1.6"/><path d="M29 34 l1.5 8 l2.6 -0.6 l-1.6 -7.6 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/><path d="M29.6 37 l2.2 -.5 M30.2 39.6 l2.2 -.5" stroke="#fff" stroke-width="1"/>` : ""}` : ""}
     ${anstecker(a)}
     <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>
@@ -222,16 +301,18 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
       ${bart(a, haar)}
-      ${haarVorne(a, haar)}${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${hutUndAura(a)}
+      ${haarVorne(a, haar)}${kopfTeile}
       <g class="f-augen"><circle cx="20" cy="19" r="1.7" fill="#1f2937"/><circle cx="28" cy="19" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="20" cy="19" r="3.3"/><circle cx="28" cy="19" r="3.3"/><path d="M23.3 19 L24.7 19"/></g>` : ""}
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
     </g>
-  </g>
-  ${a.begleiter ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
-  <g class="f-sport"><ellipse class="f-seil" cx="24" cy="32" rx="19" ry="28" fill="none" stroke="#7c2d12" stroke-width="1.2"/><g class="f-ball"><circle cx="40" cy="54" r="4.2" fill="#f97316" stroke="#1f2937" stroke-width="1"/><path d="M36 54 H44 M40 50 V58" stroke="#1f2937" stroke-width=".6"/></g></g>
-  <g class="f-fenster"><rect x="5" y="25" width="38" height="30" rx="5" fill="none" stroke="var(--fz-farbe, #ea580c)" stroke-width="4"/><rect x="3" y="50" width="42" height="10" rx="3" fill="var(--fz-farbe, #ea580c)"/></g>
-</svg>`;
+  </g>`);
+}
+
+/** Grundfarbe des Umhangs für die Seitenansicht. */
+function umhangFarbe(a: Aussehen): string {
+  const m = /fill="(#[0-9a-f]{6}|url\([^)]*\))"/i.exec(UMHANG_NACH_ID.get(a.umhang ?? "")?.svg ?? "");
+  return m?.[1] ?? "#dc2626";
 }
 
 // ---------- Marker / Animation ----------
@@ -247,17 +328,25 @@ export type Zustand = "frei" | "laufen" | "warten" | "fahrt" | "ankunft";
 const PIN_SVG = `<svg viewBox="0 0 32 44" width="30" height="41" aria-hidden="true"><ellipse cx="16" cy="42" rx="7" ry="2" fill="rgb(0 0 0 / .2)"/>
   <path d="M16 2C8.8 2 3 7.6 3 14.6 3 24 16 40 16 40s13-16 13-25.4C29 7.6 23.2 2 16 2z" fill="#2563eb" stroke="#fff" stroke-width="2.5"/><circle cx="16" cy="14.5" r="5" fill="#fff"/></svg>`;
 
-export interface FigurSteuerung { el: HTMLElement; stoppen: () => void; zustand: (z: Zustand, fahrzeugFarbe?: string) => void; aktion: (a: Aktion) => void }
+export type Blick = "vorne" | "links" | "rechts" | "hinten";
+export interface FigurSteuerung { el: HTMLElement; stoppen: () => void; zustand: (z: Zustand, fahrzeugFarbe?: string) => void; aktion: (a: Aktion) => void;
+  /** Drehen: vorne, links, rechts (Seitenansicht, gespiegelt), hinten (0028) */
+  blick: (b: Blick) => void; pausieren: (an: boolean) => void }
 
-export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhause?: () => readonly Sport[] } = {}): FigurSteuerung {
+export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhause?: () => readonly Sport[]; aussehen?: Aussehen } = {}): FigurSteuerung {
   const el = document.createElement("div");
   el.className = art === "mensch" ? "figur" : "figur-pin";
   el.setAttribute("role", "img");
   el.setAttribute("aria-label", titel);
-  if (art === "pin") { el.innerHTML = PIN_SVG; return { el, stoppen: () => {}, zustand: () => {}, aktion: () => {} }; }
-  const zeichnen = () => { el.innerHTML = `${figurSvg(aktuell)}<span class="f-puls"></span>`; };
+  if (art === "pin") { el.innerHTML = PIN_SVG; return { el, stoppen: () => {}, zustand: () => {}, aktion: () => {}, blick: () => {}, pausieren: () => {} }; }
+  let blick: Blick = "vorne";
+  let pause = false;
+  const zeichnen = () => {
+    el.innerHTML = `${figurSvg(opt.aussehen ?? aktuell, 46, blick === "vorne" ? "vorne" : blick === "hinten" ? "hinten" : "seite", opt.aussehen ? 0 : auraStufe)}<span class="f-puls"></span>`;
+    el.classList.toggle("f-blick-links", blick === "links");
+  };
   zeichnen();
-  hoerer.add(zeichnen); // Editor-Änderungen sofort auf der Karte
+  if (!opt.aussehen) hoerer.add(zeichnen); // Editor-Änderungen sofort auf der Karte (fremde Figuren bleiben fest)
 
   const ruhig = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -280,8 +369,8 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
     return AKTIONEN[Math.floor(Math.random() * AKTIONEN.length)]!;
   };
   const naechste = () => {
-    const pause = opt.zuhause ? 1800 + Math.random() * 2500 : 4000 + Math.random() * 5000;
-    timer = setTimeout(() => { if (document.visibilityState === "visible") tun(auswahl()); naechste(); }, pause);
+    const warte = opt.zuhause ? 1800 + Math.random() * 2500 : 4000 + Math.random() * 5000;
+    timer = setTimeout(() => { if (document.visibilityState === "visible" && !pause && blick === "vorne") tun(auswahl()); naechste(); }, warte);
   };
   if (!ruhig) { naechste(); setTimeout(() => tun("winken"), 600); }
   el.addEventListener("click", (e) => { e.stopPropagation(); if (!ruhig) tun("winken"); });
@@ -295,5 +384,7 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
       if (farbe) el.style.setProperty("--fz-farbe", farbe);
     },
     aktion: (a) => { if (!ruhig) tun(a); },
+    blick: (b) => { if (b !== blick) { blick = b; zeichnen(); } },
+    pausieren: (an) => { pause = an; },
   };
 }

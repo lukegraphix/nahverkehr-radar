@@ -135,11 +135,13 @@ export const kontoSpielEntfernen = () => hole<{ entfernt: boolean }>("/api/konto
 // ---- Kiez-Besuche (0026, Opt-in) ----
 export interface SortimentEintrag { id: string; preis: number; handel?: boolean; bestand?: number }
 export interface OeffentlicherKiez { id: string; haltName: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[] }
-export const kiezIch = () => hole<{ kiez: { id: string; gesperrt: boolean } | null; einnahmen: { summe: number; anzahl: number } }>("/api/kiez/ich");
+export interface KiezBesucher { name: string | null; figur: unknown | null; produkt: string; um: string; npc?: boolean }
+export const kiezIch = () => hole<{ kiez: { id: string; gesperrt: boolean } | null; einnahmen: { summe: number; anzahl: number }; besucher: KiezBesucher[] }>("/api/kiez/ich");
 export const kiezVeroeffentlichen = (k: Omit<OeffentlicherKiez, "id">) => hole<{ id: string }>("/api/kiez", undefined, { method: "PUT", body: JSON.stringify(k) });
 export const kiezSchliessen = () => hole<{ geschlossen: boolean }>("/api/kiez", undefined, { method: "DELETE" });
 export const kiezeAmHalt = (halte: { lat: number; lon: number }[]) => post<{ kieze: OeffentlicherKiez[] }>("/api/kiez/am-halt", { halte });
-export const kiezKaufen = (kiez: string, produkt: string, menge: 1 | 5 = 1) => post<{ ok: true; preis: number; menge: number; handel: boolean; haltName: string; lat: number; lon: number }>("/api/kiez/kauf", { kiez, produkt, ...(menge > 1 ? { menge } : {}) });
+export const kiezKaufen = (kiez: string, produkt: string, menge: 1 | 5 = 1, besucher?: { spitzname: string; figur: unknown }) =>
+  post<{ ok: true; preis: number; menge: number; handel: boolean; haltName: string; lat: number; lon: number }>("/api/kiez/kauf", { kiez, produkt, ...(menge > 1 ? { menge } : {}), ...(besucher ? { besucher } : {}) });
 export interface Merkmal { art: string; name: string | null; abstandM: number }
 export function umgebungLesen(lat: number, lon: number, signal?: AbortSignal) {
   const [la, lo] = runde(lat, lon);
