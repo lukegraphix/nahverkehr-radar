@@ -1,65 +1,209 @@
 /**
- * Eigene Positionsfigur (0021): kleines Männchen in App-Farben (orange Mütze/Schal, blaue Jacke) als Kartenmarker.
- * Lebt ein bisschen (Gamification): atmet, blinzelt, macht alle 4–9 s zufällig etwas – umschauen, winken, auf die Uhr
- * schauen, hüpfen, strecken. Antippen lässt es winken. Bei „Bewegung reduzieren“ bleibt es ruhig.
- * Für einen frei auf der Karte gewählten Punkt gibt es stattdessen eine Stecknadel.
+ * Eigene Positionsfigur (0021/0022): frei gestaltbare Figur als Kartenmarker und im Profil.
+ * - Aussehen frei kombinierbar (Editor in Einstellungen → Profil), keine festen Geschlechterpakete.
+ * - Lebt ein bisschen: atmet, blinzelt, alle 4–9 s eine Zufallsaktion (umschauen, winken, Uhr, hüpfen, strecken).
+ * - Zustände in der Begleitung: laufen, warten (sitzt auf Bank), fahrt (sitzt im Fahrzeugfenster), ankunft (jubelt).
+ * Bei „Bewegung reduzieren“ ruhig. Für frei gewählte Kartenpunkte gibt es eine Stecknadel.
  */
-const AKTIONEN = ["links", "rechts", "winken", "uhr", "huepfen", "strecken", "winken", "links"] as const;
-type Aktion = (typeof AKTIONEN)[number];
-const DAUER: Record<Aktion, number> = { links: 1400, rechts: 1400, winken: 1800, uhr: 2000, huepfen: 900, strecken: 1500 };
+import { useSyncExternalStore } from "react";
 
-const FIGUR_SVG = `<svg viewBox="0 0 48 62" width="46" height="59" aria-hidden="true" class="f-svg">
+// ---------- Aussehen ----------
+export const HAUT = ["#fde2c8", "#f5cba7", "#e0ac7e", "#c68a5c", "#8d5a3b", "#5c3a24"] as const;
+export const HAARFARBE = ["#2b1d14", "#5a3a22", "#a0652f", "#e2b25a", "#d9d9d9", "#c2410c", "#7c3aed", "#0ea5e9"] as const;
+export const STOFF = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#0f172a", "#f59e0b", "#db2777", "#0d9488"] as const;
+export const AKZENT = ["#ea580c", "#f59e0b", "#2563eb", "#16a34a", "#db2777", "#9333ea", "#0f172a", "#ffffff"] as const;
+export const FRISUREN = ["kurz", "lang", "zopf", "dutt", "locken", "undercut", "seitenscheitel", "glatze"] as const;
+export const KOPF = ["muetze", "cap", "kopftuch", "keins"] as const;
+export const UNTEN = ["hose", "rock", "kleid"] as const;
+export const BART = ["keiner", "stoppel", "voll", "schnurrbart"] as const;
+export const ANSTECKER = ["keiner", "regenbogen", "trans", "nichtbinaer", "bi"] as const;
+
+export interface Aussehen {
+  haut: number; frisur: (typeof FRISUREN)[number]; haarfarbe: number;
+  kopf: (typeof KOPF)[number]; kopffarbe: number;
+  oberteil: number; unten: (typeof UNTEN)[number]; untenfarbe: number;
+  schal: boolean; schalfarbe: number; brille: boolean; bart: (typeof BART)[number]; ohrringe: boolean;
+  anstecker: (typeof ANSTECKER)[number];
+}
+export const STANDARD: Aussehen = {
+  haut: 0, frisur: "kurz", haarfarbe: 2, kopf: "muetze", kopffarbe: 0, oberteil: 0, unten: "hose", untenfarbe: 4,
+  schal: true, schalfarbe: 1, brille: false, bart: "keiner", ohrringe: false, anstecker: "keiner",
+};
+/** Vorschläge als Startpunkt – danach ist alles frei änderbar. */
+export const VORSCHLAEGE: Record<string, Partial<Aussehen>> = {
+  "Vorschlag A": { frisur: "lang", kopf: "keins", unten: "rock", ohrringe: true, bart: "keiner", schal: true },
+  "Vorschlag B": { frisur: "kurz", kopf: "cap", unten: "hose", bart: "stoppel", ohrringe: false, schal: false },
+  "Vorschlag C": { frisur: "undercut", haarfarbe: 6, kopf: "keins", unten: "hose", ohrringe: true, anstecker: "nichtbinaer", schal: true },
+};
+export function zufallsAussehen(): Aussehen {
+  const r = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)]!;
+  const i = (n: number) => Math.floor(Math.random() * n);
+  return {
+    haut: i(HAUT.length), frisur: r(FRISUREN), haarfarbe: i(HAARFARBE.length), kopf: r(KOPF), kopffarbe: i(AKZENT.length - 1),
+    oberteil: i(STOFF.length), unten: r(UNTEN), untenfarbe: i(STOFF.length), schal: Math.random() < 0.6, schalfarbe: i(AKZENT.length - 1),
+    brille: Math.random() < 0.3, bart: Math.random() < 0.25 ? r(BART) : "keiner", ohrringe: Math.random() < 0.4, anstecker: Math.random() < 0.3 ? r(ANSTECKER) : "keiner",
+  };
+}
+
+const KEY = "radar.figur";
+let aktuell: Aussehen = (() => { try { return { ...STANDARD, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Aussehen>) }; } catch { return { ...STANDARD }; } })();
+const hoerer = new Set<() => void>();
+export const aussehen = () => aktuell;
+export function aussehenSetzen(a: Partial<Aussehen>) {
+  aktuell = { ...aktuell, ...a };
+  try { localStorage.setItem(KEY, JSON.stringify(aktuell)); } catch { /* privat */ }
+  hoerer.forEach((h) => h());
+}
+export function useAussehen(): Aussehen {
+  return useSyncExternalStore((h) => { hoerer.add(h); return () => { hoerer.delete(h); }; }, aussehen, aussehen);
+}
+
+// ---------- Zeichnung ----------
+const dunkler = (hex: string, f = 0.75) => {
+  const n = parseInt(hex.slice(1), 16);
+  const k = (s: number) => Math.round(((n >> s) & 255) * f).toString(16).padStart(2, "0");
+  return `#${k(16)}${k(8)}${k(0)}`;
+};
+
+function haarHinten(a: Aussehen, f: string): string {
+  if (a.kopf === "kopftuch") return "";
+  switch (a.frisur) {
+    case "lang": return `<path d="M12.5 16 Q12 33 15 36 L33 36 Q36 33 35.5 16 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "zopf": return `<path d="M33 20 Q41 24 37 34 Q35 30 32 27 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "locken": return `<g fill="${f}" stroke="#1f2937" stroke-width="0.8">${[[13, 13], [17, 8.5], [24, 7], [31, 8.5], [35, 13], [12.5, 19], [35.5, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2"/>`).join("")}</g>`;
+    default: return "";
+  }
+}
+function haarVorne(a: Aussehen, f: string): string {
+  if (a.kopf !== "keins") return a.frisur === "lang" || a.frisur === "locken" ? `<path d="M13.2 17 Q13 22 14.5 24" stroke="${f}" stroke-width="2.5" fill="none"/><path d="M34.8 17 Q35 22 33.5 24" stroke="${f}" stroke-width="2.5" fill="none"/>` : "";
+  switch (a.frisur) {
+    case "kurz": case "lang": case "zopf": return `<path d="M13 17 Q13 7 24 7 Q35 7 35 17 Q30 11 24 11.5 Q18 11 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "dutt": return `<circle cx="24" cy="5.5" r="4" fill="${f}" stroke="#1f2937" stroke-width="1"/><path d="M13 17 Q13 7 24 7 Q35 7 35 17 Q30 11 24 11.5 Q18 11 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "undercut": return `<path d="M16 12 Q24 3 34 11 Q31 13 24 12.5 Q19 12.5 16 12 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "seitenscheitel": return `<path d="M13 17 Q12.5 7 24 7 Q35.5 7 35 16 Q28 9 21 12.5 Q16 14 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    default: return "";
+  }
+}
+function kopfbedeckung(a: Aussehen): string {
+  const c = AKZENT[a.kopffarbe]!;
+  switch (a.kopf) {
+    case "muetze": return `<path d="M12.6 16.5 Q13 6 24 6 Q35 6 35.4 16.5 Q30 12 24 12 Q18 12 12.6 16.5 Z" fill="${c}" stroke="#1f2937" stroke-width="1"/><circle cx="24" cy="5.2" r="2.4" fill="${c}" stroke="#1f2937" stroke-width="1"/>`;
+    case "cap": return `<path d="M13 15 Q13 6 24 6 Q34 6 34.5 14 Z" fill="${c}" stroke="#1f2937" stroke-width="1"/><path d="M30 13.5 Q38 13 40 15.5 Q35 16.5 30 15.5 Z" fill="${dunkler(c)}" stroke="#1f2937" stroke-width="1"/>`;
+    case "kopftuch": return `<path d="M11.5 19 Q11 5 24 5 Q37 5 36.5 19 Q36 30 24 31 Q12 30 11.5 19 Z M15.5 18 Q16 27 24 27.5 Q32 27 32.5 18 Q31 11 24 11 Q17 11 15.5 18 Z" fill="${c}" stroke="#1f2937" stroke-width="1" fill-rule="evenodd"/>`;
+    default: return "";
+  }
+}
+function bart(a: Aussehen, f: string): string {
+  switch (a.bart) {
+    case "stoppel": return `<path d="M16.5 22 Q17 28 24 28.5 Q31 28 31.5 22 Q28 26.5 24 26.6 Q20 26.5 16.5 22 Z" fill="${f}" opacity=".45"/>`;
+    case "voll": return `<path d="M15.5 20 Q15.5 30 24 31 Q32.5 30 32.5 20 Q30 25 27.5 24.5 Q24 26 20.5 24.5 Q18 25 15.5 20 Z" fill="${f}" stroke="#1f2937" stroke-width=".8"/>`;
+    case "schnurrbart": return `<path d="M19.5 23 Q22 21.5 24 22.6 Q26 21.5 28.5 23 Q26 24 24 23.3 Q22 24 19.5 23 Z" fill="${f}"/>`;
+    default: return "";
+  }
+}
+function anstecker(a: Aussehen): string {
+  const streifen: Record<string, string[]> = {
+    regenbogen: ["#e40303", "#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"],
+    trans: ["#5bcefa", "#f5a9b8", "#ffffff", "#f5a9b8", "#5bcefa"],
+    nichtbinaer: ["#fcf434", "#ffffff", "#9c59d1", "#2c2c2c"],
+    bi: ["#d60270", "#d60270", "#9b4f96", "#0038a8", "#0038a8"],
+  };
+  const s = streifen[a.anstecker];
+  if (!s) return "";
+  const h = 5 / s.length;
+  return `<g transform="translate(25.5 38)"><rect x="-0.4" y="-0.4" width="5.8" height="5.8" rx="1" fill="#fff" stroke="#1f2937" stroke-width=".6"/>${s.map((c, i) => `<rect x="0" y="${(i * h).toFixed(2)}" width="5" height="${(h + 0.05).toFixed(2)}" fill="${c}"/>`).join("")}</g>`;
+}
+
+/** SVG der Figur (viewBox 48×62). Zustands-Elemente (Bank, Fenster) sind immer da und werden per CSS gezeigt. */
+export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
+  const haut = HAUT[a.haut]!, haar = HAARFARBE[a.haarfarbe]!, ob = STOFF[a.oberteil]!, un = STOFF[a.untenfarbe]!, schal = AKZENT[a.schalfarbe]!;
+  const hose = a.unten === "hose";
+  const beinFarbe = hose ? un : "#1e293b";
+  const beine = `<g class="f-beine"><rect x="18" y="47" width="5" height="10" rx="2.5" fill="${beinFarbe}" class="f-bein f-bein-l"/><rect x="25" y="47" width="5" height="10" rx="2.5" fill="${beinFarbe}" class="f-bein f-bein-r"/></g>`;
+  const rock = a.unten === "rock" ? `<path d="M16 45 L32 45 L35 53 L13 53 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "";
+  const koerper = a.unten === "kleid"
+    ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`
+    : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
+  const armFarbe = dunkler(ob, 0.82);
+  return `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg">
+  <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
   <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
   <g class="f-koerper">
-    <rect x="18" y="47" width="5" height="10" rx="2.5" class="f-bein"/><rect x="25" y="47" width="5" height="10" rx="2.5" class="f-bein"/>
-    <rect x="15" y="29" width="18" height="21" rx="8" class="f-jacke"/>
-    <path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" class="f-schal"/>
-    <g class="f-arm f-arm-l"><path d="M16 33 L10 44" /><circle cx="10" cy="44.5" r="2.6" class="f-hand"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>
-    <g class="f-arm f-arm-r"><path d="M32 33 L38 44" /><circle cx="38" cy="44.5" r="2.6" class="f-hand"/></g>
+    <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
+    ${beine}
+    ${koerper}${rock}
+    ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
+    ${anstecker(a)}
+    <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>
+    <g class="f-arm f-arm-r"><path d="M32 33 L38 44" stroke="${armFarbe}"/><circle cx="38" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
     <g class="f-kopf">
-      <circle cx="24" cy="18" r="11" class="f-gesicht"/>
-      <path d="M12.6 16.5 Q13 6 24 6 Q35 6 35.4 16.5 Q30 12 24 12 Q18 12 12.6 16.5 Z" class="f-muetze"/>
-      <circle cx="24" cy="5.2" r="2.4" class="f-bommel"/>
-      <g class="f-augen"><circle cx="20" cy="19" r="1.7"/><circle cx="28" cy="19" r="1.7"/></g>
+      <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
+      ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
+      ${bart(a, haar)}
+      ${haarVorne(a, haar)}${kopfbedeckung(a)}
+      <g class="f-augen"><circle cx="20" cy="19" r="1.7" fill="#1f2937"/><circle cx="28" cy="19" r="1.7" fill="#1f2937"/></g>
+      ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="20" cy="19" r="3.3"/><circle cx="28" cy="19" r="3.3"/><path d="M23.3 19 L24.7 19"/></g>` : ""}
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
     </g>
   </g>
+  <g class="f-fenster"><rect x="5" y="25" width="38" height="30" rx="5" fill="none" stroke="var(--fz-farbe, #ea580c)" stroke-width="4"/><rect x="3" y="50" width="42" height="10" rx="3" fill="var(--fz-farbe, #ea580c)"/></g>
 </svg>`;
+}
+
+// ---------- Marker / Animation ----------
+const AKTIONEN = ["links", "rechts", "winken", "uhr", "huepfen", "strecken", "winken", "links"] as const;
+export type Aktion = (typeof AKTIONEN)[number];
+const DAUER: Record<Aktion, number> = { links: 1400, rechts: 1400, winken: 1800, uhr: 2000, huepfen: 900, strecken: 1500 };
+export type Zustand = "frei" | "laufen" | "warten" | "fahrt" | "ankunft";
 
 const PIN_SVG = `<svg viewBox="0 0 32 44" width="30" height="41" aria-hidden="true"><ellipse cx="16" cy="42" rx="7" ry="2" fill="rgb(0 0 0 / .2)"/>
   <path d="M16 2C8.8 2 3 7.6 3 14.6 3 24 16 40 16 40s13-16 13-25.4C29 7.6 23.2 2 16 2z" fill="#2563eb" stroke="#fff" stroke-width="2.5"/><circle cx="16" cy="14.5" r="5" fill="#fff"/></svg>`;
 
-export interface FigurSteuerung { el: HTMLElement; stoppen: () => void }
+export interface FigurSteuerung { el: HTMLElement; stoppen: () => void; zustand: (z: Zustand, fahrzeugFarbe?: string) => void; aktion: (a: Aktion) => void }
 
 export function figurErzeugen(art: "mensch" | "pin", titel: string): FigurSteuerung {
   const el = document.createElement("div");
   el.className = art === "mensch" ? "figur" : "figur-pin";
   el.setAttribute("role", "img");
   el.setAttribute("aria-label", titel);
-  el.innerHTML = art === "mensch" ? `${FIGUR_SVG}<span class="f-puls"></span>` : PIN_SVG;
-  if (art === "pin") return { el, stoppen: () => {} };
+  if (art === "pin") { el.innerHTML = PIN_SVG; return { el, stoppen: () => {}, zustand: () => {}, aktion: () => {} }; }
+  const zeichnen = () => { el.innerHTML = `${figurSvg(aktuell)}<span class="f-puls"></span>`; };
+  zeichnen();
+  hoerer.add(zeichnen); // Editor-Änderungen sofort auf der Karte
 
   const ruhig = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let aus: ReturnType<typeof setTimeout> | null = null;
+  let zustand: Zustand = "frei";
   const tun = (a: Aktion) => {
     for (const x of AKTIONEN) el.classList.remove(`fa-${x}`);
-    void el.offsetWidth; // Animation neu starten
+    void el.offsetWidth;
     el.classList.add(`fa-${a}`);
     if (aus) clearTimeout(aus);
     aus = setTimeout(() => el.classList.remove(`fa-${a}`), DAUER[a]);
   };
-  const naechste = () => {
-    timer = setTimeout(() => {
-      if (document.visibilityState === "visible") tun(AKTIONEN[Math.floor(Math.random() * AKTIONEN.length)]!);
-      naechste();
-    }, 4000 + Math.random() * 5000);
+  // Beim Warten öfter auf die Uhr, beim Fahren und Laufen öfter umschauen
+  const auswahl = (): Aktion => {
+    const r = Math.random();
+    if (zustand === "warten" && r < 0.5) return "uhr";
+    if (zustand === "fahrt") return r < 0.45 ? "links" : r < 0.85 ? "rechts" : "winken";
+    if (zustand === "laufen") return r < 0.5 ? "links" : "rechts";
+    return AKTIONEN[Math.floor(Math.random() * AKTIONEN.length)]!;
   };
-  if (!ruhig) {
-    naechste();
-    setTimeout(() => tun("winken"), 600); // Begrüßung beim Erscheinen
-  }
-  // Antippen: winkt zurück (und setzt keinen neuen Suchpunkt)
+  const naechste = () => {
+    timer = setTimeout(() => { if (document.visibilityState === "visible") tun(auswahl()); naechste(); }, 4000 + Math.random() * 5000);
+  };
+  if (!ruhig) { naechste(); setTimeout(() => tun("winken"), 600); }
   el.addEventListener("click", (e) => { e.stopPropagation(); if (!ruhig) tun("winken"); });
-  return { el, stoppen: () => { if (timer) clearTimeout(timer); if (aus) clearTimeout(aus); } };
+  return {
+    el,
+    stoppen: () => { if (timer) clearTimeout(timer); if (aus) clearTimeout(aus); hoerer.delete(zeichnen); },
+    zustand: (z, farbe) => {
+      zustand = z;
+      for (const x of ["laufen", "warten", "fahrt", "ankunft"]) el.classList.remove(`fz-${x}`);
+      if (z !== "frei") el.classList.add(`fz-${z}`);
+      if (farbe) el.style.setProperty("--fz-farbe", farbe);
+    },
+    aktion: (a) => { if (!ruhig) tun(a); },
+  };
 }

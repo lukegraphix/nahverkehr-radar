@@ -16,6 +16,7 @@ const KATEGORIEN: { id: MeldeKategorie; name: string; zeichen: string; minuten?:
   { id: "halt_entfaellt", name: "Halt entfällt", zeichen: "⤼" },
   { id: "umleitung", name: "Umleitung", zeichen: "↪" },
   { id: "ueberfuellung", name: "Sehr voll", zeichen: "👥" },
+  { id: "puenktlich", name: "Läuft pünktlich", zeichen: "✓" },
 ];
 export const KAT_NAME = Object.fromEntries(KATEGORIEN.map((k) => [k.id, k.name])) as Record<MeldeKategorie, string>;
 
@@ -37,7 +38,7 @@ export function MeldungenAnzeige({ fahrtId, neu }: { fahrtId: string; neu?: numb
   return (
     <div className="meldungen" aria-label="Fahrgastmeldungen">
       {gruppen.map((g) => (
-        <div key={g.kategorie} className={`meldung-karte bew-${g.bewertung}`}>
+        <div key={g.kategorie} className={`meldung-karte bew-${g.bewertung}${g.kategorie === "puenktlich" ? " gut" : ""}`}>
           <div className="mk-kopf">
             <span className="mk-etikett">Fahrgastmeldung</span>
             <span className={`mk-bewertung bew-${g.bewertung}`}>{BEWERTUNG[g.bewertung]}</span>

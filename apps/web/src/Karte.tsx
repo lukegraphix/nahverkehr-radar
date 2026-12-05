@@ -11,7 +11,7 @@ import { kartenstil } from "./kartenstil.ts";
 import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
-import { figurErzeugen, type FigurSteuerung } from "./figur.ts";
+import { figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
 
 /** Gebiet des Deutschland-Fahrplans (wie die API-Prüfung); die Karte lässt etwas Rand zum Umsehen. */
 export const DE_GEBIET = { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 };
@@ -37,6 +37,8 @@ interface Props {
   eigenePosition?: { lat: number; lon: number; genauigkeitM: number } | null;
   /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
   kamera?: { art: "strecke" | "ich"; n: number } | null;
+  /** Zustand der eigenen Figur in der Begleitung (laufen/warten/fahrt/ankunft) und Fahrzeugfarbe (0022). */
+  ichZustand?: { zustand: Zustand; farbe?: string } | null;
   /** Zählt jedes Tippen auf „Standort“: Karte zentriert den Suchpunkt immer, auch an gleicher Stelle (0022). */
   zentrieren?: number;
   /** Haltestelle/Bereich aus einer Liste zeigen (kartenfokus.ts). */
@@ -287,8 +289,10 @@ export function Karte(p: Props) {
     if (!ichMarker.current) {
       const f = figurErzeugen("mensch", "Deine Position");
       ichMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([e.lon, e.lat]).addTo(m), f };
+      if (rueck.current.ichZustand) f.zustand(rueck.current.ichZustand.zustand, rueck.current.ichZustand.farbe);
     } else ichMarker.current.m.setLngLat([e.lon, e.lat]);
   }, [p.eigenePosition?.lat, p.eigenePosition?.lon]);
+  useEffect(() => { if (p.ichZustand) ichMarker.current?.f.zustand(p.ichZustand.zustand, p.ichZustand.farbe); }, [p.ichZustand?.zustand, p.ichZustand?.farbe]);
   useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
 
   // Halte und Steige

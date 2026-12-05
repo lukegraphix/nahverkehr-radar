@@ -6,6 +6,8 @@ import { setzen, useEinstellungen, type Thema } from "./einstellungen.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { kartenbildSvg, UiSymbol } from "./symbole.tsx";
 import { Logo } from "./Logo.tsx";
+import { aussehen, figurSvg, useAussehen } from "./figur.ts";
+import { useSpiel } from "./spiel.ts";
 import { ALLE_FAHRZEUGTYPEN, FAHRZEUG_NAME, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
 
 function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
@@ -21,7 +23,9 @@ function Auswahl({ wert, werte, onChange, label }: { wert: number; werte: number
   return <select aria-label={label} value={wert} onChange={(e) => onChange(Number(e.target.value))}>{werte.map((w) => <option key={w} value={w}>{w} min</option>)}</select>;
 }
 
-export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode; onAnleitung?: () => void }) {
+export function EinstellungenAnsicht({ konto, onAnleitung, onProfil }: { konto?: ReactNode; onAnleitung?: () => void; onProfil?: () => void }) {
+  const sp = useSpiel();
+  useAussehen(); // Vorschau aktualisieren, wenn die Figur geändert wird
   const e = useEinstellungen();
   const [loeschFrage, setLoeschFrage] = useState(false);
   const [geloescht, setGeloescht] = useState<number | null>(null);
@@ -30,6 +34,13 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
   ];
   return (
     <div className="einstellungen">
+      {onProfil && (
+        <button className="profil-karte" onClick={onProfil}>
+          <span className="pk-figur" aria-hidden dangerouslySetInnerHTML={{ __html: figurSvg(aussehen(), 54) }} />
+          <span className="pk-text"><strong>Mein Radar</strong><span className="klein">{sp.funken} Funken ✦ · {Object.keys(sp.linien).length} Linien · Figur gestalten</span></span>
+          <UiSymbol name="rechts" groesse={18} />
+        </button>
+      )}
       <Gruppe titel="Darstellung">
         <div className="thema-wahl" role="radiogroup" aria-label="Farbschema">
           {THEMEN.map((t) => (

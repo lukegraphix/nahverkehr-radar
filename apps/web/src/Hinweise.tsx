@@ -10,6 +10,7 @@ import { meldungenUebersicht, type MeldungKurz } from "./api.ts";
 
 const KURZ: Record<MeldungKurz["kategorie"], string> = {
   wartezeit: "kommt nicht", abweichung: "verspätet", ausfall_anzeige: "Ausfall laut Anzeige", halt_entfaellt: "Halt entfällt", umleitung: "Umleitung", ueberfuellung: "sehr voll",
+  puenktlich: "läuft pünktlich",
 };
 
 export function fahrgastText(m: MeldungKurz): string {
@@ -41,7 +42,7 @@ export function HinweisMarken({ offiziell, fahrgast }: { offiziell?: Offizieller
         <span key={h.text} className="hm hm-bahn" title={`Hinweis der Bahn: ${h.text}`}><span aria-hidden>ⓘ</span> {h.text}</span>
       ))}
       {fahrgast && (
-        <span className={`hm hm-fahrgast bew-${fahrgast.bewertung}`} title="Fahrgastmeldung, nicht geprüft"><span aria-hidden>⚠</span> {fahrgastText(fahrgast)}</span>
+        <span className={`hm hm-fahrgast bew-${fahrgast.bewertung}${fahrgast.kategorie === "puenktlich" ? " hm-gut" : ""}`} title="Fahrgastmeldung, nicht geprüft"><span aria-hidden>{fahrgast.kategorie === "puenktlich" ? "✓" : "⚠"}</span> {fahrgastText(fahrgast)}</span>
       )}
     </span>
   );

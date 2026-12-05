@@ -15,6 +15,9 @@ import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
+import { useGewinne } from "./spiel.ts";
+import { ProfilAnsicht } from "./ProfilAnsicht.tsx";
+import type { Zustand } from "./figur.ts";
 import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
 import { Einfuehrung, einfuehrungGesehen } from "./Einfuehrung.tsx";
 
@@ -104,6 +107,8 @@ export function App() {
   const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
   const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
   const [zentrieren, setZentrieren] = useState(0);
+  const [ichZustand, setIchZustand] = useState<{ zustand: Zustand; farbe?: string } | null>(null);
+  const gewinne = useGewinne();
   const fokus = useKartenFokus();
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -117,6 +122,7 @@ export function App() {
   const [anleitung, setAnleitung] = useState(false);
   useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
   const [moderation, setModeration] = useState(false);
+  const [profil, setProfil] = useState(false);
   const [kontoMeldung, setKontoMeldung] = useState<{ art: "angemeldet" | "einladung" | "fehler"; text: string } | null>(null);
   // Anmelde-/Einladungslink aus der E-Mail auswerten, sonst nur Status holen
   useEffect(() => {
@@ -233,10 +239,11 @@ export function App() {
     : tab === "route" ? { titel: "Route", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
     : tab === "fahrten" ? { titel: "Meine Fahrten", info: "Gemerkte und begleitete Verbindungen" }
     : moderation ? { titel: "Moderation", info: "Fahrgastmeldungen prüfen" }
+    : profil ? { titel: "Mein Radar", info: "Figur, Funken, Ziele, Stempelheft" }
     : { titel: "Einstellungen", info: konto.stand?.konto ? `Angemeldet · ${konto.stand.konto.email}` : "Darstellung, Konto, Reise, Legende" };
 
   const inhalt = zeigeBegleitung ? (
-    <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive}
+    <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onFigur={setIchZustand}
       onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
   ) : fahrtDetail ? (
     <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => { setFahrtId(null); setReise(null); }} einstiegHaltId={fahrtEinstieg} standort={punkt}
@@ -256,14 +263,16 @@ export function App() {
       onNeu={() => { setVorlage(null); setTab("route"); setRouteFokus((n) => n + 1); }} />
   ) : moderation ? (
     <ModerationAnsicht onZurueck={() => setModeration(false)} />
+  ) : profil ? (
+    <ProfilAnsicht onZurueck={() => setProfil(false)} />
   ) : (
-    <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} konto={<>
+    <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} onProfil={() => setProfil(true)} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
       <KontoBereich onModeration={() => setModeration(true)} />
     </>} />
   );
 
-  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); setProfil(false); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
 
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
   if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
@@ -273,7 +282,7 @@ export function App() {
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
           if (tab !== "radar") return;
           if (!inDeutschland(lat, lon)) { setGpsHinweis("Das Radar funktioniert nur innerhalb Deutschlands – tippe auf einen Ort in Deutschland."); if (panel === "zu") setPanel("auf"); return; }
@@ -316,6 +325,11 @@ export function App() {
           )}
         </div>
         {updateHinweis && <p className="update-toast" role="status">App aktualisiert ✓</p>}
+        {gewinne.length > 0 && (
+          <div className="funken-toasts" role="status" aria-live="polite">
+            {gewinne.slice(-2).map((g) => <span key={g.id} className="funken-toast"><strong>+{g.plus} ✦</strong> {g.grund}</span>)}
+          </div>
+        )}
         {neueVersion && (
           <button className="update-leiste" onClick={() => neuLaden({ tab })}>
             <UiSymbol name="hoch" groesse={18} /><span><strong>Neue Version verfügbar</strong><span className="klein"> – jetzt laden</span></span>

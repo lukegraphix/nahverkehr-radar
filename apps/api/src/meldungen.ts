@@ -9,11 +9,11 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 
-export const KATEGORIEN = ["wartezeit", "abweichung", "ausfall_anzeige", "halt_entfaellt", "umleitung", "ueberfuellung"] as const;
+export const KATEGORIEN = ["wartezeit", "abweichung", "ausfall_anzeige", "halt_entfaellt", "umleitung", "ueberfuellung", "puenktlich"] as const;
 export type Kategorie = (typeof KATEGORIEN)[number];
 export const KATEGORIE_TEXT: Record<Kategorie, string> = {
   wartezeit: "Ich warte seit … Minuten", abweichung: "Fuhr später/früher als geplant", ausfall_anzeige: "Ausfall laut Anzeige",
-  halt_entfaellt: "Halt entfällt", umleitung: "Umleitung", ueberfuellung: "Überfüllt",
+  halt_entfaellt: "Halt entfällt", umleitung: "Umleitung", ueberfuellung: "Überfüllt", puenktlich: "Läuft pünktlich",
 };
 
 export interface MeldungEingabe {

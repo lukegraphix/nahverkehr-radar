@@ -88,7 +88,7 @@ export const mitFahrt = (b: { fahrtId: string; einstiegHaltId?: string; ausstieg
 // ---- Paket 5: Konto, Einladung, Meldungen, Moderation ----
 export type Rolle = "nutzer" | "moderator" | "admin" | "betreiber";
 export interface KontoStatus { angemeldet: boolean; zugang: "invite" | "offen"; mailBereit: boolean; konto: { email: string; rolle: Rolle; betreiberName?: string | null } | null }
-export type MeldeKategorie = "wartezeit" | "abweichung" | "ausfall_anzeige" | "halt_entfaellt" | "umleitung" | "ueberfuellung";
+export type MeldeKategorie = "wartezeit" | "abweichung" | "ausfall_anzeige" | "halt_entfaellt" | "umleitung" | "ueberfuellung" | "puenktlich";
 export interface MeldungsGruppe {
   kategorie: MeldeKategorie; text: string; personen: number; minutenMedian: number | null; letzteUm: string;
   zustimmung: number; widerspruch: number; bewertung: "unbestaetigt" | "mehrfach_gemeldet" | "umstritten";
