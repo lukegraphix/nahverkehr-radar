@@ -21,7 +21,7 @@ function Auswahl({ wert, werte, onChange, label }: { wert: number; werte: number
   return <select aria-label={label} value={wert} onChange={(e) => onChange(Number(e.target.value))}>{werte.map((w) => <option key={w} value={w}>{w} min</option>)}</select>;
 }
 
-export function EinstellungenAnsicht({ konto }: { konto?: ReactNode }) {
+export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode; onAnleitung?: () => void }) {
   const e = useEinstellungen();
   const [loeschFrage, setLoeschFrage] = useState(false);
   const [geloescht, setGeloescht] = useState<number | null>(null);
@@ -104,6 +104,13 @@ export function EinstellungenAnsicht({ konto }: { konto?: ReactNode }) {
           <li><span className="leg-ich" /> Dein Standort (nur während der Begleitung)</li>
         </ul>
       </Gruppe>
+
+      {onAnleitung && (
+        <Gruppe titel="Hilfe">
+          <button className="einst-link" onClick={onAnleitung}><UiSymbol name="info" groesse={18} /> Kurzanleitung ansehen <UiSymbol name="rechts" groesse={16} /></button>
+          <p className="klein einst-hinweis">Route planen, Fahrt nehmen, Begleitung, Verspätung melden, Meldungen bewerten, Anmelden – jeweils als kurzes Video.</p>
+        </Gruppe>
+      )}
 
       <Gruppe titel="Über">
         <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan (DELFI über gtfs.de), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>

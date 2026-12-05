@@ -484,3 +484,34 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @media (min-width: 700px) { .anmelde-box { width: min(460px, 100%); padding: 2rem 1.8rem; } }
 .code-feld { width: 100%; box-sizing: border-box; letter-spacing: 0.3em !important; padding-left: 0.3em !important; padding-right: 0 !important; }
 .anmelde-form input { width: 100%; box-sizing: border-box; }
+
+/* ---- Kurzanleitung (0020) ---- */
+.ef-hintergrund { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgb(15 23 42 / 0.55); backdrop-filter: blur(3px); animation: ef-ein 0.25s ease-out; }
+.ef-fenster { width: min(420px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 0.6rem; grid-template-columns: minmax(0, 1fr);
+  background: var(--hg); color: var(--text); border-radius: 24px; padding: 0.9rem 1.1rem 1.1rem; box-shadow: var(--schatten); outline: none; }
+.ef-kopf { display: flex; align-items: center; justify-content: space-between; }
+.ef-zaehler { font-size: 0.78rem; font-weight: 700; color: var(--leise); letter-spacing: 0.03em; }
+.ef-zu { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--hg2); color: var(--text); display: grid; place-items: center; }
+.ef-medium { display: grid; place-items: center; background: var(--hg2); border-radius: 18px; overflow: hidden; aspect-ratio: 390 / 560; max-height: 46vh; }
+.ef-medium video { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ef-bild { width: 80%; height: auto; }
+.ef-puls { animation: ef-puls 1.6s ease-in-out infinite; transform-origin: 120px 157px; }
+.ef-fenster h2 { margin: 0.2rem 0 0; font-size: 1.25rem; }
+.ef-text { margin: 0; line-height: 1.45; color: var(--text); }
+.ef-punkte { display: flex; justify-content: center; gap: 0.15rem; }
+.ef-punkte button { width: 28px; height: 28px; border: 0; background: none; padding: 0; display: grid; place-items: center; }
+.ef-punkte button::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--linie); transition: all 0.2s; }
+.ef-punkte button.aktiv::after { width: 22px; border-radius: 4px; background: var(--akzent); }
+.ef-knoepfe { display: grid; grid-template-columns: auto 1fr; gap: 0.6rem; align-items: center; }
+.ef-knoepfe .knopf { min-height: 48px; padding: 0 1rem; }
+.ef-knoepfe .primaer { margin: 0; }
+@keyframes ef-ein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ef-puls { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .ef-hintergrund, .ef-puls { animation: none; } }
+@media (min-width: 700px) and (min-height: 700px) { .ef-fenster { width: min(460px, 100%); } }
+/* Kurzanleitung: ganzer Handy-Bildschirm sichtbar (Aufnahme 390×844), wie ein kleines Telefon */
+.ef-medium { aspect-ratio: auto; max-height: none; padding: 0.7rem 0; background: var(--hg2); }
+.ef-medium video { width: auto; height: min(46vh, 420px); aspect-ratio: 392 / 658; object-fit: contain; border-radius: 16px;
+  box-shadow: 0 0 0 5px var(--hg), 0 6px 18px rgb(0 0 0 / 0.25); background: #fff; }
+@media (max-height: 640px) { .ef-medium video { height: 36vh; } }

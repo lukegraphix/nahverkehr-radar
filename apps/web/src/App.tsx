@@ -16,6 +16,7 @@ import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.ts
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
 import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
+import { Einfuehrung, einfuehrungGesehen } from "./Einfuehrung.tsx";
 
 type Tab = "radar" | "route" | "fahrten" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
@@ -111,6 +112,9 @@ export function App() {
   const [folgt, setFolgt] = useState(false);
   useEffect(() => { altbestandUebernehmen(begleitung); }, []);
   const konto = useKonto();
+  // Kurzanleitung: einmal beim ersten Start (nach Anmeldung bzw. im offenen Modus), sonst über Einstellungen
+  const [anleitung, setAnleitung] = useState(false);
+  useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
   const [moderation, setModeration] = useState(false);
   const [kontoMeldung, setKontoMeldung] = useState<{ art: "angemeldet" | "einladung" | "fehler"; text: string } | null>(null);
   // Anmelde-/Einladungslink aus der E-Mail auswerten, sonst nur Status holen
@@ -236,7 +240,7 @@ export function App() {
   ) : moderation ? (
     <ModerationAnsicht onZurueck={() => setModeration(false)} />
   ) : (
-    <EinstellungenAnsicht konto={<>
+    <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
       <KontoBereich onModeration={() => setModeration(true)} />
     </>} />
@@ -349,6 +353,7 @@ export function App() {
         </div>
         <div id="panel-aktionen" className="panel-aktionen" hidden={panel === "zu"} />
       </aside>
+      <Einfuehrung offen={anleitung} onSchliessen={() => setAnleitung(false)} />
     </div>
   );
 }
