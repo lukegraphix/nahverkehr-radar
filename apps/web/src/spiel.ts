@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from "react";
 import type { Verkehrsmittel } from "@radar/contracts";
 import { spielSchluessel, testmodusAktiv } from "./testmodus.ts";
-import { MEILENSTEINE, STATISTIK_LEER, type Statistik } from "./hute.ts";
+import { MEILENSTEINE, regionenAusHalten, STATISTIK_LEER, type Statistik } from "./hute.ts";
 import { GENIESSEN, haltbarTage, PRODUKTE, SAMMELBUCH_BONUS, sammelbar } from "./wirtschaft.ts";
 
 export const FUNKEN = {
@@ -60,6 +60,8 @@ export interface Spielstand {
   staerkungen: number[];
   /** 0029: Welches Gebäude auf welchem Platz steht (mehrere je Platz möglich, z. B. Café oder Friseur am Eckhaus) */
   platziert?: Record<string, string>;
+  /** 0030: gewählte Ortschaft des Kiez (Stadt, Land, Berge, Ostsee, Nordsee) */
+  ort?: string;
   /** 0028: NPC-Besuche im Testmodus (für die Kiez-Szene) */
   npcBesuche?: { name: string; figur: unknown; produkt: string; um: number }[];
   /** 0027: Tagesaufgaben (Dailys) */
@@ -180,6 +182,7 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
       : structuredClone((a.tag?.datum ?? "") > (b.tag?.datum ?? "") ? a.tag : b.tag),
     rucksack: a.geaendert >= b.geaendert ? structuredClone(a.rucksack ?? {}) : structuredClone(b.rucksack ?? {}),
     platziert: a.geaendert >= b.geaendert ? { ...(a.platziert ?? {}) } : { ...(b.platziert ?? {}) },
+    ort: a.geaendert >= b.geaendert ? a.ort : b.ort,
     handel: a.geaendert >= b.geaendert ? [...(a.handel ?? [])] : [...(b.handel ?? [])],
     auszeichnungen: (() => { const r = { ...(a.auszeichnungen ?? {}) }; for (const [k, v] of Object.entries(b.auszeichnungen ?? {})) r[k] = Math.min(r[k] ?? v, v); return r; })(),
   };
@@ -233,12 +236,12 @@ export function wochenziele(kw: string): Wochenziel[] {
 
 /** Meilensteine, die erreicht, aber noch nicht vergeben sind. */
 export function neueAuszeichnungen(s: Spielstand) {
-  const st = { statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage, sammelbuch: Object.keys(s.sammelbuch ?? {}).length };
+  const st = { statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage, sammelbuch: Object.keys(s.sammelbuch ?? {}).length, regionen: regionenAusHalten(Object.keys(s.halte)) };
   return MEILENSTEINE.filter((m) => !s.auszeichnungen?.[m.id] && m.wert(st) >= m.ziel);
 }
 export function meilensteinWert(s: Spielstand, id: string): number {
   const m = MEILENSTEINE.find((x) => x.id === id);
-  return m ? m.wert({ statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage, sammelbuch: Object.keys(s.sammelbuch ?? {}).length }) : 0;
+  return m ? m.wert({ statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage, sammelbuch: Object.keys(s.sammelbuch ?? {}).length, regionen: regionenAusHalten(Object.keys(s.halte)) }) : 0;
 }
 
 const TAG_ZAEHLER: Partial<Record<Ereignis["art"], TagesZaehler>> = { einstieg: "fahrten", checkin: "checkins", fund: "funde", kiezkauf: "besuche", einkommen: "einsammeln", geniessen: "geniessen" };
@@ -426,6 +429,8 @@ export function testNpcBesuch(name: string, figur: unknown, produkt: string, pre
   ablegen(neu, true);
 }
 
+/** Ortschaft wählen (nur freigeschaltete). */
+export function ortWaehlen(ort: string) { ablegen({ ...stand, ort, geaendert: Date.now() }, true); }
 /** Gebäude auf einen Platz stellen (Kiez-Inventar). */
 export function platzieren(platz: string, ware: string) { ablegen({ ...stand, platziert: { ...(stand.platziert ?? {}), [platz]: ware }, geaendert: Date.now() }, true); }
 /** Nur Admin-Testmodus: Rucksack mit Waren aus verschiedenen Städten füllen. */

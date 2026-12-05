@@ -91,7 +91,7 @@ export const KIEZ: Ware[] = [
   { id: "kiez.bank", art: "kiez", name: "Bank", preis: 20, platz: "bank", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 4, text: "Zum Warten auf die nächste Bahn.",
     svg: () => `${kasten(200, 136, 40, 5, P.holz, 2)}${kasten(200, 145, 40, 5, P.holz, 2)}<rect x="204" y="150" width="3" height="11" fill="${P.holzDunkel}"/><rect x="233" y="150" width="3" height="11" fill="${P.holzDunkel}"/>` },
   { id: "kiez.laterne", art: "kiez", name: "Laterne", preis: 30, platz: "laterne", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 4, text: "Macht abends den Kiez gemütlich.",
-    svg: (k) => `${licht(290, 92, 26, k)}<rect x="288.5" y="98" width="3" height="68" rx="1" fill="${P.metall}" ${K}/><path d="M284 166 h12 v-3 h-12 Z" fill="${P.metall}" ${K}/>
+    svg: (k) => `<g class="kz-laternenlicht">${licht(290, 92, 26, k)}</g><rect x="288.5" y="98" width="3" height="68" rx="1" fill="${P.metall}" ${K}/><path d="M284 166 h12 v-3 h-12 Z" fill="${P.metall}" ${K}/>
       <path d="M283 84 L297 84 L295 98 L285 98 Z" fill="${k.nacht ? "#fde68a" : "#fef9c3"}" ${K}/><path d="M281 84 L299 84 L290 77 Z" fill="${P.metall}" ${K}/><circle cx="290" cy="76" r="1.6" fill="${P.metall}"/>` },
   { id: "kiez.baum", art: "kiez", name: "Baum", preis: 40, platz: "gruen1", effekte: [{ art: "wohlfuehl", prozent: 3 }], ebene: 3, text: "Schatten und ein bisschen Grün.",
     svg: () => `<path d="M149 160 L150.5 114 Q152 110 153.5 114 L155 160 Z" fill="#92400e" ${K}/><path d="M152 130 L143 121 M153 124 L161 117" stroke="#92400e" stroke-width="2.2" stroke-linecap="round"/>${krone([[140, 104, 11], [152, 92, 14], [165, 103, 11], [146, 112, 10], [159, 113, 10], [152, 104, 12]], P.gruen)}` },
@@ -123,18 +123,20 @@ export const KIEZ: Ware[] = [
   { id: "kiez.brunnen", art: "kiez", name: "Brunnen", preis: 150, platz: "platz", effekte: [{ art: "wohlfuehl", prozent: 4 }], ebene: 6, text: "Plätschert leise vor sich hin.",
     svg: () => `<path d="M300 180 V172 H344 V180 Q322 186 300 180 Z" fill="${P.stein}" ${K}/><ellipse cx="322" cy="172" rx="22" ry="4.5" fill="#38bdf8" ${K}/>${kasten(319, 154, 6, 18, P.stein, 1)}<path d="M322 154 q-8 -6 -12 6 M322 154 q8 -6 12 6" fill="none" stroke="#38bdf8" stroke-width="2" class="kz-wasser"/>` },
   { id: "kiez.cafe", art: "kiez", name: "Café", preis: 200, platz: "eck", ebene: 1, effekte: [{ art: "einkommen", proTag: 5 }], text: "Kaffee mit Blick auf die Haltestelle – 5 Funken am Tag.",
-    svg: (k) => `${kasten(8, 64, 80, 96, P.rosa, 1)}${kasten(6, 58, 84, 8, "#7f1d1d", 1)}${fenster(16, 76, 18, 18, k)}${fenster(62, 76, 18, 18, k)}<g class="kz-gucker"><circle cx="71" cy="90" r="5.5" fill="#c68a5c" ${K}/><path d="M65.5 88 Q71 81 76.5 88" fill="#2b1d14"/><circle cx="69.4" cy="89.5" r=".8" fill="#1f2937"/><circle cx="72.6" cy="89.5" r=".8" fill="#1f2937"/></g><path d="M12 112 L84 112 L80 102 L16 102 Z" fill="#16a34a" ${K}/>${fenster(16, 116, 26, 30, k)}${kasten(52, 118, 18, 42, "#7c2d12", 1)}<text x="48" y="64.5" text-anchor="middle" font-size="6" font-weight="700" fill="#fff" font-family="system-ui">CAFÉ</text>` },
+    svg: (k) => `${kasten(8, 64, 80, 96, P.rosa, 1)}${kasten(6, 58, 84, 8, "#7f1d1d", 1)}${fenster(16, 76, 18, 18, k)}${fenster(62, 76, 18, 18, k)}<g class="kz-gucker"><circle cx="71" cy="90" r="5.5" fill="#c68a5c" ${K}/><path d="M65.5 88 Q71 81 76.5 88" fill="#2b1d14"/><circle cx="69.4" cy="89.5" r=".8" fill="#1f2937"/><circle cx="72.6" cy="89.5" r=".8" fill="#1f2937"/></g><path d="M12 112 L84 112 L80 102 L16 102 Z" fill="#16a34a" ${K}/>${fenster(16, 116, 26, 30, k)}<rect x="52" y="118" width="18" height="42" fill="#1f1209"/><g class="kz-tuer" style="transform-origin:52px 139px">${kasten(52, 118, 18, 42, "#7c2d12", 1)}</g><text x="48" y="64.5" text-anchor="middle" font-size="6" font-weight="700" fill="#fff" font-family="system-ui">CAFÉ</text>` },
   { id: "kiez.friseur", art: "kiez", name: "Friseur", preis: 260, platz: "eck", ebene: 1, effekte: [{ art: "einkommen", proTag: 4 }],
     text: "Spezialgebäude am Eckhaus (statt Café): schneidet die Frisur deiner Stadt – für dich und für Besucher. 4 Funken am Tag.",
     svg: (k) => `${kasten(8, 64, 80, 96, "#bfdbfe", 1)}${kasten(6, 58, 84, 8, "#1e3a8a", 1)}<text x="48" y="64.5" text-anchor="middle" font-size="6" font-weight="700" fill="#fff" font-family="system-ui">FRISEUR</text>
       ${fenster(16, 74, 18, 18, k)}${fenster(62, 74, 18, 18, k)}
       ${markise(12, 84, 108, 9, "#1e3a8a")}
       ${fenster(16, 114, 32, 32, k)}<ellipse cx="32" cy="124" rx="6" ry="7.5" fill="#e0f2fe" stroke="#94a3b8" stroke-width="1"/><path d="M27 146 V137 Q32 133 37 137 V146" fill="#dc2626" ${K}/>
-      ${kasten(54, 116, 18, 44, "#1e3a8a", 1)}<circle cx="68" cy="139" r="1.2" fill="#fbbf24"/>
+      <rect x="54" y="116" width="18" height="44" fill="#0f172a"/><g class="kz-tuer" style="transform-origin:54px 138px">${kasten(54, 116, 18, 44, "#1e3a8a", 1)}<circle cx="68" cy="139" r="1.2" fill="#fbbf24"/></g>
+      <g class="kz-meister"><circle cx="22" cy="126" r="4.4" fill="#c68a5c" ${K}/><path d="M17.6 124.5 Q22 118 26.4 124.5" fill="#1f2937"/><circle cx="20.6" cy="126" r=".7" fill="#1f2937"/><circle cx="23.4" cy="126" r=".7" fill="#1f2937"/><path d="M17 146 V134 Q22 130 27 134 V146 Z" fill="#fff" ${K}/>
+        <g class="kz-meister-arm" style="transform-origin:26px 135px"><path d="M26 135 L31 128" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M26 135 L31 128" stroke="#1f2937" stroke-width=".5"/><path d="M30.5 127.5 l2 -3 M31.5 128.5 l2.6 -2" stroke="#94a3b8" stroke-width="1"/></g></g>
       <g><rect x="78" y="112" width="6" height="28" rx="3" fill="#fff" ${K}/><clipPath id="kz-pol"><rect x="78" y="112" width="6" height="28" rx="3"/></clipPath><g clip-path="url(#kz-pol)"><g class="kz-barbier">${[-2, -1, 0, 1, 2, 3, 4, 5, 6].map((i) => `<path d="M78 ${110 + i * 6} l6 -4 v3 l-6 4 Z" fill="${i % 2 ? "#2563eb" : "#dc2626"}"/>`).join("")}</g></g><rect x="78" y="112" width="6" height="28" rx="3" fill="none" ${K}/><circle cx="81" cy="111" r="2.2" fill="#fbbf24" ${K}/><circle cx="81" cy="141" r="2.2" fill="#fbbf24" ${K}/></g>
       <g transform="translate(44 96)"><circle cx="-2" cy="2" r="1.6" fill="none" stroke="#fff" stroke-width=".9"/><circle cx="2" cy="2" r="1.6" fill="none" stroke="#fff" stroke-width=".9"/><path d="M-1 1 L2.5 -4 M1 1 L-2.5 -4" stroke="#fff" stroke-width=".9"/></g>` },
   { id: "kiez.depot", art: "kiez", name: "Depot mit Bahn", preis: 300, platz: "depot", ebene: 1, effekte: [{ art: "einkommen", proTag: 8 }], text: "Hier schläft nachts deine Bahn – 8 Funken am Tag.",
-    svg: (k) => `${kasten(286, 62, 70, 98, P.steinHell, 1)}<path d="M282 62 L321 40 L360 62 Z" fill="#78716c" ${K}/><path d="M296 160 V104 Q321 80 346 104 V160 Z" fill="#44403c" ${K}/>${kasten(301, 112, 40, 48, "#ea580c", 6)}${fenster(306, 118, 30, 14, k)}${licht(309, 150, 6, k)}${licht(333, 150, 6, k)}<circle cx="309" cy="150" r="2.5" fill="#fde68a" ${K}/><circle cx="333" cy="150" r="2.5" fill="#fde68a" ${K}/>` },
+    svg: (k) => `${kasten(286, 62, 70, 98, P.steinHell, 1)}<path d="M282 62 L321 40 L360 62 Z" fill="#78716c" ${K}/><path d="M296 160 V104 Q321 80 346 104 V160 Z" fill="#44403c" ${K}/>${kasten(301, 112, 40, 48, "#ea580c", 6)}${fenster(306, 118, 30, 14, k)}<g class="kz-scheinwerfer"><circle cx="309" cy="150" r="9" fill="url(#kz-glow)" class="kz-sw-glow"/><circle cx="333" cy="150" r="9" fill="url(#kz-glow)" class="kz-sw-glow"/><circle cx="309" cy="150" r="2.5" fill="#fde68a" ${K}/><circle cx="333" cy="150" r="2.5" fill="#fde68a" ${K}/></g>` },
 
   { id: "kiez.funkturm", art: "kiez", name: "Funkturm", preis: 80, platz: "turm", ebene: 0,
     text: "Sendet Funken – erst damit kannst du die Funkenantenne ausbauen. Wächst mit jeder Stufe.",
@@ -142,7 +144,7 @@ export const KIEZ: Ware[] = [
       const st = Math.max(0, Math.min(5, k.turmStufe ?? 0));
       const oben = 70 - st * 9;
       const segs = Array.from({ length: Math.ceil((160 - oben) / 10) }, (_, i) => { const y = 160 - i * 10; const b = 7 - ((160 - y) / (160 - oben)) * 4; return `<path d="M${222 - b} ${y} L${222 + b * 0.7} ${y - 10} M${222 + b} ${y} L${222 - b * 0.7} ${y - 10}" stroke="#94a3b8" stroke-width=".8"/>`; }).join("");
-      const wellen = Array.from({ length: st }, (_, i) => `<path class="kz-welle" style="animation-delay:${(i * 0.4).toFixed(1)}s" d="M${214 - i * 5} ${oben - 6 - i * 3} Q222 ${oben - 14 - i * 6} ${230 + i * 5} ${oben - 6 - i * 3}" fill="none" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round"/>`).join("");
+      const wellen = Array.from({ length: Math.max(2, st + 1) }, (_, i) => `<path class="kz-welle" style="animation-delay:${(i * 0.55).toFixed(2)}s;transform-origin:222px ${oben - 11}px;--w:${1.6 + st * 0.5}" d="M212 ${oben - 6} Q222 ${oben - 16} 232 ${oben - 6}" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round"/>`).join("");
       return `<path d="M215 160 L219.5 ${oben} H224.5 L229 160 Z" fill="none" stroke="#64748b" stroke-width="1.6" stroke-linejoin="round"/>${segs}
         ${st ? Array.from({ length: Math.min(st, 3) }, (_, i) => `<rect x="${i % 2 ? 224 : 215.5}" y="${oben + 8 + i * 12}" width="4.5" height="6" rx="1" fill="#e2e8f0" ${K}/>`).join("") : ""}
         <rect x="221.2" y="${oben - 10}" width="1.6" height="10" fill="#64748b"/><circle class="kz-blink" cx="222" cy="${oben - 11}" r="2" fill="#ef4444" ${K}/>${wellen}`;
@@ -247,19 +249,58 @@ export function sportArten(gekauft: Record<string, unknown>): Sport[] {
 }
 
 /** Szene (viewBox 360×200): Himmel, Gehweg und alle gebauten Teile an ihren festen Plätzen. */
-export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">, nacht = false, symbole?: string[], platziert: Record<string, string> = {}): string {
-  const sym = symbole?.length ? symbole : sortiment(Math.max(1, standStufe(gekauft)), k).map((p) => p.symbol);
+// ---------- Ortschaften (0030): Hintergrund je Kiez, freigeschaltet durch Errungenschaften ----------
+export type Ortschaft = "stadt" | "berge" | "ostsee" | "nordsee" | "land";
+export const ORTSCHAFTEN: { id: Ortschaft; name: string; meilenstein: string | null; text: string }[] = [
+  { id: "stadt", name: "Stadt", meilenstein: null, text: "Häuserzeile im Hintergrund – von Anfang an." },
+  { id: "land", name: "Auf dem Land", meilenstein: "land", text: "Felder, Scheune und Windrad – für 25 verschiedene Stationen." },
+  { id: "berge", name: "In den Bergen", meilenstein: "berge", text: "Gipfel mit Schnee – für eine begleitete Fahrt in den Alpen (südlich von 47,8° N)." },
+  { id: "ostsee", name: "An der Ostsee", meilenstein: "ostsee", text: "Strand, Strandkorb, ruhiges Meer – für eine begleitete Fahrt an der Ostseeküste." },
+  { id: "nordsee", name: "An der Nordsee", meilenstein: "nordsee", text: "Deich, Leuchtturm, Wellen – für eine begleitete Fahrt an der Nordseeküste." },
+];
+/** Teile, die vorne stehen (vor der Laufbahn der Figur) – alles andere ist Hintergrund. */
+const VORNE = new Set(["kiez.blumen", "kiez.fahrrad", "kiez.seil", "kiez.matte", "kiez.ball", "kiez.stand", "kiez.brunnen", "kiez.schneemann", "kiez.kuerbis", "kiez.ostereier", "kiez.hase", "kiez.huhn"]);
+
+function kulisse(ort: Ortschaft, nacht: boolean, winter: boolean): string {
+  const gruen = winter ? (nacht ? "#cbd5e1" : "#f1f5f9") : nacht ? "#14532d" : "#86efac";
+  switch (ort) {
+    case "berge": return `<path d="M-10 150 L50 70 L95 118 L150 52 L215 125 L262 80 L330 132 L370 98 V160 H-10 Z" fill="${nacht ? "#475569" : "#94a3b8"}" ${K}/>
+      <path d="M50 70 L38 86 L48 84 L56 90 L64 81 Z M150 52 L134 72 L146 69 L155 76 L166 66 Z M262 80 L250 95 L260 93 L268 98 L275 91 Z" fill="#f8fafc"/>
+      <path d="M0 140 Q60 128 120 138 T240 134 T360 140 V160 H0 Z" fill="${gruen}"/>${[[20, 140], [60, 136], [330, 142]].map(([x, y]) => `<path d="M${x} ${y} l6 -16 l6 16 Z" fill="#166534" ${K}/>`).join("")}`;
+    case "ostsee": return `<rect y="104" width="360" height="40" fill="${nacht ? "#1e3a8a" : "#38bdf8"}"/><path d="M0 112 q15 -3 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0" stroke="#e0f2fe" stroke-width="1.2" fill="none" opacity=".7" class="kz-welle-meer"/>
+      <path d="M0 140 Q90 128 180 136 T360 134 V160 H0 Z" fill="${nacht ? "#a8a29e" : "#fde68a"}"/><g transform="translate(330 116)"><path d="M0 22 V4 Q0 -2 7 -2 H13 V22 Z" fill="#fff" ${K}/><path d="M1 4 H13 V10 H1 Z" fill="#60a5fa"/><rect x="-1" y="20" width="16" height="3" fill="#a16207"/></g>
+      <path d="M60 60 q4 -4 8 0 q4 -4 8 0" stroke="#1f2937" stroke-width="1.2" fill="none"/>`;
+    case "nordsee": return `<rect y="110" width="360" height="34" fill="${nacht ? "#1e3a8a" : "#0ea5e9"}"/>${[0, 1, 2].map((i) => `<path d="M${-20 + i * 7} ${118 + i * 7} q10 -5 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0" stroke="#fff" stroke-width="1.4" fill="none" opacity=".7" class="kz-welle-meer"/>`).join("")}
+      <path d="M0 160 L0 132 Q90 116 180 124 T360 128 V160 Z" fill="${gruen}" ${K}/>
+      <g transform="translate(150 50)"><path d="M4 76 L8 10 H18 L22 76 Z" fill="#fff" ${K}/><path d="M6.6 50 H19.4 L20.2 62 H5.8 Z M7.8 28 H18.2 L18.9 40 H7.1 Z" fill="#dc2626"/><rect x="6" y="2" width="14" height="9" rx="2" fill="#fde68a" ${K}/><path d="M5 2 L13 -6 L21 2 Z" fill="#dc2626" ${K}/>${nacht ? `<path d="M13 6 L-40 -6 L-40 18 Z" fill="#fde68a" opacity=".35" class="kz-leuchtfeuer"/>` : ""}</g>`;
+    case "land": return `<path d="M0 132 Q60 120 120 130 T240 126 T360 132 V160 H0 Z" fill="${gruen}"/>
+      ${[0, 1, 2, 3].map((i) => `<path d="M${i * 95} ${136 + (i % 2) * 2} l90 -6 v8 l-90 6 Z" fill="${winter ? "#e2e8f0" : i % 2 ? "#facc15" : "#65a30d"}" opacity=".85"/>`).join("")}
+      <g transform="translate(40 92)"><path d="M0 40 V14 L16 2 L32 14 V40 Z" fill="#b91c1c" ${K}/><path d="M10 40 V26 H22 V40" fill="#7f1d1d" ${K}/></g>
+      <g transform="translate(300 54)"><path d="M-1.5 80 L-0.8 0 H0.8 L1.5 80 Z" fill="#f1f5f9" ${K}/><g class="kz-windrad" style="transform-origin:300px 54px"><path d="M0 0 L-2 -26 L2 -26 Z M0 0 L23 12 L21 15 Z M0 0 L-21 15 L-23 12 Z" fill="#f8fafc" ${K}/></g><circle r="2.2" fill="#cbd5e1" ${K}/></g>`;
+    default: return `${[[8, 90, 28, 46], [40, 76, 24, 60], [66, 94, 30, 42], [196, 84, 26, 52], [226, 70, 22, 66], [250, 92, 34, 44], [330, 80, 30, 56]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${nacht ? "#312e81" : "#cbd5e1"}" opacity=".9"/>${Array.from({ length: Math.floor(h! / 12) }, (_, r) => Array.from({ length: Math.floor(w! / 9) }, (_, c) => `<rect x="${x! + 3 + c * 9}" y="${y! + 4 + r * 12}" width="4" height="5" fill="${nacht ? (((r + c) * 7) % 3 ? "#fde68a" : "#4338ca") : "#e2e8f0"}"/>`).join("")).join("")}`).join("")}
+      <path d="M0 144 Q60 134 120 142 T240 138 T360 144 V160 H0 Z" fill="${gruen}"/>`;
+  }
+}
+
+export interface SzenenOptionen { symbole?: string[]; platziert?: Record<string, string>; ort?: Ortschaft; schicht?: "alles" | "hinten" | "vorne" }
+export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">, nacht = false, symboleOderOpt?: string[] | SzenenOptionen, platziertAlt: Record<string, string> = {}): string {
+  const o: SzenenOptionen = Array.isArray(symboleOderOpt) || !symboleOderOpt ? { symbole: symboleOderOpt as string[] | undefined, platziert: platziertAlt } : symboleOderOpt;
+  const platziert = o.platziert ?? {};
+  const schicht = o.schicht ?? "alles";
+  const sym = o.symbole?.length ? o.symbole : sortiment(Math.max(1, standStufe(gekauft)), k).map((p) => p.symbol);
   const zk: ZeichenKontext = { nacht, saisons: k.saisons, produktSymbol: sym[0] ?? "🍋", produktSymbole: sym, hat: (id) => Boolean(gekauft[id]), turmStufe: antennenStufe(gekauft) };
-  const teile = KIEZ.filter((w) => sichtbar(w, gekauft, platziert, k.saisons)).sort((a, b) => a.ebene - b.ebene);
+  const teile = KIEZ.filter((w) => sichtbar(w, gekauft, platziert, k.saisons))
+    .filter((w) => schicht === "alles" || (schicht === "vorne") === VORNE.has(w.id)).sort((a, b) => a.ebene - b.ebene);
   const winter = k.saisons.includes("winter");
-  return `<svg viewBox="0 0 360 200" class="kiez-szene${nacht ? " nacht" : ""}" role="img" aria-label="Dein Kiez mit ${teile.length} Teilen">
-  <defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient>
-  <radialGradient id="kz-glow"><stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset=".45" stop-color="#fde68a" stop-opacity=".35"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient></defs>
+  const hintergrund = schicht === "vorne" ? "" : `<defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient></defs>
   <rect width="360" height="160" fill="url(#kz-himmel)"/>
   ${nacht ? `<circle cx="320" cy="26" r="10" fill="#fef9c3"/><circle cx="316" cy="23" r="10" fill="#312e81"/>${[[40, 20], [90, 40], [200, 18], [250, 36], [150, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="#fff"/>`).join("")}` : `<circle cx="36" cy="30" r="13" fill="#fde047"/>`}
-  <path d="M0 140 Q60 118 120 136 T240 132 T360 138 V160 H0 Z" fill="${winter ? (nacht ? "#cbd5e1" : "#f1f5f9") : nacht ? "#14532d" : "#86efac"}"/>
+  ${kulisse(o.ort ?? "stadt", nacht, winter)}
   <rect y="158" width="360" height="42" fill="${nacht ? "#57534e" : P.steinHell}"/>
-  <path d="M0 160 H360" stroke="#a8a29e" stroke-width="2"/><path d="M0 196 H360" stroke="#78716c" stroke-width="2"/>
+  <path d="M0 160 H360" stroke="#a8a29e" stroke-width="2"/><path d="M0 196 H360" stroke="#78716c" stroke-width="2"/>`;
+  return `<svg viewBox="0 0 360 200" class="kiez-szene${nacht ? " nacht" : ""}${schicht === "vorne" ? " kiez-vorne" : ""}" ${schicht === "vorne" ? 'aria-hidden="true"' : `role="img" aria-label="Dein Kiez mit ${teile.length} Teilen"`}>
+  <defs><radialGradient id="kz-glow${schicht === "vorne" ? "-v" : ""}"><stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset=".45" stop-color="#fde68a" stop-opacity=".35"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient></defs>
+  ${hintergrund}
   ${teile.map((w) => `<g class="kz-teil" data-id="${w.id}">${w.svg(zk)}</g>`).join("\n  ")}
-</svg>`;
+</svg>`.replace(schicht === "vorne" ? /url\(#kz-glow\)/g : /$^/, "url(#kz-glow-v)");
 }

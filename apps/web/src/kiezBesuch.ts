@@ -60,7 +60,7 @@ function paket(): Omit<OeffentlicherKiez, "id"> | string {
   if (!a.spitzname) return "Gib zuerst unter „Figur gestalten“ einen Spitznamen ein.";
   const s = spielstand();
   if (standStufe(s.gekauft) < 1) return "Zum Öffnen brauchst du einen Verkaufsstand – sonst gibt es für Besucher nichts zu kaufen.";
-  const teile = KIEZ.filter((w) => sichtbar(w, s.gekauft, s.platziert ?? {})).map((w) => w.id);
+  const teile = [...KIEZ.filter((w) => sichtbar(w, s.gekauft, s.platziert ?? {})).map((w) => w.id), ...(s.ort && s.ort !== "stadt" ? [`kiez.ort.${s.ort}`] : [])];
   const { spitzname: _s, ...figur } = a;
   return { haltName: h.name, lat: h.lat, lon: h.lon, spitzname: a.spitzname, figur, teile, sortiment: oeffentlichesSortiment(s, h) };
 }

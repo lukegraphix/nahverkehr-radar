@@ -60,16 +60,31 @@ function entlang(pkt: [number, number][], f: number): { lat: number; lon: number
 /** Wo wäre man laut Plan zur Zeit t? (Fußwege und Fahrten entlang ihres Verlaufs, dazwischen wartend am Halt) */
 export function planPosition(r: Reise, t: number): { lat: number; lon: number } {
   let letzte: { lat: number; lon: number } | null = null;
+  let letzteBis = 0;
   for (const a of r.abschnitte) {
     const von = a.art === "fuss" ? Date.parse(a.start) : zeit(a.einstieg.zeit);
     const bis = a.art === "fuss" ? Date.parse(a.ende) : zeit(a.ausstieg.zeit);
     const pkt = dekodiere(a.verlauf.polyline, a.verlauf.praezision);
     const anfang = pkt.length ? { lon: pkt[0]![0], lat: pkt[0]![1] } : a.art === "fuss" ? a.von : a.einstieg;
-    if (t < von) return letzte ?? anfang;
+    if (t < von) {
+      if (!letzte) return anfang;
+      // Umstieg ohne eigenen Fußweg (anderer Steig): in der ersten Hälfte der Umstiegszeit hinüberlaufen, dann warten
+      const weit = Math.abs(letzte.lat - anfang.lat) + Math.abs(letzte.lon - anfang.lon) > 0.0003;
+      if (!weit) return letzte;
+      const f = Math.min(1, (t - letzteBis) / Math.max(30_000, (von - letzteBis) / 2));
+      return { lat: letzte.lat + (anfang.lat - letzte.lat) * f, lon: letzte.lon + (anfang.lon - letzte.lon) * f };
+    }
     if (t <= bis) return pkt.length ? entlang(pkt, (t - von) / Math.max(1, bis - von)) : anfang;
     letzte = pkt.length ? { lon: pkt.at(-1)![0], lat: pkt.at(-1)![1] } : a.art === "fuss" ? a.nach : a.ausstieg;
+    letzteBis = bis;
   }
   return letzte ?? { lat: 51.16, lon: 10.45 };
+}
+
+/** Beginn des nächsten Abschnitts nach t (für „Warten überspringen“). */
+export function naechsterStart(r: Reise, t: number): number | null {
+  const starts = r.abschnitte.map((a) => (a.art === "fuss" ? Date.parse(a.start) : zeit(a.einstieg.zeit))).filter((x) => x > t + 20_000);
+  return starts.length ? Math.min(...starts) : null;
 }
 
 // ---------- Testuhr (Zeitraffer, nur während einer Simulation) ----------
@@ -87,6 +102,15 @@ function uhrStellen(simStart: number, faktor: number) {
 }
 function uhrZurueck() { uhr = null; (globalThis as { Date: DateConstructor }).Date = EchtDate; }
 export const simFaktor = () => uhr?.faktor ?? 1;
+/** Testmodus: Wartezeit überspringen – Uhr springt kurz vor den nächsten Abschnitt (Abfahrt/Fußweg). */
+export function simSpringen() {
+  if (!sim) return;
+  const jetzt = simJetzt();
+  const ziel = naechsterStart(sim, jetzt);
+  if (!ziel) return;
+  uhrStellen(ziel - 15_000, uhr?.faktor ?? 5);
+  simHoerer.forEach((h) => h());
+}
 
 // ---------- Simuliertes GPS ----------
 let sim: Reise | null = null;

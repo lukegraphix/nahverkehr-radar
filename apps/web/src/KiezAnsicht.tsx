@@ -7,9 +7,9 @@ import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { ortsMerkmale } from "./kiezBesuch.ts";
-import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
+import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
-import { aktiveStaerkungen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { aktiveStaerkungen, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
 import { ANTENNE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
 import { kiezIch } from "./api.ts";
@@ -187,6 +187,8 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
     staerkungProzent: aktiveStaerkungen(sp, jetzt).length * GENIESSEN.prozent };
   const merkmale = heim?.umgebung?.merkmale ?? [];
   const platziert = sp.platziert ?? {};
+  const ortDef = ORTSCHAFTEN.find((o) => o.id === sp.ort);
+  const ort: Ortschaft = ortDef && (!ortDef.meilenstein || sp.auszeichnungen[ortDef.meilenstein] || testmodusAktiv()) ? ortDef.id : "stadt";
   const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons, platziert), kontext);
   const proTag = ein.proTag;
   const k = kasse(sp.kasse.seit, sp.letzteFahrt, proTag, jetzt);
@@ -225,7 +227,13 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
           ))}
         </div>
       )}
-      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, undefined, platziert)} onAntippen={kiezAntippen} gekauft={sp.gekauft}
+      <div className="ed-chips kiez-orte" role="radiogroup" aria-label="Ortschaft">
+        {ORTSCHAFTEN.map((o) => {
+          const frei = !o.meilenstein || Boolean(sp.auszeichnungen[o.meilenstein]) || testmodusAktiv();
+          return <button key={o.id} role="radio" aria-checked={ort === o.id} className="ed-chip" disabled={!frei} title={o.text} onClick={() => ortWaehlen(o.id)}>{frei ? "" : "🔒 "}{o.name}</button>;
+        })}
+      </div>
+      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "hinten" })} vorne={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "vorne" })} onAntippen={kiezAntippen} gekauft={sp.gekauft}
         sport={() => sportArten(spielstand().gekauft)} plaetze={besucherPlaetze}
         besucher={[...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher]} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">

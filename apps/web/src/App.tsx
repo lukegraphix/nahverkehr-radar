@@ -17,12 +17,12 @@ import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.ts
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
 import { useGewinne } from "./spiel.ts";
-import { ProfilAnsicht } from "./ProfilAnsicht.tsx";
+import { KopfBild, ProfilAnsicht } from "./ProfilAnsicht.tsx";
 import type { Zustand } from "./figur.ts";
 import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
 import { Einfuehrung, einfuehrungGesehen } from "./Einfuehrung.tsx";
 
-type Tab = "radar" | "route" | "fahrten" | "einstellungen";
+type Tab = "radar" | "route" | "fahrten" | "meinradar" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
 type Panel = "zu" | "auf" | "gross";
 type Punkt = { lat: number; lon: number; quelle: "gps" | "karte"; genauigkeitM?: number };
@@ -32,6 +32,7 @@ const TABS: { id: Tab; name: string; symbol: string }[] = [
   { id: "radar", name: "In der Nähe", symbol: "radar" },
   { id: "route", name: "Route", symbol: "route" },
   { id: "fahrten", name: "Fahrten", symbol: "liste" },
+  { id: "meinradar", name: "Mein Radar", symbol: "figur" },
   { id: "einstellungen", name: "Einstellungen", symbol: "zahnrad" },
 ];
 
@@ -123,10 +124,9 @@ export function App() {
   const [anleitung, setAnleitung] = useState(false);
   useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
   const [moderation, setModeration] = useState(false);
-  const [profil, setProfil] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);
   useEffect(() => {
-    const auf = () => { setTab("einstellungen"); setFahrtId(null); setModeration(false); setProfil(true); setKiezStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
+    const auf = () => { setTab("meinradar"); setFahrtId(null); setModeration(false); setKiezStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
     window.addEventListener("radar:kiez-oeffnen", auf);
     return () => window.removeEventListener("radar:kiez-oeffnen", auf);
   }, []);
@@ -246,7 +246,7 @@ export function App() {
     : tab === "route" ? { titel: "Route", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
     : tab === "fahrten" ? { titel: "Meine Fahrten", info: "Gemerkte und begleitete Verbindungen" }
     : moderation ? { titel: "Moderation", info: "Fahrgastmeldungen prüfen" }
-    : profil ? { titel: "Mein Radar", info: "Figur, Funken, Ziele, Stempelheft" }
+    : tab === "meinradar" ? { titel: "Mein Radar", info: "Figur, Kiez, Funken, Ziele, Sammelbuch" }
     : { titel: "Einstellungen", info: konto.stand?.konto ? `Angemeldet · ${konto.stand.konto.email}` : "Darstellung, Konto, Reise, Legende" };
 
   const inhalt = zeigeBegleitung ? (
@@ -270,16 +270,16 @@ export function App() {
       onNeu={() => { setVorlage(null); setTab("route"); setRouteFokus((n) => n + 1); }} />
   ) : moderation ? (
     <ModerationAnsicht onZurueck={() => setModeration(false)} />
-  ) : profil ? (
-    <ProfilAnsicht key={kiezStart} kiezAuf={kiezStart > 0} onZurueck={() => setProfil(false)} />
+  ) : tab === "meinradar" ? (
+    <ProfilAnsicht key={kiezStart} kiezAuf={kiezStart > 0} />
   ) : (
-    <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} onProfil={() => setProfil(true)} konto={<>
+    <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
       <KontoBereich onModeration={() => setModeration(true)} />
     </>} />
   );
 
-  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); setProfil(false); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); if (t === "meinradar") setKiezStart(0); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
 
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
   if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
@@ -375,8 +375,8 @@ export function App() {
         )}
         {breit && <div className="marke"><Logo groesse={36} />{navOffen && <span>Nahverkehr-Radar</span>}</div>}
         {TABS.map((t) => (
-          <button key={t.id} className={`nav-tab${tab === t.id && !zeigeBegleitung ? " aktiv" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => tabWahl(t.id)}>
-            <UiSymbol name={t.symbol} /><span className="nav-text">{t.name}</span>
+          <button key={t.id} className={`nav-tab${tab === t.id && !zeigeBegleitung ? " aktiv" : ""}${t.id === "meinradar" ? " nav-figur" : ""}`} aria-label={t.name} aria-current={tab === t.id ? "page" : undefined} onClick={() => tabWahl(t.id)}>
+            {t.id === "meinradar" ? <KopfBild /> : <UiSymbol name={t.symbol} />}<span className="nav-text">{t.name}</span>
           </button>
         ))}
       </nav>

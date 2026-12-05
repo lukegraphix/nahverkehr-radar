@@ -297,7 +297,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
       <ellipse cx="21" cy="19.5" rx="1.8" ry="2.4" fill="${dunkler(haut, 0.9)}" stroke="#1f2937" stroke-width=".7"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="21" cy="23" r="1.2" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
       ${kurzHaar}${a.bart !== "keiner" ? `<path d="M27 22 Q29 27.5 33.5 25.5 Q35 22 34.5 20.5 Q31 23.5 27 22 Z" fill="${haarFarbe}" opacity="${a.bart === "stoppel" ? 0.45 : 1}"/>` : ""}
-      ${kopfTeile}
+      <g class="f-hut-seite" transform="translate(25.6 0) scale(0.84 1) translate(-24 0)">${kopfTeile}</g>
       <g class="f-augen"><circle cx="30.5" cy="18.5" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="30.5" cy="18.5" r="3.2"/><path d="M27.3 18.3 L21.5 17.5"/></g>` : ""}
       <path d="M34.6 18.5 Q36.2 20.5 34.4 21.4" fill="${haut}" stroke="#1f2937" stroke-width=".9"/>
@@ -327,7 +327,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       <ellipse cx="12.6" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/><ellipse cx="35.4" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/>
-      ${hinterkopf}${lang}${kopfTeile}
+      ${hinterkopf}${lang}<g class="f-hut-ruecken" transform="translate(48 0) scale(-1 1)">${kopfTeile}</g>
     </g>
   </g>`);
   }

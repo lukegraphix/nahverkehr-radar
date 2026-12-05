@@ -6,12 +6,14 @@ import { setzen, useEinstellungen, type Thema } from "./einstellungen.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { kartenbildSvg, UiSymbol } from "./symbole.tsx";
 import { Logo } from "./Logo.tsx";
-import { aussehen, figurSvg, useAussehen } from "./figur.ts";
-import { useSpiel } from "./spiel.ts";
 import { ALLE_FAHRZEUGTYPEN, FAHRZEUG_NAME, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
 
 function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
   return <section className="einst-gruppe"><h2>{titel}</h2><div className="einst-karte">{children}</div></section>;
+}
+/** Selten gebraucht (Legende, Hilfe, Über): eingeklappt, damit die Einstellungen kurz bleiben (0030). */
+function KlappGruppe({ titel, children }: { titel: string; children: ReactNode }) {
+  return <details className="einst-gruppe einst-klapp"><summary><h2>{titel}</h2></summary><div className="einst-karte">{children}</div></details>;
 }
 function Zeile({ titel, info, children }: { titel: string; info?: string; children: ReactNode }) {
   return <div className="einst-zeile"><div className="einst-text"><span>{titel}</span>{info && <span className="klein">{info}</span>}</div><div className="einst-wert">{children}</div></div>;
@@ -23,9 +25,7 @@ function Auswahl({ wert, werte, onChange, label }: { wert: number; werte: number
   return <select aria-label={label} value={wert} onChange={(e) => onChange(Number(e.target.value))}>{werte.map((w) => <option key={w} value={w}>{w} min</option>)}</select>;
 }
 
-export function EinstellungenAnsicht({ konto, onAnleitung, onProfil }: { konto?: ReactNode; onAnleitung?: () => void; onProfil?: () => void }) {
-  const sp = useSpiel();
-  useAussehen(); // Vorschau aktualisieren, wenn die Figur geändert wird
+export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode; onAnleitung?: () => void }) {
   const e = useEinstellungen();
   const [loeschFrage, setLoeschFrage] = useState(false);
   const [geloescht, setGeloescht] = useState<number | null>(null);
@@ -34,13 +34,6 @@ export function EinstellungenAnsicht({ konto, onAnleitung, onProfil }: { konto?:
   ];
   return (
     <div className="einstellungen">
-      {onProfil && (
-        <button className="profil-karte" onClick={onProfil}>
-          <span className="pk-figur" aria-hidden dangerouslySetInnerHTML={{ __html: figurSvg(aussehen(), 54) }} />
-          <span className="pk-text"><strong>Mein Radar</strong><span className="klein">{sp.funken} Funken ✦ · {Object.keys(sp.linien).length} Linien · Figur gestalten</span></span>
-          <UiSymbol name="rechts" groesse={18} />
-        </button>
-      )}
       <Gruppe titel="Darstellung">
         <div className="thema-wahl" role="radiogroup" aria-label="Farbschema">
           {THEMEN.map((t) => (
@@ -87,7 +80,7 @@ export function EinstellungenAnsicht({ konto, onAnleitung, onProfil }: { konto?:
         <p className="klein einst-hinweis">Deine genaue Position verlässt das Gerät nicht; für Abfahrten wird sie auf ca. 100 m gerundet, für Fußwege kurz an den eigenen Router gegeben.</p>
       </Gruppe>
 
-      <Gruppe titel="Legende">
+      <KlappGruppe titel="Legende">
         <table className="legende-tabelle">
           <thead><tr><th>Verkehrsmittel</th><th>Halt</th><th>Fahrzeug</th><th>Linie</th></tr></thead>
           <tbody>
@@ -114,20 +107,20 @@ export function EinstellungenAnsicht({ konto, onAnleitung, onProfil }: { konto?:
           <li><span className="leg-gleis">Gl. 2</span> Gleis/Steig (ab starker Vergrößerung)</li>
           <li><span className="leg-ich" /> Dein Standort (nur während der Begleitung)</li>
         </ul>
-      </Gruppe>
+      </KlappGruppe>
 
       {onAnleitung && (
-        <Gruppe titel="Hilfe">
+        <KlappGruppe titel="Hilfe">
           <button className="einst-link" onClick={onAnleitung}><UiSymbol name="info" groesse={18} /> Kurzanleitung ansehen <UiSymbol name="rechts" groesse={16} /></button>
           <p className="klein einst-hinweis">Route planen, Fahrt nehmen, Begleitung, Verspätung melden, Meldungen bewerten, Anmelden – jeweils als kurzes Video.</p>
-        </Gruppe>
+        </KlappGruppe>
       )}
 
-      <Gruppe titel="Über">
+      <KlappGruppe titel="Über">
         <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan (DELFI über gtfs.de), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>
         <a className="einst-link" href="/quellen.html"><UiSymbol name="info" groesse={18} /> Quellen und Lizenzen</a>
         <a className="einst-link" href="https://github.com/lukegraphix/nahverkehr-radar" target="_blank" rel="noopener"><UiSymbol name="route" groesse={18} /> Quellcode (AGPL-3.0)</a>
-      </Gruppe>
+      </KlappGruppe>
     </div>
   );
 }

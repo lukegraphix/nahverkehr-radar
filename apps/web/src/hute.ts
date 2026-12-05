@@ -35,7 +35,7 @@ const d = (hex: string, f = 0.8) => {
 /** Schirmmütze-Grundform (Schaffner, Lokführer, Kapitän …) */
 const schirm = (krone: string, band: string, schirmF: string, abzeichen: string) =>
   `<path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="${krone}" ${K}/><path d="M27 3.5 Q34 4 34.5 12 L29 12 Z" fill="${d(krone)}"/><path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="none" ${K}/>
-   <rect x="13.2" y="9.5" width="21.6" height="3.4" fill="${band}" ${K}/><path d="M12 12.6 Q24 17 36 12.6 Q30 15.5 24 15.6 Q18 15.5 12 12.6 Z" fill="${schirmF}" ${K}/>${abzeichen}`;
+   <rect x="13.2" y="9.5" width="21.6" height="3.4" fill="${band}" ${K}/><path d="M12 12.6 Q24 17 36 12.6 Q30 15.5 24 15.6 Q18 15.5 12 12.6 Z" fill="${schirmF}" ${K}/><g class="hv">${abzeichen}</g>`;
 
 export const HUETE: Hut[] = [
   // ---- Laden ----
@@ -61,7 +61,7 @@ export const HUETE: Hut[] = [
   { id: "hut.hexenhut", name: "Hexenhut", seltenheit: "selten", preis: 150, saison: "halloween",
     svg: `<path d="M17.5 9 L25 -12 Q27 -10 30 -9 Q27 -7 28.5 -3 L31 9 Z" fill="#4c1d95" ${K}/><rect x="17.5" y="5" width="13.5" height="3" fill="#f97316"/><ellipse cx="24" cy="10" rx="14.5" ry="2.8" fill="#3b0764" ${K}/>` },
   { id: "hut.kuerbis", name: "Kürbishut", seltenheit: "selten", preis: 160, saison: "halloween",
-    svg: `<ellipse cx="24" cy="5" rx="10" ry="7.5" fill="#f97316" ${K}/><path d="M20 -1 Q19 5 20 11 M28 -1 Q29 5 28 11" stroke="#c2410c" stroke-width="1"/><path d="M24 -2.5 v-3.5" stroke="#15803d" stroke-width="2.2" stroke-linecap="round"/><path d="M19.5 4 l2 -2 l2 2 Z M24.5 4 l2 -2 l2 2 Z" fill="#fde047"/>` },
+    svg: `<ellipse cx="24" cy="5" rx="10" ry="7.5" fill="#f97316" ${K}/><path d="M20 -1 Q19 5 20 11 M28 -1 Q29 5 28 11" stroke="#c2410c" stroke-width="1"/><path d="M24 -2.5 v-3.5" stroke="#15803d" stroke-width="2.2" stroke-linecap="round"/><path class="hv" d="M19.5 4 l2 -2 l2 2 Z M24.5 4 l2 -2 l2 2 Z" fill="#fde047"/>` },
   { id: "hut.hasenohren", name: "Hasenohren", seltenheit: "selten", preis: 120, saison: "ostern",
     svg: `<path d="M13 11 Q24 2 35 11" fill="none" stroke="#1f2937" stroke-width="2.6"/><path d="M13 11 Q24 2 35 11" fill="none" stroke="#f9a8d4" stroke-width="1.4"/><path d="M18 6 Q14 -10 18 -12 Q22 -10 21 5 Z" fill="#f5f5f4" ${K}/><path d="M18.4 3 Q16.5 -7 18.4 -9 Q20 -7 19.6 3 Z" fill="#f9a8d4"/><path d="M27 5 Q26 -10 30 -12 Q34 -10 30 6 Z" fill="#f5f5f4" ${K}/><path d="M28.4 3 Q28 -7 29.8 -9 Q31.4 -7 29.6 3 Z" fill="#f9a8d4"/>` },
   { id: "hut.strohhut", name: "Strohhut", seltenheit: "normal", preis: 120, saison: "sommer",
@@ -82,7 +82,7 @@ export const HUETE: Hut[] = [
   { id: "hut.schlafmuetze", name: "Frühaufsteher-Schlafmütze", seltenheit: "selten", preis: null, meilenstein: "frueh",
     svg: `<path d="M13 12 Q13 2 24 1.5 Q33 1 40 8 Q41 13 38 16 Q37 9 34 7 Q35 9 35 12 Z" fill="#3b82f6" ${K}/><circle cx="38" cy="17" r="2.6" fill="#fde047" ${K}/><path d="M20 6 l.8 1.6 l1.6 .3 l-1.2 1.1 l.3 1.7 l-1.5 -.8 l-1.5 .8 l.3 -1.7 l-1.2 -1.1 l1.6 -.3 Z" fill="#fde047"/><rect x="12" y="10.5" width="24" height="3.5" rx="1.7" fill="#fff" ${K}/>` },
   { id: "hut.nachteule", name: "Nachteulen-Mütze", seltenheit: "selten", preis: null, meilenstein: "nacht",
-    svg: `<path d="M12.6 14 Q13 3 24 3 Q35 3 35.4 14 Z" fill="#312e81" ${K}/><path d="M15 6 L14 0 L18.5 4 Z M33 6 L34 0 L29.5 4 Z" fill="#312e81" ${K}/><circle cx="20.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="27.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="20.5" cy="8" r=".9" fill="#1f2937"/><circle cx="27.5" cy="8" r=".9" fill="#1f2937"/><path d="M23 10.5 l1 1.5 l1 -1.5 Z" fill="#f97316"/>` },
+    svg: `<path d="M12.6 14 Q13 3 24 3 Q35 3 35.4 14 Z" fill="#312e81" ${K}/><path d="M15 6 L14 0 L18.5 4 Z M33 6 L34 0 L29.5 4 Z" fill="#312e81" ${K}/><g class="hv"><circle cx="20.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="27.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="20.5" cy="8" r=".9" fill="#1f2937"/><circle cx="27.5" cy="8" r=".9" fill="#1f2937"/><path d="M23 10.5 l1 1.5 l1 -1.5 Z" fill="#f97316"/></g>` },
 ];
 
 // ---- Umhänge (hinter dem Körper, Schultern bei y 31) ----
@@ -117,23 +117,31 @@ export const BEGLEITER: Hut[] = [
   { id: "begleiter.hund", name: "Hund", seltenheit: "selten", preis: 220,
     svg: `<path d="M37.5 59.5 Q37 51.5 42 51 Q47 51.5 46.5 59.5 Z" fill="#b45309" ${K}/><circle cx="42" cy="48.6" r="3.6" fill="#b45309" ${K}/><path d="M38.6 47 q-1.6 2.6 .2 4.4 M45.4 47 q1.6 2.6 -.2 4.4" stroke="#78350f" stroke-width="2.2" stroke-linecap="round" fill="none"/><ellipse cx="42" cy="50" rx="1.6" ry="1.1" fill="#fde68a"/><circle cx="42" cy="49.3" r=".7" fill="#1f2937"/><circle cx="40.6" cy="47.6" r=".55" fill="#1f2937"/><circle cx="43.4" cy="47.6" r=".55" fill="#1f2937"/><path d="M46.5 57 q3 -2 2 -5" stroke="#b45309" stroke-width="1.8" fill="none" stroke-linecap="round" class="f-schwanz"/>` },
   { id: "begleiter.dackel", name: "Bahnhofsdackel", seltenheit: "legendaer", preis: null, meilenstein: "fahrten100",
-    // Langhaardackel: Fell als Wellenkante, goldenes Halsband mit Radar-Marke, jongliert drei Bälle, funkelt
+    // Langhaardackel: steht auf vier Pfoten; ab und zu Kunststück auf den Hinterpfoten mit drei Jonglierbällen (0030)
     svg: (() => {
       const fell = "#9a3412", dunkel = "#7c2d12", hell = "#c2410c";
-      const wellen = (x0: number, x1: number, y: number, n: number) => { const w = (x1 - x0) / n; return Array.from({ length: n }, (_, i) => `q${(w / 2).toFixed(2)} 1.6 ${w.toFixed(2)} 0`).join(" ").replace(/^/, `M${x0} ${y} `); };
-      return `<g class="f-dackel">
-      <path d="M33.5 50.5 q-3 -1 -3.6 -4.6 q2 1.6 3.2 1 q-1.6 -2.4 -.4 -4.6 q1 2.6 3 3.4 Z" fill="${hell}" ${K} class="f-schwanz"/>
-      <path d="M33.5 52 Q34 49.6 38 49.6 H44 Q47 49.6 47 52.4 V55.4 ${wellen(47, 33.5, 55.4, 6).replace(/^M[\d.]+ [\d.]+ /, "")} Q33 55 33.5 52 Z" fill="${fell}" ${K}/>
-      <path d="M35.5 51.2 Q40 50 45 51" stroke="${hell}" stroke-width="1" fill="none" stroke-linecap="round" opacity=".8"/>
-      <g fill="${dunkel}" ${K}><rect x="34.6" y="55.2" width="2.2" height="4.6" rx="1"/><rect x="37.6" y="55.2" width="2.2" height="4.6" rx="1"/><rect x="42" y="55.2" width="2.2" height="4.6" rx="1"/><rect x="44.8" y="55.2" width="2.2" height="4.6" rx="1"/></g>
-      <circle cx="48" cy="48.6" r="3.6" fill="${fell}" ${K}/>
-      <ellipse cx="51.4" cy="50" rx="2.6" ry="1.7" fill="${hell}" ${K}/><circle cx="53.7" cy="49.6" r=".95" fill="#1f2937"/>
-      <circle cx="48.9" cy="47.6" r=".85" fill="#1f2937"/><circle cx="49.2" cy="47.3" r=".3" fill="#fff"/>
-      <path d="M46.2 46.6 Q43.6 47.4 44.2 51 q.6 1.4 1.6 .4 q.6 1.2 1.6 .2 Q47.8 49 46.2 46.6 Z" fill="${dunkel}" ${K}/>
-      <path d="M45.3 51.6 Q48 53.6 50.6 51.4" stroke="#fbbf24" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M45.3 51.6 Q48 53.6 50.6 51.4" stroke="#1f2937" stroke-width=".4" fill="none"/>
-      <circle cx="48" cy="54" r="1.1" fill="#60a5fa" stroke="#1f2937" stroke-width=".5"/><path d="M47.5 54 h1" stroke="#fff" stroke-width=".4"/>
-      <g class="f-jongl"><circle class="f-jb f-jb1" cx="49" cy="41" r="1.2" fill="#ef4444" stroke="#1f2937" stroke-width=".4"/><circle class="f-jb f-jb2" cx="49" cy="41" r="1.2" fill="#facc15" stroke="#1f2937" stroke-width=".4"/><circle class="f-jb f-jb3" cx="49" cy="41" r="1.2" fill="#22c55e" stroke="#1f2937" stroke-width=".4"/></g>
-      <path class="f-funkeln" d="M38 46 l.5 1 l1 .5 l-1 .5 l-.5 1 l-.5 -1 l-1 -.5 l1 -.5 Z" fill="#fde047"/><path class="f-funkeln" style="animation-delay:.8s" d="M52 44 l.4 .8 l.8 .4 l-.8 .4 l-.4 .8 l-.4 -.8 l-.8 -.4 l.8 -.4 Z" fill="#fde047"/>
+      return `<g class="f-dackel"><g class="f-dackel-normal">
+      <path class="f-schwanz" d="M34 52.5 q-3.4 -1.2 -4 -5 q1.8 1.6 3 1.1 q-1.4 -2.4 -.2 -4.4 q1.2 2.6 3.2 3.4 Z" fill="${hell}" ${K}/>
+      <path d="M33.8 53 Q34 50.2 38 50.2 H44.6 Q47.6 50.2 47.6 53 V55.6 q-1.15 1.5 -2.3 0 q-1.15 1.5 -2.3 0 q-1.15 1.5 -2.3 0 q-1.15 1.5 -2.3 0 q-1.15 1.5 -2.3 0 q-1.15 1.5 -2.3 0 Q33.6 55.6 33.8 53 Z" fill="${fell}" ${K}/>
+      <path d="M36 51.6 Q40.5 50.6 45.5 51.4" stroke="${hell}" stroke-width="1" fill="none" stroke-linecap="round" opacity=".8"/>
+      <g fill="${dunkel}" ${K}><rect x="35" y="55.4" width="2.2" height="4.4" rx="1"/><rect x="38" y="55.4" width="2.2" height="4.4" rx="1"/><rect x="42.2" y="55.4" width="2.2" height="4.4" rx="1"/><rect x="45" y="55.4" width="2.2" height="4.4" rx="1"/></g>
+      <path d="M46.6 50.8 Q48.6 52.4 50.4 50.6" stroke="#fbbf24" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="48.6" cy="53" r="1" fill="#60a5fa" stroke="#1f2937" stroke-width=".5"/>
+      <circle cx="48.6" cy="47.8" r="3.5" fill="${fell}" ${K}/>
+      <ellipse cx="51.9" cy="49" rx="2.5" ry="1.65" fill="${hell}" ${K}/><circle cx="54.1" cy="48.6" r=".95" fill="#1f2937"/>
+      <circle cx="49.5" cy="46.8" r=".85" fill="#1f2937"/><circle cx="49.8" cy="46.5" r=".3" fill="#fff"/>
+      <path d="M46.6 45.8 Q44 46.6 44.6 50.4 q.6 1.4 1.6 .4 q.6 1.2 1.6 .2 Q48.2 48.4 46.6 45.8 Z" fill="${dunkel}" ${K}/>
+      </g>
+      <g class="f-dackel-trick">
+      <path d="M38.5 58.5 q-3.6 .4 -4.6 -3 q1.8 .8 2.8 .1" fill="${hell}" ${K}/>
+      <path d="M38.6 59.6 Q37 52 40 46.8 Q42.4 44.4 44.8 46.8 Q47.6 52 46 59.6 q-1.2 1 -2.2 0 q-1 1 -2.2 0 q-1 1 -2.2 0 Q38.8 60.4 38.6 59.6 Z" fill="${fell}" ${K}/>
+      <path d="M40.8 50 Q42.4 48.6 44 50" stroke="${hell}" stroke-width="1" fill="none"/>
+      <g fill="${dunkel}" ${K}><rect x="39.4" y="58" width="2.4" height="2.4" rx="1"/><rect x="43" y="58" width="2.4" height="2.4" rx="1"/><rect x="38.6" y="47.6" width="2" height="4.6" rx="1" transform="rotate(-35 39.6 49.9)"/><rect x="44.6" y="47.6" width="2" height="4.6" rx="1" transform="rotate(35 45.6 49.9)"/></g>
+      <path d="M40.2 45.6 Q42.4 47.4 44.6 45.6" stroke="#fbbf24" stroke-width="2.1" fill="none" stroke-linecap="round"/><circle cx="42.4" cy="47.6" r=".95" fill="#60a5fa" stroke="#1f2937" stroke-width=".5"/>
+      <circle cx="42.4" cy="42" r="3.4" fill="${fell}" ${K}/><ellipse cx="45.2" cy="43" rx="2.2" ry="1.5" fill="${hell}" ${K}/><circle cx="47.1" cy="42.6" r=".85" fill="#1f2937"/>
+      <circle cx="43.2" cy="41" r=".8" fill="#1f2937"/><path d="M40.6 40 Q38.2 40.8 38.8 44.4 q.6 1.2 1.5 .3 q.6 1.1 1.4 .1 Q42 42.4 40.6 40 Z" fill="${dunkel}" ${K}/>
+      </g>
+      <g class="f-jongl"><circle class="f-jb f-jb1" cx="42.4" cy="34" r="1.25" fill="#ef4444" stroke="#1f2937" stroke-width=".4"/><circle class="f-jb f-jb2" cx="42.4" cy="34" r="1.25" fill="#facc15" stroke="#1f2937" stroke-width=".4"/><circle class="f-jb f-jb3" cx="42.4" cy="34" r="1.25" fill="#22c55e" stroke="#1f2937" stroke-width=".4"/></g>
+      <path class="f-funkeln" d="M38 46 l.5 1 l1 .5 l-1 .5 l-.5 1 l-.5 -1 l-1 -.5 l1 -.5 Z" fill="#fde047"/><path class="f-funkeln" style="animation-delay:.8s" d="M54 42 l.4 .8 l.8 .4 l-.8 .4 l-.4 .8 l-.4 -.8 l-.8 -.4 l.8 -.4 Z" fill="#fde047"/>
       </g>`;
     })() },
 ];
@@ -145,7 +153,20 @@ export const BEGLEITER_NACH_ID = new Map(BEGLEITER.map((h) => [h.id, h]));
 // ---------- Meilensteine (Auszeichnungen) ----------
 export interface Statistik { fahrten: number; checkins: number; wochenziele: number; frueh: boolean; nacht: boolean }
 export const STATISTIK_LEER: Statistik = { fahrten: 0, checkins: 0, wochenziele: 0, frueh: false, nacht: false };
-export interface Meilenstein { id: string; name: string; text: string; ziel: number; wert: (s: { statistik: Statistik; linien: number; halte: number; serie: number; sammelbuch: number }) => number }
+export interface Meilenstein { id: string; name: string; text: string; ziel: number; wert: (s: { statistik: Statistik; linien: number; halte: number; serie: number; sammelbuch: number; regionen: Set<string> }) => number }
+/** Küsten/Alpen aus den Koordinaten gesammelter Stationen (Stempel „Name@lat,lon“). */
+export function regionenAusHalten(keys: string[]): Set<string> {
+  const r = new Set<string>();
+  for (const k of keys) {
+    const m = /@(-?\d+\.\d+),(-?\d+\.\d+)$/.exec(k);
+    if (!m) continue;
+    const lat = Number(m[1]), lon = Number(m[2]);
+    if (lat < 47.8) r.add("berge");
+    if (lat > 53.85 && lon > 10.6) r.add("ostsee");
+    if (lat > 53.3 && lon < 9.2) r.add("nordsee");
+  }
+  return r;
+}
 export const MEILENSTEINE: Meilenstein[] = [
   { id: "fahrten50", name: "Vielfahrer", text: "50 begleitete Fahrten", ziel: 50, wert: (s) => s.statistik.fahrten },
   { id: "linien100", name: "Linienkenner", text: "100 verschiedene Linien", ziel: 100, wert: (s) => s.linien },
@@ -156,5 +177,9 @@ export const MEILENSTEINE: Meilenstein[] = [
   { id: "frueh", name: "Frühaufsteher", text: "Eine begleitete Fahrt vor 6 Uhr", ziel: 1, wert: (s) => (s.statistik.frueh ? 1 : 0) },
   { id: "fahrten100", name: "Stammgast", text: "100 begleitete Fahrten", ziel: 100, wert: (s) => s.statistik.fahrten },
   { id: "sammler20", name: "Sammler", text: "20 Einträge im Sammelbuch", ziel: 20, wert: (s) => s.sammelbuch },
+  { id: "land", name: "Landei", text: "25 verschiedene Stationen – Ortschaft „Auf dem Land“", ziel: 25, wert: (s) => s.halte },
+  { id: "berge", name: "Gipfelstürmer", text: "Begleitete Fahrt in den Alpen – Ortschaft „In den Bergen“", ziel: 1, wert: (s) => (s.regionen.has("berge") ? 1 : 0) },
+  { id: "ostsee", name: "Ostsee-Fan", text: "Begleitete Fahrt an der Ostseeküste – Ortschaft „An der Ostsee“", ziel: 1, wert: (s) => (s.regionen.has("ostsee") ? 1 : 0) },
+  { id: "nordsee", name: "Nordsee-Fan", text: "Begleitete Fahrt an der Nordseeküste – Ortschaft „An der Nordsee“", ziel: 1, wert: (s) => (s.regionen.has("nordsee") ? 1 : 0) },
   { id: "nacht", name: "Nachteule", text: "Eine begleitete Fahrt zwischen 0 und 4 Uhr", ziel: 1, wert: (s) => (s.statistik.nacht ? 1 : 0) },
 ];

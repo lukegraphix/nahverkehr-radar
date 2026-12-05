@@ -3,7 +3,7 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { useEffect, useRef, useState } from "react";
-import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
+import { AKZENT, ANSTECKER, BART, figurErzeugen, figurSvg, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
 import { isoWoche, meilensteinWert, spielKaufen, TAGESBONUS, tagesziele, tagKey, useSpiel, wochenziele } from "./spiel.ts";
 import { AUSSTATTUNG, HUETE, MEILENSTEINE, SELTENHEIT, type AusstattungsArt, type Hut } from "./hute.ts";
 import { testmodusAktiv } from "./testmodus.ts";
@@ -216,7 +216,15 @@ function Editor({ onFertig }: { onFertig: () => void }) {
   );
 }
 
-export function ProfilAnsicht({ onZurueck, kiezAuf = false }: { onZurueck: () => void; kiezAuf?: boolean }) {
+/** Kopf der eigenen Figur als Symbol (Menüpunkt „Mein Radar“). */
+export function KopfBild({ groesse = 26 }: { groesse?: number }) {
+  const a = useAussehen();
+  const svg = figurSvg({ ...a, begleiter: null, umhang: null }, groesse, "vorne", 0).replace(/^<svg[^>]*>/, `<svg viewBox="7 -3 34 34" width="${groesse}" height="${groesse}" aria-hidden="true" class="kopf-bild">`)
+    .replace(/id="([^"]+)"/g, 'id="$1-kb"').replace(/url\(#([^)]+)\)/g, "url(#$1-kb)");
+  return <span className="kopf-bild-rahmen" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+export function ProfilAnsicht({ kiezAuf = false }: { kiezAuf?: boolean }) {
   const sp = useSpiel();
   const [editor, setEditor] = useState(false);
   const [kiez, setKiez] = useState(kiezAuf);
@@ -233,7 +241,6 @@ export function ProfilAnsicht({ onZurueck, kiezAuf = false }: { onZurueck: () =>
   const halte = Object.entries(sp.halte).sort((x, y) => y[1].um - x[1].um);
   return (
     <section className="profil" aria-label="Mein Radar">
-      <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Einstellungen</button>
       <div className="pr-kopf">
         <LebendeFigur groesse={1.7} />
         <div className="pr-werte">

@@ -149,3 +149,41 @@ describe("Friseur und Platzwahl (0029)", () => {
     expect(svg).not.toContain("f-dackel");
   });
 });
+
+import { regionenAusHalten } from "./hute.ts";
+import { kiezSzene } from "./kiez.ts";
+import { naechsterStart } from "./testmodus.ts";
+describe("Ortschaften, Ebenen, Simulation, Hüte (0030)", () => {
+  it("Küsten und Alpen aus Stationsstempeln", () => {
+    const r = regionenAusHalten(["Warnemünde@54.177,12.087", "Norddeich Mole@53.633,7.159", "Garmisch@47.492,11.096", "Leipzig@51.345,12.382"]);
+    expect([...r].sort()).toEqual(["berge", "nordsee", "ostsee"]);
+  });
+  it("Szene in Ebenen: Stand vorne, Café hinten; Ortschaft im Hintergrund", () => {
+    const g = { "kiez.stand": 1, "kiez.cafe": 1 };
+    const k = { saisons: ["winter" as const], ortsMerkmale: [], heimat: null };
+    const hinten = kiezSzene(g, k, false, { schicht: "hinten", ort: "berge" });
+    const vorne = kiezSzene(g, k, false, { schicht: "vorne" });
+    expect(hinten).toContain("kiez.cafe"); expect(hinten).not.toContain('data-id="kiez.stand"');
+    expect(vorne).toContain('data-id="kiez.stand"'); expect(vorne).not.toContain("kz-himmel");
+    expect(hinten).toContain("#f8fafc"); // Schneegipfel
+  });
+  it("Simulation: Umstieg ohne Fußweg wird gelaufen, nächster Start bekannt", () => {
+    const t0 = Date.parse("2026-12-07T10:00:00Z");
+    const z = (m: number) => ({ geplant: new Date(t0 + m * 60_000).toISOString(), erwartet: null });
+    const r = { id: "r", start: z(0).geplant, abschnitte: [
+      { art: "fahrt", einstieg: { lat: 51, lon: 12, zeit: z(0) }, ausstieg: { lat: 51.1, lon: 12, zeit: z(10) }, zwischenhalte: [], verlauf: { polyline: "", praezision: 5 } },
+      { art: "fahrt", einstieg: { lat: 51.1, lon: 12.01, zeit: z(16) }, ausstieg: { lat: 51.2, lon: 12.01, zeit: z(26) }, zwischenhalte: [], verlauf: { polyline: "", praezision: 5 } },
+    ] } as unknown as import("@radar/contracts").Reise;
+    const mitte = planPosition(r, t0 + 11 * 60_000);
+    expect(mitte.lon).toBeGreaterThan(12); expect(mitte.lon).toBeLessThan(12.01); // unterwegs zum anderen Steig
+    expect(planPosition(r, t0 + 15 * 60_000).lon).toBeCloseTo(12.01, 5);
+    expect(naechsterStart(r, t0 + 11 * 60_000)).toBe(t0 + 16 * 60_000);
+  });
+  it("Hut in der Rückansicht gespiegelt, Abzeichen nur vorne", () => {
+    const vorne = figurSvg(bereinigen({ hut: "hut.schaffner" }), 46, "vorne", 0);
+    const hinten = figurSvg(bereinigen({ hut: "hut.schaffner" }), 46, "hinten", 0);
+    expect(vorne).toContain('class="hv"');
+    expect(hinten).toContain("f-hut-ruecken");
+    expect(figurSvg(bereinigen({ hut: "hut.schaffner" }), 46, "seite", 0)).toContain("f-hut-seite");
+  });
+});
