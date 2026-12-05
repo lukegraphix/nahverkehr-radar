@@ -50,6 +50,7 @@ export function statusHinweise(quellen: Quellenstatus[]): { text: string; schwer
   for (const q of quellen) {
     if (q.zustand === "ok" || q.zustand === "nicht_konfiguriert") continue;
     if (q.id === "echtzeit" && q.zustand === "deaktiviert") { h.push({ text: "Planzeiten – Echtzeit ist noch nicht freigegeben", schwere: "info" }); continue; }
+    if (q.zustand === "wartung") { h.push({ text: q.hinweis ?? "Geplante Aktualisierung läuft", schwere: "warnung" }); continue; }
     h.push({ text: q.hinweis ?? `${q.id}: ${q.zustand}`, schwere: q.zustand === "ausgefallen" ? "fehler" : "warnung" });
   }
   return h;

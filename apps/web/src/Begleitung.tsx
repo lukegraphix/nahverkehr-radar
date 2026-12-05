@@ -3,7 +3,7 @@
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
+import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { einstellungen } from "./einstellungen.ts";
@@ -50,6 +50,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [reserveMin, setReserveMin] = useState(() => einstellungen().reserveMin);
   const [frageBis, setFrageBis] = useState(0);
   const [meldenOffen, setMeldenOffen] = useState(false);
+  /** Zählt jedes Zurückholen der App – löst sofortige Abfragen (Tafel, Erinnerung) aus. */
+  const [wach, setWach] = useState(0);
   const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
   /** Aktuelles Gleis/Prognose des Einstiegs von der Bahnhofstafel (DBF), kurz vor der Abfahrt nachgeladen. */
   const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number; hinweise?: OffiziellerHinweis[] } | null>(null);
@@ -70,6 +72,19 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
 
   const fahrten = reise.abschnitte.filter((a): a is Fahrt => a.art === "fahrt");
   const erste = fahrten[0];
+  // Strecke + Planzeiten (Einstieg, Zwischenhalte, Ausstieg) für die Einstiegserkennung – auch wenn der Bildschirm
+  // beim Losfahren gesperrt war, lässt sich die Verspätung aus Ort/Zeit in der Bahn schätzen (0019)
+  const ersteStrecke = useMemo(() => (erste ? dekodiere(erste.verlauf.polyline, erste.verlauf.praezision) : []), [erste]);
+  const ersterFahrplan = useMemo(() => {
+    if (!erste || ersteStrecke.length < 2) return undefined;
+    const punkte = [
+      { lon: erste.einstieg.lon, lat: erste.einstieg.lat, zeit: erste.einstieg.zeit.geplant },
+      ...erste.zwischenhalte.map((z) => ({ lon: z.lon, lat: z.lat, zeit: z.zeit })),
+      { lon: erste.ausstieg.lon, lat: erste.ausstieg.lat, zeit: erste.ausstieg.zeit.geplant },
+    ];
+    return punkte.filter((x): x is typeof x & { zeit: string } => Boolean(x.zeit))
+      .map((x) => ({ fortschrittM: projektion(ersteStrecke, [x.lon, x.lat]).fortschrittM, zeit: Date.parse(x.zeit) }));
+  }, [erste, ersteStrecke]);
   const abschnitteZeit = useMemo(() => reise.abschnitte.map((a) => ({
     art: a.art, start: Date.parse(a.art === "fuss" ? a.start : a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant),
     ende: Date.parse(a.art === "fuss" ? a.ende : a.ausstieg.zeit.erwartet ?? a.ausstieg.zeit.geplant),
@@ -91,9 +106,18 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       );
     };
     const stoppen = () => { if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current); watchId.current = null; };
+    // Sofort-Abgleich beim Entsperren/Zurückholen: eine frische Messung (maximumAge 0) parallel zur Beobachtung,
+    // damit Einstieg und Kurs nicht erst nach dem ersten (oft langsamen) watchPosition-Wert geprüft werden.
+    const sofortMessen = () => {
+      if (pausiert || !("geolocation" in navigator)) return;
+      setGpsStatus("aus");
+      navigator.geolocation.getCurrentPosition(
+        (p) => { setGpsStatus("aktiv"); setMessungen((alt) => [...alt, { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]); },
+        () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 });
+    };
     const sicht = () => {
       if (document.visibilityState === "hidden") { stoppen(); setZuletztGesehen(Date.now()); setGpsStatus("pausiert"); }
-      else { setMessungen([]); starten(); }
+      else { setMessungen([]); setJetzt(Date.now()); starten(); sofortMessen(); setWach((n) => n + 1); }
     };
     if (pausiert) { stoppen(); setGpsStatus("pausiert"); } else starten();
     document.addEventListener("visibilitychange", sicht);
@@ -120,7 +144,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     holen();
     const i = setInterval(holen, 120_000);
     return () => clearInterval(i);
-  }, [reise.id]);
+  }, [reise.id, wach]);
 
   // Eigene Position nur lokal auf der Karte zeichnen
   useEffect(() => { const m = messungen.at(-1); onPosition?.(m ? { lat: m.lat, lon: m.lon, genauigkeitM: m.genauigkeitM } : null); }, [messungen]);
@@ -165,9 +189,11 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   // Status der Erinnerung regelmäßig abfragen (Versand, Fehler)
   useEffect(() => {
     if (!wache) return;
-    const i = setInterval(() => { wacheLesen(wache.id, wache.token).then((d) => setWache((w) => (w ? { ...w, daten: d } : w))).catch(() => {}); }, 30_000);
+    const lesen = () => { wacheLesen(wache.id, wache.token).then((d) => setWache((w) => (w ? { ...w, daten: d } : w))).catch(() => {}); };
+    if (wach > 0) lesen(); // gleich nach dem Zurückholen
+    const i = setInterval(lesen, 30_000);
     return () => clearInterval(i);
-  }, [wache?.id]);
+  }, [wache?.id, wach]);
   useEffect(() => {
     merken(`radar.wache.${reise.id}`, null); // Altbestand aufräumen, Quelle ist jetzt „Meine Fahrten“
     fahrtAendern(reise.id, { wache: wache ? { id: wache.id, token: wache.token, alarmUm: wache.daten.alarmUm, status: wache.daten.status } : null });
@@ -236,8 +262,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
 
   const schritte = liveSchritte(reise, losgehen);
   // Einstieg erkennen: Gerät verlässt den Halt mit Fahrzeugtempo entlang der Strecke
-  const einstieg = einstiegPruefen(dekodiere(erste.verlauf.polyline, erste.verlauf.praezision), [erste.einstieg.lon, erste.einstieg.lat],
-    Date.parse(abfahrt), messungen, jetzt);
+  const einstieg = einstiegPruefen(ersteStrecke, [erste.einstieg.lon, erste.einstieg.lat], Date.parse(abfahrt), messungen, jetzt, ersterFahrplan);
   const naechsterSchritt = schritte.find((x) => Date.parse(x.zeit) > jetzt - 30_000) ?? null;
   const frageOffen = kurs === "abweichung" && jetzt > frageBis && phase !== "beendet";
   const letzte = messungen.at(-1);
@@ -290,7 +315,10 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         <p className="hinweis ok-hinweis" role="status">
           <LinienMarke vm={erste.verkehrsmittel} linie={erste.linie} />
           {einstiegManuell === "drin" && einstieg.status !== "erkannt" ? " Eingestiegen (von dir bestätigt)" :
-            ` Eingestiegen – ${einstieg.abweichungMin === null ? "" : einstieg.abweichungMin <= 1 ? "pünktlich losgefahren" : `${einstieg.abweichungMin} min später losgefahren`} (per GPS erkannt)`}
+            einstieg.abweichungMin === null ? " Eingestiegen (per GPS erkannt)"
+              : einstieg.quelle === "position"
+                ? ` Eingestiegen – ${einstieg.abweichungMin <= 1 ? "etwa pünktlich unterwegs" : `etwa ${einstieg.abweichungMin} min hinter Plan`} (aus deiner Position geschätzt)`
+                : ` Eingestiegen – ${einstieg.abweichungMin <= 1 ? "pünktlich losgefahren" : `${einstieg.abweichungMin} min später losgefahren`} (per GPS gemessen)`}
         </p>
       )}
       {einstieg.status === "noch_am_halt" && !einstiegManuell && (

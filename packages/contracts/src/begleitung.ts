@@ -182,7 +182,30 @@ export interface EinstiegErgebnis {
   losgefahrenUm: number | null;
   /** Abweichung zur geplanten bzw. erwarteten Abfahrt in Minuten (gerundet), null wenn unbekannt. */
   abweichungMin: number | null;
+  /**
+   * Woher die Abweichung stammt: "abfahrt" = Messung am Halt und kurz danach (genau);
+   * "position" = aus Ort und Zeit in der fahrenden Bahn gegen den Fahrplan der Zwischenhalte geschätzt
+   * (z. B. Bildschirm war beim Losfahren gesperrt); null = unbekannt.
+   */
+  quelle?: "abfahrt" | "position" | null;
 }
+
+/** Planzeit an einem Fortschritt entlang der Strecke (Meter), linear zwischen Halten mit Planzeit. */
+export function planzeitBei(fahrplan: { fortschrittM: number; zeit: number }[], fortschrittM: number): number | null {
+  const f = [...fahrplan].sort((a, b) => a.fortschrittM - b.fortschrittM);
+  if (f.length < 2 || fortschrittM < f[0]!.fortschrittM || fortschrittM > f.at(-1)!.fortschrittM) return null;
+  for (let i = 1; i < f.length; i++) {
+    const a = f[i - 1]!, b = f[i]!;
+    if (fortschrittM <= b.fortschrittM) {
+      const t = b.fortschrittM > a.fortschrittM ? (fortschrittM - a.fortschrittM) / (b.fortschrittM - a.fortschrittM) : 0;
+      return a.zeit + t * (b.zeit - a.zeit);
+    }
+  }
+  return null;
+}
+
+/** Höchstens so lange darf die Lücke zwischen „noch am Halt“ und „unterwegs“ sein, damit die Abfahrtszeit als gemessen gilt. */
+const MAX_LUECKE_MS = 2 * 60_000;
 
 export const EINSTIEG = {
   vorlaufMs: 2 * 60_000,       // ab 2 min vor Abfahrt prüfen
@@ -197,7 +220,9 @@ export const EINSTIEG = {
  * Erkennt, ob man in die gewählte Fahrt eingestiegen ist: Das Gerät entfernt sich nach der Abfahrtszeit mit
  * Fahrzeugtempo entlang der Strecke vom Einstiegshalt. Pünktlichkeit ergibt sich aus dem Zeitpunkt des Losfahrens.
  */
-export function einstiegPruefen(strecke: LonLat[], halt: LonLat, abfahrtMs: number, messungen: Messung[], jetzt: number): EinstiegErgebnis {
+export function einstiegPruefen(strecke: LonLat[], halt: LonLat, abfahrtMs: number, messungen: Messung[], jetzt: number,
+  /** Planzeiten entlang der Strecke (Einstieg, Zwischenhalte, Ausstieg), für die Schätzung aus der Position. */
+  fahrplan?: { fortschrittM: number; zeit: number }[]): EinstiegErgebnis {
   const ok = messungen.filter((m) => m.genauigkeitM <= RICHTUNG.maxGenauigkeitM && m.zeit >= abfahrtMs - EINSTIEG.vorlaufMs).sort((a, b) => a.zeit - b.zeit);
   const leer: EinstiegErgebnis = { status: "warten", losgefahrenUm: null, abweichungMin: null };
   if (jetzt < abfahrtMs - EINSTIEG.vorlaufMs) return leer;
@@ -210,10 +235,21 @@ export function einstiegPruefen(strecke: LonLat[], halt: LonLat, abfahrtMs: numb
     const p = projektion(strecke, [b.lon, b.lat]);
     const korridor = Math.max(60, 2 * b.genauigkeitM);
     if (p.abstandM <= korridor && p.fortschrittM - startFortschritt >= EINSTIEG.wegM && tempo >= EINSTIEG.tempoMs) {
-      // Losfahren = letzte Messung, die noch am Halt war (sonst die erste bewegte)
+      // Gemessen: letzte Messung noch am Halt und die nächste höchstens 2 min später -> Losfahren dazwischen
       const amHalt = ok.slice(0, i).filter((m) => meterZwischen([m.lon, m.lat], halt) <= EINSTIEG.amHaltM).at(-1);
-      const los = amHalt ? Math.round((amHalt.zeit + ok[ok.indexOf(amHalt) + 1]!.zeit) / 2) : a.zeit;
-      return { status: "erkannt", losgefahrenUm: los, abweichungMin: Math.round((los - abfahrtMs) / 60_000) };
+      const danach = amHalt ? ok[ok.indexOf(amHalt) + 1]! : null;
+      if (amHalt && danach && danach.zeit - amHalt.zeit <= MAX_LUECKE_MS) {
+        const los = Math.round((amHalt.zeit + danach.zeit) / 2);
+        return { status: "erkannt", losgefahrenUm: los, abweichungMin: Math.round((los - abfahrtMs) / 60_000), quelle: "abfahrt" };
+      }
+      // Sonst (z. B. Bildschirm beim Losfahren gesperrt): Verspätung aus Ort/Zeit in der Bahn gegen den Fahrplan schätzen.
+      // Der Zeitpunkt der ersten Messung danach wäre falsch – er misst das Entsperren, nicht das Losfahren.
+      const plan = fahrplan ? planzeitBei(fahrplan, p.fortschrittM) : null;
+      if (plan !== null) {
+        const verspaetung = b.zeit - plan;
+        return { status: "erkannt", losgefahrenUm: Math.round(abfahrtMs + verspaetung), abweichungMin: Math.round(verspaetung / 60_000), quelle: "position" };
+      }
+      return { status: "erkannt", losgefahrenUm: null, abweichungMin: null, quelle: null };
     }
   }
   const letzte = ok.at(-1);

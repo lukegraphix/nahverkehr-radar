@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alarmAnpassen, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
+import { alarmAnpassen, einstiegPruefen, planzeitBei, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
 import type { Reise } from "./index.ts";
 
 describe("Losgehzeit (ABNAHME.md)", () => {
@@ -115,7 +115,22 @@ describe("einstiegPruefen", () => {
   });
   it("+4 min verspätet erkannt", () => {
     const r = einstiegPruefen(STRECKE, HALT, ab, [fix(0, 0), fix(3, 200), fix(0, 240), fix(260, 265), fix(520, 290)], ab + 300_000);
-    expect(r).toMatchObject({ status: "erkannt", abweichungMin: 4 });
+    expect(r).toMatchObject({ status: "erkannt", abweichungMin: 4, quelle: "abfahrt" });
+  });
+  it("Lücke > 2 min (Bildschirm gesperrt): nicht die Entsperrzeit, sondern Schätzung aus Position gegen Fahrplan", () => {
+    // Plan: Halt 07:10 (0 m), Ende 07:16 (2000 m) -> 333 m/min. Letzte Messung am Halt 07:09:30, nächste erst 07:18:00 bei 1000 m.
+    // Plan bei 1000 m = 07:13 -> 5 min verspätet (die Entsperrzeit hätte 8 min ergeben)
+    const plan = [{ fortschrittM: 0, zeit: ab }, { fortschrittM: 2000, zeit: ab + 6 * 60_000 }];
+    const r = einstiegPruefen(STRECKE, HALT, ab, [fix(0, -30), fix(1000, 480), fix(1150, 500)], ab + 500_000, plan);
+    expect(r).toMatchObject({ status: "erkannt", abweichungMin: 5, quelle: "position" });
+  });
+  it("Lücke > 2 min ohne Fahrplan: erkannt, aber keine Minutenangabe", () => {
+    const r = einstiegPruefen(STRECKE, HALT, ab, [fix(0, -30), fix(1000, 480), fix(1150, 500)], ab + 500_000);
+    expect(r).toMatchObject({ status: "erkannt", abweichungMin: null });
+  });
+  it("planzeitBei interpoliert zwischen Halten", () => {
+    expect(planzeitBei([{ fortschrittM: 0, zeit: 0 }, { fortschrittM: 1000, zeit: 60_000 }, { fortschrittM: 3000, zeit: 180_000 }], 2000)).toBe(120_000);
+    expect(planzeitBei([{ fortschrittM: 0, zeit: 0 }, { fortschrittM: 1000, zeit: 60_000 }], 1500)).toBeNull();
   });
   it("zu Fuß weg vom Halt (2 m/s) ist kein Einstieg", () => {
     expect(einstiegPruefen(STRECKE, HALT, ab, [fix(0, 0), fix(120, 60), fix(240, 120)], ab + 120_000).status).not.toBe("erkannt");

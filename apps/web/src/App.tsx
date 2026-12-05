@@ -15,7 +15,7 @@ import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
-import { useNeueVersion } from "./version.ts";
+import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
 
 type Tab = "radar" | "route" | "fahrten" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
@@ -69,7 +69,10 @@ function LiveLeiste({ live, jetzt, onOeffnen }: { live: LiveStatus; jetzt: numbe
 
 export function App() {
   const breit = useBreit();
-  const [tab, setTab] = useState<Tab>("radar");
+  const [nachUpd] = useState(() => nachUpdate<{ tab: Tab }>());
+  const [tab, setTab] = useState<Tab>(() => nachUpd?.tab ?? "radar");
+  const [updateHinweis, setUpdateHinweis] = useState(Boolean(nachUpd));
+  useEffect(() => { if (updateHinweis) { const t = setTimeout(() => setUpdateHinweis(false), 3500); return () => clearTimeout(t); } }, [updateHinweis]);
   const [navOffen, setNavOffen] = useState(() => lesen("radar.nav", true));
   const [panel, setPanel] = useState<Panel>("auf");
   const einst = useEinstellungen();
@@ -100,7 +103,9 @@ export function App() {
   const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
   const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
   const fokus = useKartenFokus();
-  const neueVersion = useNeueVersion();
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const neueVersion = useAutoUpdate(() => ({ tab: tabRef.current }));
   // „Auf der Karte zeigen“: großes Panel auf mittlere Höhe, damit die Karte sichtbar ist (Folge eines Tipps, kein Automatismus)
   useEffect(() => { if (fokus) setPanel((p) => (p === "gross" ? "auf" : p)); }, [fokus?.n]);
   const [folgt, setFolgt] = useState(false);
@@ -195,6 +200,7 @@ export function App() {
   const hinweise = useMemo(() => statusHinweise(quellen).filter((h) => h.schwere !== "info"), [quellen]);
   const echtzeitAus = quellen.find((q) => q.id === "echtzeit")?.zustand !== "ok";
   const routerAus = quellen.find((q) => q.id === "router")?.zustand === "ausgefallen";
+  const wartung = quellen.find((q) => q.id === "router")?.zustand === "wartung";
   const alterSek = geladenUm ? Math.max(0, Math.round((jetzt - geladenUm) / 1000)) : null;
   const zeigeBegleitung = Boolean(begleitung && begleitungSicht && !fahrtDetail);
 
@@ -261,9 +267,9 @@ export function App() {
           </button>
         </div>
         <div className="chips-oben" role="toolbar" aria-label="Status und Schnellfunktionen">
-          <button className={`status-chip ${routerAus ? "rot" : echtzeitAus ? "neutral" : "gruen"}`} onClick={() => tabWahl("einstellungen")}
-            title={routerAus ? "Fahrplanauskunft gestört" : echtzeitAus ? "Angezeigt werden Planzeiten" : "Echtzeit aktiv"}>
-            <span className="chip-punkt" />{routerAus ? "Störung" : echtzeitAus ? "Planzeiten" : "Echtzeit"}
+          <button className={`status-chip ${routerAus ? "rot" : wartung ? "blau" : echtzeitAus ? "neutral" : "gruen"}`} onClick={() => tabWahl("einstellungen")}
+            title={routerAus ? "Fahrplanauskunft gestört" : wartung ? "Fahrplan wird aktualisiert" : echtzeitAus ? "Angezeigt werden Planzeiten" : "Echtzeit aktiv"}>
+            <span className="chip-punkt" />{routerAus ? "Störung" : wartung ? "Update läuft" : echtzeitAus ? "Planzeiten" : "Echtzeit"}
           </button>
           <button className={`status-chip ${punkt?.quelle === "gps" ? "aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden">
             <UiSymbol name="standort" groesse={16} />{punkt?.quelle === "gps" ? (punkt.genauigkeitM && punkt.genauigkeitM > 100 ? "ungenau" : "Standort") : "Standort"}
@@ -284,8 +290,9 @@ export function App() {
             </button>
           )}
         </div>
+        {updateHinweis && <p className="update-toast" role="status">App aktualisiert ✓</p>}
         {neueVersion && (
-          <button className="update-leiste" onClick={() => location.reload()}>
+          <button className="update-leiste" onClick={() => neuLaden({ tab })}>
             <UiSymbol name="hoch" groesse={18} /><span><strong>Neue Version verfügbar</strong><span className="klein"> – jetzt laden</span></span>
           </button>
         )}

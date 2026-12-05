@@ -23,6 +23,7 @@ export type Quellenzustand =
   | "eingeschraenkt"     // teilweise Fehler, Daten können fehlen oder veraltet sein
   | "ausgefallen"        // aktuell keine Antwort; Fallback aktiv
   | "deaktiviert"        // bewusst abgeschaltet (z. B. Lizenz ungeklärt)
+  | "wartung"            // geplante Arbeit (z. B. Fahrplan-Update), mit Ende im Hinweis
   | "nicht_konfiguriert";
 
 export interface Quellenstatus {

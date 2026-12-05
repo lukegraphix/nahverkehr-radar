@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Automatisches Fahrplan-Update (0019): prüft gtfs.de, baut bei neuem Stand Router + Haltindex,
+# schaltet geprüft um (automatischer Rücksprung bei Fehler) und räumt alte Stände auf.
+# Gestartet täglich per systemd-Timer (radar-fahrplan-update.timer); läuft nur durch, wenn gtfs.de neuer ist.
+#
+#   infra/router/auto-update.sh            # normal
+#   infra/router/auto-update.sh --pruefen  # nur prüfen, ob ein neuer Stand da ist (keine Änderung)
+#
+# Während des Imports ist der Router aus (RAM auf dem Entwicklungsrechner). Die App zeigt dann „Update läuft“ (Wartung, kein Fehler).
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$repo"
+RADAR_DATA=${RADAR_DATA:-$HOME/radar-data}
+QUELLE=${GTFS_QUELLE:-https://download.gtfs.de/germany/free/latest.zip}
+log_dir=$RADAR_DATA/protokoll
+mkdir -p "$log_dir"
+exec 9>"$log_dir/auto-update.lock"
+flock -n 9 || { echo "Update läuft bereits"; exit 0; }
+
+log() { echo "$(date '+%F %T') $*"; }
+psql_db() { docker compose exec -T db psql -U radar -d radar -v ON_ERROR_STOP=1 -tAc "$1"; }
+wartung_an() { psql_db "INSERT INTO betrieb (schluessel, wert, um) VALUES ('wartung', jsonb_build_object('grund', 'fahrplan-update', 'bis', (now() + interval '$1 minutes')::text), now()) ON CONFLICT (schluessel) DO UPDATE SET wert = EXCLUDED.wert, um = now()" >/dev/null; }
+wartung_aus() { psql_db "DELETE FROM betrieb WHERE schluessel = 'wartung'" >/dev/null || true; }
+ergebnis() { psql_db "INSERT INTO betrieb (schluessel, wert, um) VALUES ('letztes_update', jsonb_build_object('ergebnis', '$1', 'stand', '$2', 'text', '$3'), now()) ON CONFLICT (schluessel) DO UPDATE SET wert = EXCLUDED.wert, um = now()" >/dev/null || true; }
+
+# 1) Ist gtfs.de neuer als der aktive Stand?
+aktiv=$(basename "$(readlink "$RADAR_DATA/aktiv")")
+aktiv_zip=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/gtfs.zip")
+lm=$(curl -sSfIL --max-time 60 "$QUELLE" | tr -d '\r' | awk -F': ' 'tolower($1)=="last-modified"{v=$2} END{print v}')
+[[ -n $lm ]] || { log "gtfs.de: kein Last-Modified – Abbruch"; exit 1; }
+neu_ts=$(date -d "$lm" +%s)
+alt_ts=$(stat -c %Y "$aktiv_zip")
+log "gtfs.de Stand $(date -d "$lm" '+%F %T'), aktiv $aktiv (Feed $(date -d "@$alt_ts" '+%F %T'))"
+if (( neu_ts <= alt_ts )); then log "kein neuer Fahrplan"; exit 0; fi
+[[ ${1:-} == --pruefen ]] && { log "neuer Fahrplan verfügbar"; exit 0; }
+
+datum=$(date -d "$lm" +%Y%m%d)
+stand="${datum}-gtfsde"
+[[ $stand == "$aktiv" ]] && stand="${datum}b-gtfsde"
+zip="$RADAR_DATA/downloads/gtfs-de-full-$datum.zip"
+osm=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/germany.osm.pbf")
+t_start=$SECONDS
+
+# 2) Download (geprüft)
+log "Download -> $zip"
+curl -sS --fail -L -R --max-time 1800 -o "$zip.teil" "$QUELLE"
+unzip -tq "$zip.teil" >/dev/null || { rm -f "$zip.teil"; log "ZIP defekt – Abbruch"; ergebnis fehler "$stand" "Download defekt"; exit 1; }
+mv "$zip.teil" "$zip"
+
+# 3) Router-Stand bauen (Router aus wegen RAM; App zeigt „Update läuft“)
+wartung_an 30
+trap 'log "Fehler – Router wieder starten"; docker compose start router >/dev/null 2>&1 || true; wartung_aus' ERR
+docker compose stop router >/dev/null
+log "Import $stand (Basis $aktiv)"
+if ! BASIS=$aktiv bash infra/router/import.sh "$stand" "$osm" "$zip" > "$log_dir/import-$stand.log" 2>&1; then
+  log "Import fehlgeschlagen (siehe import-$stand.log) – alter Stand bleibt aktiv"
+  rm -rf "$RADAR_DATA/snapshots/$stand"
+  docker compose start router >/dev/null; wartung_aus; ergebnis fehler "$stand" "Import fehlgeschlagen"; exit 1
+fi
+log "Router-Import fertig nach $(( SECONDS - t_start )) s"
+
+# 4) Haltestellenindex + Bahnsteige (OSM unverändert -> vom aktiven Stand übernehmen)
+S=$RADAR_DATA/snapshots/$stand
+ef=$(mktemp); trap 'rm -f "$ef"' EXIT
+grep '^DATABASE_URL=' .env > "$ef"
+docker run --rm --network host --user "$(id -u):$(id -g)" --env-file "$ef" -e HOME=/tmp -v "$repo:/w" -v "$S:$S:ro" -v "$RADAR_DATA/downloads:$RADAR_DATA/downloads:ro" -w /w \
+  node:24-bookworm-slim node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import "$stand" "$S/gtfs.zip" --profil "$S/gtfs-profil.json" \
+  > "$log_dir/halte-$stand.log" 2>&1
+psql_db "INSERT INTO bahnsteig (snapshot, osm_id, ref, name, geom) SELECT '$stand', osm_id, ref, name, geom FROM bahnsteig WHERE snapshot = '$aktiv' ON CONFLICT DO NOTHING" >/dev/null
+log "Haltindex fertig nach $(( SECONDS - t_start )) s"
+
+# 5) Geprüft umschalten (bei Fehler automatisch zurück)
+trap - ERR
+if infra/router/stand-umschalten.sh "$stand" >> "$log_dir/auto-update-$stand.log" 2>&1; then
+  wartung_aus
+  log "Aktiv: $stand, gesamt $(( SECONDS - t_start )) s"
+  ergebnis ok "$stand" "Fahrplan aktualisiert in $(( SECONDS - t_start )) s"
+else
+  wartung_aus
+  log "Umschalten fehlgeschlagen – $aktiv bleibt aktiv (siehe auto-update-$stand.log)"
+  ergebnis fehler "$stand" "Prüfung nach dem Umschalten fehlgeschlagen, Rücksprung"
+  exit 1
+fi
+
+# 6) Aufräumen: nur aktiv + vorher behalten (Platte), alte Downloads und DB-Stände entfernen
+behalten=("$(readlink "$RADAR_DATA/aktiv")" "$(readlink "$RADAR_DATA/vorher")")
+for d in "$RADAR_DATA"/snapshots/*/; do
+  n="snapshots/$(basename "$d")"
+  [[ " ${behalten[*]} " == *" $n "* ]] || { log "entferne $n"; rm -rf "$d"; }
+done
+for z in "$RADAR_DATA"/downloads/gtfs-de-full-*.zip; do
+  benutzt=0
+  for b in "${behalten[@]}"; do [[ $(readlink -f "$RADAR_DATA/$b/gtfs.zip") == "$z" ]] && benutzt=1; done
+  (( benutzt )) || { log "entferne $(basename "$z")"; rm -f "$z"; }
+done
+docker compose run --rm -T worker node_modules/.bin/tsx apps/worker/src/cli.ts aufraeumen 2>/dev/null | tail -1 || true
+log "Platte frei: $(df -h "$RADAR_DATA" | awk 'NR==2{print $4}')"

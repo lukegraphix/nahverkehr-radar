@@ -1,0 +1,10 @@
+[Unit]
+Description=Nahverkehr-Radar: automatisches Fahrplan-Update (gtfs.de, 0019)
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/nahverkehr-radar
+ExecStart=/usr/bin/bash -c 'infra/router/auto-update.sh >> %h/radar-data/protokoll/auto-update.log 2>&1'
+TimeoutStartSec=2h
+Nice=5

@@ -124,7 +124,7 @@ export function Karte(p: Props) {
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("load", async () => {
       await bilderLaden(m);
-      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "ueberwege"]) m.addSource(q, { type: "geojson", data: LEER });
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "reisezwischen", "ueberwege"]) m.addSource(q, { type: "geojson", data: LEER });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
       m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
@@ -172,6 +172,12 @@ export function Karte(p: Props) {
         id: "ich-genauigkeit", type: "circle", source: "ich",
         paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 10, ["/", ["get", "genauigkeit"], 150], 20, ["*", ["get", "genauigkeit"], 6]], "circle-color": "#2563eb", "circle-opacity": 0.12 },
       });
+      // Zwischenhalte der Fahrten einer Reise (Route/Begleitung): Punkt in Linienfarbe, Name ab Zoom 14
+      m.addLayer({ id: "reisezwischen", type: "circle", source: "reisezwischen", minzoom: 11,
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 16, 6], "circle-color": "#ffffff", "circle-stroke-color": ["get", "farbe"], "circle-stroke-width": 2.5 } });
+      m.addLayer({ id: "reisezwischen-name", type: "symbol", source: "reisezwischen", minzoom: 14,
+        layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
+        paint: { "text-color": "#1e293b", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
       // Überwege (Ampel/Zebrastreifen) entlang der Fußwege einer Reise, ab Zoom 15
       m.addLayer({
         id: "ueberwege", type: "symbol", source: "ueberwege", minzoom: 15,
@@ -282,7 +288,7 @@ export function Karte(p: Props) {
     if (!m) return;
     wennBereit(() => {
       const r = rueck.current.reise;
-      if (!r) { for (const q of ["reise", "reisehalte", "ueberwege"]) (m.getSource(q) as GeoJSONSource).setData(LEER); return; }
+      if (!r) { for (const q of ["reise", "reisehalte", "reisezwischen", "ueberwege"]) (m.getSource(q) as GeoJSONSource).setData(LEER); return; }
       const b = new LngLatBounds();
       const features: Feature<LineString>[] = r.abschnitte.map((a) => {
         const pts = a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [];
@@ -311,6 +317,9 @@ export function Karte(p: Props) {
         } });
       });
       (m.getSource("reisehalte") as GeoJSONSource).setData({ type: "FeatureCollection", features: haltPunkte });
+      (m.getSource("reisezwischen") as GeoJSONSource).setData({ type: "FeatureCollection", features: fahrten.flatMap((a) => a.zwischenhalte.map((z) => ({
+        type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [z.lon, z.lat] }, properties: { name: z.name, farbe: VM_FARBE[a.verkehrsmittel] },
+      }))) });
       const empfohlen = new Set(r.abschnitte.flatMap((a) => (a.art === "fuss" && a.steigHinweis?.ueberweg ? [`${a.steigHinweis.ueberweg.lat},${a.steigHinweis.ueberweg.lon}`] : [])));
       const uw: Feature[] = r.abschnitte.flatMap((a) => (a.art === "fuss" ? a.ueberwege ?? [] : []).map((u) => ({
         type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [u.lon, u.lat] },
@@ -344,6 +353,7 @@ export function Karte(p: Props) {
       const textHg = p.dunkel ? "#e5e7eb" : "#1e293b";
       if (m.getLayer("halte")) { m.setPaintProperty("halte", "text-color", textHg); m.setPaintProperty("halte", "text-halo-color", haloHg); }
       if (m.getLayer("reisehalte")) m.setPaintProperty("reisehalte", "text-halo-color", haloHg);
+      if (m.getLayer("reisezwischen-name")) { m.setPaintProperty("reisezwischen-name", "text-color", textHg); m.setPaintProperty("reisezwischen-name", "text-halo-color", haloHg); }
       if (m.getLayer("ueberwege")) { m.setPaintProperty("ueberwege", "text-halo-color", haloHg); m.setPaintProperty("ueberwege", "text-color", p.dunkel ? "#93c5fd" : "#1d4ed8"); }
     });
   }, [p.dunkel]);

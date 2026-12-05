@@ -26,6 +26,7 @@ const app = buildApp({
   // Push nur mit eigenem VAPID-Schlüsselpaar (DATEN.md: Betreiberbedarf); ohne bleibt die Fähigkeit aus.
   wachen: process.env.VAPID_PUBLIC_KEY ? new Wachen(db) : null,
   vapidPublic: process.env.VAPID_PUBLIC_KEY || null,
+  db,
 });
 
 // Konten, Einladungen, Meldungen, Moderation und Zugangsregel (Paket 5)

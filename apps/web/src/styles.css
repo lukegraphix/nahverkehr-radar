@@ -472,3 +472,6 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
   background: var(--info-hg); border-left: 5px solid var(--akzent); font-size: 0.92rem; line-height: 1.35; }
 .sh-pfeil { font-size: 1.3rem; line-height: 1; color: var(--akzent); flex: none; }
 .phase-karte .steig-hinweis { margin: 0.2rem 0; }
+.update-toast { pointer-events: none; justify-self: center; margin: 0.3rem 0 0; padding: 0.4rem 0.9rem; border-radius: 999px; background: var(--ok-hg); color: var(--ok);
+  font-weight: 700; font-size: 0.85rem; box-shadow: var(--schatten); }
+.status-chip.blau .chip-punkt { background: var(--akzent); }

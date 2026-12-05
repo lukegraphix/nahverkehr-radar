@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import type pg from "pg";
 import { z } from "zod";
 import {
   ALLE_VERKEHRSMITTEL, VERTRAGSVERSION,
@@ -24,6 +25,8 @@ export interface Abhaengigkeiten {
   wachen?: Wachen | null;
   /** Öffentlicher VAPID-Schlüssel; null = Push nicht eingerichtet. */
   vapidPublic?: string | null;
+  /** Datenbank für Betriebszustand (Wartung); ohne bleibt „wartung“ aus. */
+  db?: pg.Pool | null;
   /** Nur für Tests: Ziel der Logausgabe. */
   logStream?: NodeJS.WritableStream;
 }
@@ -134,6 +137,17 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     return { fehler: text, code, ...(quellen ? { quellen } : {}) };
   }
 
+  /** Wartungseintrag aus der DB, 15 s zwischengespeichert. */
+  let wartungCache: { um: number; wert: { grund: string; bis: string | null } | null } = { um: 0, wert: null };
+  async function wartung(): Promise<{ grund: string; bis: string | null } | null> {
+    if (Date.now() - wartungCache.um < 15_000 || !d.db) return wartungCache.wert;
+    try {
+      const r = await d.db.query<{ wert: { grund: string; bis: string | null } }>("SELECT wert FROM betrieb WHERE schluessel = 'wartung' AND um > now() - interval '6 hours'");
+      wartungCache = { um: Date.now(), wert: r.rows[0]?.wert ?? null };
+    } catch { wartungCache = { um: Date.now(), wert: null }; }
+    return wartungCache.wert;
+  }
+
   async function quellen(stand: AktiverStand | null, routerOk?: boolean): Promise<Quellenstatus[]> {
     const t = jetzt();
     const iso = t.toISOString();
@@ -152,10 +166,11 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
         geprueftUm: iso,
       });
     }
-    liste.push({
-      id: "router", zustand: ok ? "ok" : "ausgefallen", hinweis: ok ? null : "Abfahrten und Routen derzeit nicht abrufbar",
-      datenstand: stand?.name ?? null, gueltigBis: null, geprueftUm: iso,
-    });
+    // Geplante Wartung (automatisches Fahrplan-Update, 0019) ist ein eigener, erklärter Zustand – keine Störung
+    const w = await wartung();
+    liste.push(w && !ok
+      ? { id: "router", zustand: "wartung", hinweis: `Der Fahrplan wird gerade aktualisiert – Verbindungen und Abfahrten ${w.bis ? `ab ca. ${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(new Date(w.bis))} Uhr` : "in Kürze"} wieder verfügbar.`, datenstand: stand?.name ?? null, gueltigBis: null, geprueftUm: iso }
+      : { id: "router", zustand: ok ? "ok" : "ausgefallen", hinweis: ok ? null : "Abfahrten und Routen derzeit nicht abrufbar", datenstand: stand?.name ?? null, gueltigBis: null, geprueftUm: iso });
     liste.push({
       id: "echtzeit", zustand: "deaktiviert", hinweis: "Echtzeit noch nicht freigegeben – angezeigt werden Planzeiten (0004)",
       datenstand: null, gueltigBis: null, geprueftUm: iso,
