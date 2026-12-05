@@ -39,7 +39,7 @@ describe("Einkommen", () => {
     expect(einkommenProTag([{ art: "einkommen", proTag: 3 }, { art: "einkommen", proTag: 5 }], k)).toBe(8);
     expect(einkommenProTag(Array(20).fill({ art: "einkommen", proTag: 8 }), k)).toBe(KASSE.deckelProTag);
     // viel Verkehr = mehr Kundschaft am Stand
-    expect(einkommenProTag([{ art: "stand", proTag: 4 }], { ...k, abfahrtenProStunde: 40 })).toBeGreaterThan(einkommenProTag([{ art: "stand", proTag: 4 }], { ...k, abfahrtenProStunde: 2 }));
+    expect(einkommenProTag([{ art: "stand", proTag: 4, stufe: 1 }], { ...k, abfahrtenProStunde: 40 })).toBeGreaterThan(einkommenProTag([{ art: "stand", proTag: 4, stufe: 1 }], { ...k, abfahrtenProStunde: 2 }));
   });
   it("Kasse: höchstens 2 Tage, ruht 7 Tage nach der letzten Fahrt, Rest bleibt", () => {
     const j = 100 * T;
@@ -83,5 +83,37 @@ describe("Funkenantenne", () => {
     let summe = 0;
     for (let i = 0; i < 14; i++) { const r = ereignis(s, { art: "fund", key: `k${i % 12}`, tag: "2026-12-05", plus: 2, max: 10 }, new Date(), "g"); s = r.stand; summe += r.gewinne.length; }
     expect(summe).toBe(10);
+  });
+});
+
+import { einkommenDetails, sortiment, spezialitaet, region, WOHLFUEHL_MAX } from "./wirtschaft.ts";
+import { postenVon } from "./kiez.ts";
+describe("Sortiment, Wartende, Wohlfühlen", () => {
+  const leipzig = { name: "Augustusplatz", lat: 51.339, lon: 12.381 };
+  it("Spezialität je Haltestelle: regional, sonst fest je Name", () => {
+    expect(region(leipzig)).toBe("leipzig");
+    expect(spezialitaet(leipzig).id).toBe("lerche");
+    const irgendwo = { name: "Dorfplatz", lat: 52.0, lon: 7.9 };
+    expect(spezialitaet(irgendwo).id).toBe(spezialitaet(irgendwo).id);
+  });
+  it("Stand-Stufen erweitern das Sortiment", () => {
+    const k = { saisons: ["weihnachten" as const, "winter" as const], ortsMerkmale: ["kino"], heimat: leipzig };
+    expect(sortiment(1, k).map((p) => p.id)).toEqual(["lebkuchen"]);
+    expect(sortiment(2, k).map((p) => p.id)).toEqual(["lebkuchen", "lerche"]);
+    expect(sortiment(3, k).map((p) => p.id)).toEqual(["lebkuchen", "lerche", "popcorn"]);
+  });
+  it("Wartehäuschen verdient mit dem Verkehr, Deko gibt begrenzt Prozente", () => {
+    const g = Object.fromEntries(["kiez.haeuschen", "kiez.bank", "kiez.baum", "kiez.blumen", "kiez.brunnen", "kiez.laterne", "kiez.fahrrad"].map((i) => [i, 1]));
+    const k = { saisons: ["winter" as const], ortsMerkmale: [], abfahrtenProStunde: 30, heimat: leipzig };
+    const e = einkommenDetails(postenVon(g, k.saisons), k);
+    expect(e.teile.find((t) => t.art === "wartende")!.wert).toBeGreaterThan(2);
+    expect(e.wohlfuehl).toBeGreaterThan(10);
+    expect(e.wohlfuehl).toBeLessThanOrEqual(WOHLFUEHL_MAX);
+    // Saison-Deko zählt nur in ihrer Saison
+    expect(postenVon({ "kiez.weihnachtsbaum": 1 }, ["sommer"])).toHaveLength(0);
+  });
+  it("Funde unterscheiden sich je Begleitung", () => {
+    const h = Array.from({ length: 30 }, (_, i) => ({ key: `H${i}`, lat: 51 + i * 0.01, lon: 12 }));
+    expect(fundOrte(h, "2026-12-05", "r1|g")).not.toEqual(fundOrte(h, "2026-12-05", "r2|g"));
   });
 });

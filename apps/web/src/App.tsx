@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTestmodus } from "./testmodus.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
 import { statusHinweise, uhrzeit, VM_NAME } from "./format.ts";
@@ -277,8 +278,10 @@ export function App() {
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
   if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
 
+  const test = useTestmodus();
   return (
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
+      {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand</div>}
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
@@ -327,7 +330,7 @@ export function App() {
         {updateHinweis && <p className="update-toast" role="status">App aktualisiert ✓</p>}
         {gewinne.length > 0 && (
           <div className="funken-toasts" role="status" aria-live="polite">
-            {gewinne.slice(-2).map((g) => <span key={g.id} className="funken-toast"><strong>+{g.plus} ✦</strong> {g.grund}</span>)}
+            {gewinne.slice(-2).map((g) => <span key={g.id} className={`funken-toast${g.plus ? "" : " auszeichnung"}`}>{g.plus ? <strong>+{g.plus} ✦</strong> : null} {g.grund}</span>)}
           </div>
         )}
         {neueVersion && (

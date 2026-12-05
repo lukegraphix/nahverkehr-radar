@@ -6,6 +6,7 @@
  * Bei „Bewegung reduzieren“ ruhig. Für frei gewählte Kartenpunkte gibt es eine Stecknadel.
  */
 import { useSyncExternalStore } from "react";
+import { HUT_NACH_ID } from "./hute.ts";
 
 // ---------- Aussehen ----------
 export const HAUT = ["#fde2c8", "#f5cba7", "#e0ac7e", "#c68a5c", "#8d5a3b", "#5c3a24"] as const;
@@ -26,7 +27,13 @@ export interface Aussehen {
   anstecker: (typeof ANSTECKER)[number];
   /** Frei gewählte Farben (Farbrad, #rrggbb) – überschreiben die Palette. */
   eigene?: Partial<Record<Farbfeld, string>>;
+  /** Getragener Hut aus dem Inventar (Punkt 7) – reine Optik. Später: umhang, haustier. */
+  hut?: string | null;
+  /** Spitzname – für andere sichtbar, wenn du deinen Kiez öffnest. */
+  spitzname?: string;
 }
+/** 2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich, Unterstrich. */
+export const SPITZNAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u;
 export type Farbfeld = "haut" | "haar" | "oberteil" | "unten" | "kopf" | "schal";
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Nur gültige Werte übernehmen (Daten aus Gerät/Konto landen im SVG – keine fremden Zeichen). */
@@ -42,6 +49,8 @@ export function bereinigen(roh: unknown): Aussehen {
     kopf: aus("kopf", KOPF), kopffarbe: idx("kopffarbe", AKZENT.length), oberteil: idx("oberteil", STOFF.length),
     unten: aus("unten", UNTEN), untenfarbe: idx("untenfarbe", STOFF.length), schal: ja("schal"), schalfarbe: idx("schalfarbe", AKZENT.length),
     brille: ja("brille"), bart: aus("bart", BART), ohrringe: ja("ohrringe"), anstecker: aus("anstecker", ANSTECKER), eigene,
+    hut: typeof r.hut === "string" && HUT_NACH_ID.has(r.hut) ? r.hut : null,
+    spitzname: typeof r.spitzname === "string" && SPITZNAME.test(r.spitzname.trim()) ? r.spitzname.trim() : "",
   };
 }
 /** Farbe eines Feldes: eigene Farbe oder Palette. */
@@ -164,6 +173,18 @@ function anstecker(a: Aussehen): string {
   return `<g transform="translate(25.5 38)"><rect x="-0.4" y="-0.4" width="5.8" height="5.8" rx="1" fill="#fff" stroke="#1f2937" stroke-width=".6"/>${s.map((c, i) => `<rect x="0" y="${(i * h).toFixed(2)}" width="5" height="${(h + 0.05).toFixed(2)}" fill="${c}"/>`).join("")}</g>`;
 }
 
+// ---------- Hut + Aura (Antennen-Stufe) ----------
+let auraStufe = 0;
+/** Lichtschein um den Hut zeigt die Stufe der Funkenantenne (0 = keiner). */
+export function auraSetzen(stufe: number) { if (stufe !== auraStufe) { auraStufe = stufe; hoerer.forEach((h) => h()); } }
+const AURA_FARBE = ["", "#bae6fd", "#86efac", "#fde047", "#f0abfc", "#fbbf24"];
+function hutUndAura(a: Aussehen): string {
+  const hut = a.hut ? HUT_NACH_ID.get(a.hut) : undefined;
+  const st = Math.max(0, Math.min(5, auraStufe));
+  const aura = st ? `<g class="f-aura">${Array.from({ length: 2 + st }, (_, i) => { const w = (-160 + (i * 140) / (1 + st)) * (Math.PI / 180); return `<path class="f-funke" style="animation-delay:${(i * 0.37).toFixed(2)}s" d="M${(24 + Math.cos(w) * 17).toFixed(1)} ${(6 + Math.sin(w) * 13).toFixed(1)} m0 -2.4 l.8 1.6 l1.6 .8 l-1.6 .8 l-.8 1.6 l-.8 -1.6 l-1.6 -.8 l1.6 -.8 Z" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".4"/>`; }).join("")}</g>` : "";
+  return `${aura}${hut ? `<g class="f-hut">${hut.svg}</g>` : ""}`;
+}
+
 /** SVG der Figur (viewBox 48×62). Zustands-Elemente (Bank, Fenster) sind immer da und werden per CSS gezeigt. */
 export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
   const haut = farbe(a, "haut"), haar = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
@@ -192,7 +213,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
       ${bart(a, haar)}
-      ${haarVorne(a, haar)}${kopfbedeckung(a)}
+      ${haarVorne(a, haar)}${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${hutUndAura(a)}
       <g class="f-augen"><circle cx="20" cy="19" r="1.7" fill="#1f2937"/><circle cx="28" cy="19" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="20" cy="19" r="3.3"/><circle cx="28" cy="19" r="3.3"/><path d="M23.3 19 L24.7 19"/></g>` : ""}
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>

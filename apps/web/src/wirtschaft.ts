@@ -48,48 +48,164 @@ export function saisonsAm(d: Date): SaisonId[] {
 // ---------- Effekte ----------
 export type Effekt =
   | { art: "einkommen"; proTag: number }
-  | { art: "stand"; proTag: number }
+  /** Verkaufsstand: Grundertrag je Produkt im Sortiment; Stufe bestimmt die Sortimentsgröße */
+  | { art: "stand"; proTag: number; stufe: number }
+  /** Wartende am Heimathalt (Wartehäuschen): Ertrag skaliert mit dem Verkehr */
+  | { art: "wartende"; proTag: number }
+  /** Wohlfühl-Deko: +Prozent auf alle Einnahmen (gesamt gedeckelt) */
+  | { art: "wohlfuehl"; prozent: number }
   | { art: "fundradius"; stufe: number }
   | { art: "haustier" };
 
-/** Kontext für Einkommen: Verkehr am Heimathalt (Abfahrten/Stunde) und spätere Ortsmerkmale (z. B. „kino“). */
-export interface KiezKontext { abfahrtenProStunde: number | null; ortsMerkmale: string[]; saisons: SaisonId[] }
+/** Plätze im Kiez: jeder hat einen Typ (was dort stehen kann) und einen Faktor für die wirtschaftliche Entwicklung. */
+export type PlatzTyp = "gebaeude" | "klein" | "stand" | "deko" | "sport" | "tier" | "saison" | "start";
+export interface KiezPlatz { id: string; name: string; typ: PlatzTyp; faktor: number }
+export const KIEZ_PLAETZE: KiezPlatz[] = [
+  { id: "eck", name: "Eckhaus", typ: "gebaeude", faktor: 1.1 },
+  { id: "kiosk", name: "Ladenplatz", typ: "gebaeude", faktor: 1 },
+  { id: "depot", name: "Depot-Grundstück", typ: "gebaeude", faktor: 1.15 },
+  { id: "halt", name: "Am Halt", typ: "klein", faktor: 1.2 },
+  { id: "markt", name: "Marktplatz", typ: "stand", faktor: 1 },
+  { id: "schild", name: "Haltestelle", typ: "start", faktor: 1 },
+  { id: "gruen1", name: "Grünfläche", typ: "deko", faktor: 1 },
+  { id: "gruen2", name: "Gehweg", typ: "deko", faktor: 1 },
+  { id: "platz", name: "Platz", typ: "deko", faktor: 1 },
+  { id: "sport1", name: "Sportecke", typ: "sport", faktor: 1 },
+  { id: "sport2", name: "Sportecke", typ: "sport", faktor: 1 },
+  { id: "sport3", name: "Sportecke", typ: "sport", faktor: 1 },
+  { id: "tier1", name: "Tierplatz", typ: "tier", faktor: 1 },
+  { id: "tier2", name: "Tierplatz", typ: "tier", faktor: 1 },
+  { id: "saison-hinten", name: "Saisonplatz hinten", typ: "saison", faktor: 1 },
+  { id: "saison-vorne", name: "Saisonplatz vorne", typ: "saison", faktor: 1 },
+  { id: "saison-dach", name: "Saisonplatz Dach", typ: "saison", faktor: 1 },
+  { id: "saison-himmel", name: "Saisonplatz Himmel", typ: "saison", faktor: 1 },
+];
+export const PLATZ_FAKTOR = new Map(KIEZ_PLAETZE.map((p) => [p.id, p.faktor]));
+
+/** Kontext für Einkommen: Verkehr am Heimathalt (Abfahrten/Stunde), Ortsmerkmale (z. B. „kino“), Region, Saisons. */
+export interface KiezKontext { abfahrtenProStunde: number | null; ortsMerkmale: string[]; saisons: SaisonId[]; heimat?: { name: string; lat: number; lon: number } | null }
 
 /** Viel Verkehr am Heimathalt = mehr Kundschaft (0,8 … 1,2). */
 export const verkehrsFaktor = (abf: number | null) => (abf === null ? 1 : 0.8 + 0.4 * Math.min(1, Math.max(0, abf) / 20));
 
-// ---------- Stand-Produkte ----------
-export interface Produkt { id: string; name: string; symbol: string; /** Bedingung: Saison und/oder Ortsmerkmal */ saison?: SaisonId; ort?: string; faktor: number; rang: number }
-/** Höchster Rang gewinnt. Ortsmerkmale (Kino → Popcorn …) kommen mit Umgebungsdaten später dazu. */
+// ---------- Stand-Produkte / Sortiment ----------
+export interface Produkt {
+  id: string; name: string; symbol: string;
+  /** Bedingung: Saison, Ortsmerkmal (OSM-Umgebung) oder Region */
+  saison?: SaisonId; ort?: string; region?: string;
+  /** Spezialität: nur ab Stand-Stufe 2 */
+  spezial?: boolean;
+  faktor: number; rang: number; preis: number;
+}
+/** Höchster Rang zuerst. Erweiterbar: einfach Einträge ergänzen. */
 export const PRODUKTE: Produkt[] = [
-  { id: "popcorn", name: "Popcorn", symbol: "🍿", ort: "kino", faktor: 1.3, rang: 30 },
-  { id: "brezel", name: "Brezeln", symbol: "🥨", ort: "stadion", faktor: 1.3, rang: 30 },
-  { id: "kaffee", name: "Kaffee to go", symbol: "☕", ort: "hochschule", faktor: 1.2, rang: 25 },
-  { id: "lebkuchen", name: "Lebkuchen & Kinderpunsch", symbol: "🍪", saison: "weihnachten", faktor: 1.25, rang: 20 },
-  { id: "kuerbis", name: "Kürbissuppe", symbol: "🎃", saison: "halloween", faktor: 1.2, rang: 20 },
-  { id: "schokohase", name: "Schokohasen", symbol: "🐰", saison: "ostern", faktor: 1.2, rang: 20 },
-  { id: "eis", name: "Eis & Limonade", symbol: "🍦", saison: "sommer", faktor: 1.2, rang: 10 },
-  { id: "maronen", name: "Heiße Maronen", symbol: "🌰", saison: "herbst", faktor: 1, rang: 10 },
-  { id: "tee", name: "Heißer Tee", symbol: "🍵", saison: "winter", faktor: 1, rang: 10 },
-  { id: "blumen", name: "Blumen", symbol: "💐", saison: "fruehling", faktor: 1, rang: 10 },
-  { id: "limo", name: "Limonade", symbol: "🍋", faktor: 1, rang: 0 },
+  // Umgebung (ab Stufe 3, Daten aus OpenStreetMap am Heimathalt)
+  { id: "popcorn", name: "Popcorn", symbol: "🍿", ort: "kino", faktor: 1.3, rang: 30, preis: 4 },
+  { id: "kinokarte", name: "Kinokarten", symbol: "🎟️", ort: "kino", faktor: 1.2, rang: 29, preis: 6 },
+  { id: "brezel", name: "Stadion-Brezeln", symbol: "🥨", ort: "stadion", faktor: 1.3, rang: 30, preis: 4 },
+  { id: "schal", name: "Fanschals", symbol: "🧣", ort: "stadion", faktor: 1.2, rang: 29, preis: 6 },
+  { id: "kaffee", name: "Kaffee to go", symbol: "☕", ort: "hochschule", faktor: 1.2, rang: 25, preis: 3 },
+  { id: "eis-zoo", name: "Tiereis", symbol: "🐘", ort: "zoo", faktor: 1.2, rang: 25, preis: 4 },
+  { id: "postkarte", name: "Postkarten", symbol: "💌", ort: "sehenswuerdigkeit", faktor: 1.15, rang: 24, preis: 3 },
+  { id: "sonnencreme", name: "Sonnencreme", symbol: "🧴", ort: "badestelle", faktor: 1.15, rang: 24, preis: 3, saison: "sommer" },
+  // Feste
+  { id: "lebkuchen", name: "Lebkuchen & Kinderpunsch", symbol: "🍪", saison: "weihnachten", faktor: 1.25, rang: 20, preis: 3 },
+  { id: "bratapfel", name: "Bratäpfel", symbol: "🍎", saison: "weihnachten", faktor: 1.2, rang: 19, preis: 3 },
+  { id: "kuerbis", name: "Kürbissuppe", symbol: "🎃", saison: "halloween", faktor: 1.2, rang: 20, preis: 3 },
+  { id: "gruselbonbon", name: "Gruselbonbons", symbol: "🍬", saison: "halloween", faktor: 1.15, rang: 19, preis: 2 },
+  { id: "schokohase", name: "Schokohasen", symbol: "🐰", saison: "ostern", faktor: 1.2, rang: 20, preis: 3 },
+  { id: "bunteeier", name: "Bunte Eier", symbol: "🥚", saison: "ostern", faktor: 1.1, rang: 19, preis: 2 },
+  // Jahreszeiten
+  { id: "eis", name: "Eis", symbol: "🍦", saison: "sommer", faktor: 1.2, rang: 10, preis: 3 },
+  { id: "limo", name: "Limonade", symbol: "🍋", saison: "sommer", faktor: 1.1, rang: 9, preis: 2 },
+  { id: "maronen", name: "Heiße Maronen", symbol: "🌰", saison: "herbst", faktor: 1, rang: 10, preis: 2 },
+  { id: "apfelmost", name: "Apfelsaft frisch gepresst", symbol: "🧃", saison: "herbst", faktor: 1, rang: 9, preis: 2 },
+  { id: "tee", name: "Heißer Tee", symbol: "🍵", saison: "winter", faktor: 1, rang: 10, preis: 2 },
+  { id: "suppe", name: "Kartoffelsuppe", symbol: "🥣", saison: "winter", faktor: 1, rang: 9, preis: 3 },
+  { id: "blumen", name: "Blumen", symbol: "💐", saison: "fruehling", faktor: 1, rang: 10, preis: 3 },
+  { id: "erdbeeren", name: "Erdbeeren", symbol: "🍓", saison: "fruehling", faktor: 1, rang: 9, preis: 3 },
+  { id: "wasser", name: "Wasser", symbol: "💧", faktor: 0.9, rang: 0, preis: 1 },
+  // Regionale Spezialitäten (ab Stufe 2) – je Haltestelle eine
+  { id: "lerche", name: "Leipziger Lerchen", symbol: "🥧", region: "leipzig", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "eierschecke", name: "Eierschecke", symbol: "🍰", region: "dresden", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "pfannkuchen", name: "Pfannkuchen", symbol: "🍩", region: "berlin", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "franzbroetchen", name: "Franzbrötchen", symbol: "🥐", region: "hamburg", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "fischbroetchen", name: "Fischbrötchen", symbol: "🐟", region: "kueste", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "brezn", name: "Brezn", symbol: "🥨", region: "bayern", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "maultaschen", name: "Maultaschen", symbol: "🥟", region: "schwaben", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "reibekuchen", name: "Reibekuchen", symbol: "🥔", region: "rheinland", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "bratwurst", name: "Thüringer Rostbratwurst (auch vegan)", symbol: "🌭", region: "thueringen", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "handkaes", name: "Frankfurter Kranz", symbol: "🎂", region: "frankfurt", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "waffeln", name: "Waffeln", symbol: "🧇", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
+  { id: "crepes", name: "Crêpes", symbol: "🥞", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
+  { id: "zuckerwatte", name: "Zuckerwatte", symbol: "🍭", spezial: true, faktor: 1.15, rang: 5, preis: 2 },
+  { id: "kartoffelpuffer", name: "Kartoffelpuffer", symbol: "🥔", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
 ];
-export function standProdukt(k: Pick<KiezKontext, "saisons" | "ortsMerkmale">): Produkt {
-  return PRODUKTE.filter((p) => (!p.saison || k.saisons.includes(p.saison)) && (!p.ort || k.ortsMerkmale.includes(p.ort)))
-    .sort((a, b) => b.rang - a.rang)[0]!;
+
+/** Grobe Regionen über Stadtmittelpunkte (Umkreis in km) – reicht für eine Spezialität. Erweiterbar. */
+export const REGIONEN: { id: string; lat: number; lon: number; km: number }[] = [
+  { id: "leipzig", lat: 51.34, lon: 12.37, km: 30 }, { id: "dresden", lat: 51.05, lon: 13.74, km: 30 },
+  { id: "berlin", lat: 52.52, lon: 13.4, km: 40 }, { id: "hamburg", lat: 53.55, lon: 9.99, km: 35 },
+  { id: "kueste", lat: 54.2, lon: 11, km: 160 }, { id: "bayern", lat: 48.6, lon: 11.6, km: 170 },
+  { id: "schwaben", lat: 48.75, lon: 9.1, km: 70 }, { id: "rheinland", lat: 50.95, lon: 6.9, km: 70 },
+  { id: "thueringen", lat: 50.9, lon: 11.2, km: 80 }, { id: "frankfurt", lat: 50.11, lon: 8.68, km: 40 },
+];
+export function region(p: { lat: number; lon: number } | null | undefined): string | null {
+  if (!p) return null;
+  let best: { id: string; d: number } | null = null;
+  for (const r of REGIONEN) { const d = abstandM(p, r) / 1000; if (d <= r.km && (!best || d / r.km < best.d)) best = { id: r.id, d: d / r.km }; }
+  return best?.id ?? null;
+}
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+/** Spezialität dieser Haltestelle: regionale, sonst eine feste aus der Liste (je Haltestelle verschieden). */
+export function spezialitaet(heimat: KiezKontext["heimat"]): Produkt {
+  const r = region(heimat);
+  const regional = r ? PRODUKTE.find((p) => p.region === r) : undefined;
+  if (regional) return regional;
+  const frei = PRODUKTE.filter((p) => p.spezial && !p.region);
+  return frei[hash(heimat?.name ?? "") % frei.length]!;
+}
+/**
+ * Sortiment des Stands: Stufe 1 = bestes Saisonprodukt, Stufe 2 + Spezialität der Haltestelle,
+ * Stufe 3 + Umgebungsprodukt (Kino, Stadion …) oder zweites Saisonprodukt.
+ */
+export function sortiment(stufe: number, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">): Produkt[] {
+  if (stufe <= 0) return [];
+  const saison = PRODUKTE.filter((p) => !p.spezial && !p.ort && (!p.saison || k.saisons.includes(p.saison))).sort((a, b) => b.rang - a.rang);
+  const aus: Produkt[] = [saison[0]!];
+  if (stufe >= 2) aus.push(spezialitaet(k.heimat));
+  if (stufe >= 3) aus.push(PRODUKTE.filter((p) => p.ort && k.ortsMerkmale.includes(p.ort) && (!p.saison || k.saisons.includes(p.saison))).sort((a, b) => b.rang - a.rang)[0] ?? saison[1] ?? saison[0]!);
+  return aus;
+}
+/** Hauptprodukt (Schild am Stand). */
+export function standProdukt(k: Pick<KiezKontext, "saisons" | "ortsMerkmale"> & { heimat?: KiezKontext["heimat"] }): Produkt {
+  return sortiment(3, { heimat: null, ...k }).sort((a, b) => b.rang - a.rang)[0]!;
 }
 
 // ---------- Einkommen / Kasse ----------
 export const KASSE = { maxTage: 2, aktivTage: 7, deckelProTag: 30 } as const;
 
-/** Einkommen pro Tag aller gebauten Teile (gedeckelt). */
-export function einkommenProTag(effekte: Effekt[], k: KiezKontext): number {
-  let summe = 0;
-  for (const e of effekte) {
-    if (e.art === "einkommen") summe += e.proTag;
-    if (e.art === "stand") summe += e.proTag * standProdukt(k).faktor * verkehrsFaktor(k.abfahrtenProStunde);
+export const WOHLFUEHL_MAX = 20;
+/** Einnahmen je Tag, aufgeschlüsselt – damit sichtbar ist, was sich lohnt. */
+export function einkommenDetails(posten: { effekt: Effekt; platzFaktor: number }[], k: KiezKontext): { proTag: number; teile: { art: string; wert: number }[]; wohlfuehl: number } {
+  const teile: { art: string; wert: number }[] = [];
+  let wohl = 0;
+  for (const { effekt: e, platzFaktor: f } of posten) {
+    if (e.art === "einkommen") teile.push({ art: "gebaeude", wert: e.proTag * f });
+    if (e.art === "wartende") teile.push({ art: "wartende", wert: e.proTag * f * verkehrsFaktor(k.abfahrtenProStunde) });
+    if (e.art === "stand") teile.push({ art: "stand", wert: e.proTag * f * verkehrsFaktor(k.abfahrtenProStunde) * sortiment(e.stufe, k).reduce((a, p) => a + p.faktor, 0) / 1.5 });
+    if (e.art === "wohlfuehl") wohl += e.prozent;
   }
-  return Math.min(KASSE.deckelProTag, summe);
+  const wohlfuehl = Math.min(WOHLFUEHL_MAX, wohl);
+  const roh = teile.reduce((a, t) => a + t.wert, 0) * (1 + wohlfuehl / 100);
+  return { proTag: Math.min(KASSE.deckelProTag, Math.round(roh * 10) / 10), teile, wohlfuehl };
+}
+export function einkommenProTag(effekte: Effekt[], k: KiezKontext): number {
+  return einkommenDetails(effekte.map((effekt) => ({ effekt, platzFaktor: 1 })), k).proTag;
 }
 
 /**
@@ -121,23 +237,21 @@ export const ANTENNE = {
 } as const;
 export const fundRadius = (stufe: number) => ANTENNE.radius[Math.max(0, Math.min(ANTENNE.radius.length - 1, stufe))]!;
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
 export interface FundOrt { key: string; lat: number; lon: number }
-/** Feste Fundorte des Tages an den Halten einer Strecke (für alle gleich). */
-export function fundOrte(halte: { key: string; lat: number; lon: number }[], tag: string): FundOrt[] {
+/**
+ * Fundorte an den Halten einer Strecke – zufällig je Begleitung (Saat = Begleitung + Gerät), aber reproduzierbar,
+ * damit der Server sie später mit derselben Saat nachprüfen kann.
+ */
+export function fundOrte(halte: { key: string; lat: number; lon: number }[], tag: string, saat = ""): FundOrt[] {
   const aus: FundOrt[] = [];
   for (const h of halte) {
-    const x = hash(`${h.key}|${tag}`);
+    const x = hash(`${h.key}|${tag}|${saat}`);
     if ((x % 1000) / 1000 >= ANTENNE.dichte) continue;
     const winkel = ((x >>> 10) % 360) * (Math.PI / 180);
     const abstand = ((x >>> 19) % 1000) / 1000 * ANTENNE.maxAbstandM;
     const dLat = (abstand * Math.cos(winkel)) / 111_320;
     const dLon = (abstand * Math.sin(winkel)) / (111_320 * Math.cos((h.lat * Math.PI) / 180));
-    aus.push({ key: `${h.key}|${tag}`, lat: h.lat + dLat, lon: h.lon + dLon });
+    aus.push({ key: `${h.key}|${tag}|${saat}`, lat: h.lat + dLat, lon: h.lon + dLon });
   }
   return aus;
 }

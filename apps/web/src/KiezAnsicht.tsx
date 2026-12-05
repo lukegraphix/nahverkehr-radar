@@ -5,10 +5,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
 import { nearby, orte } from "./api.ts";
-import { ANTENNEN, antennenStufe, effekteVon, imLaden, KIEZ, kiezSzene, sportArten, type Ware } from "./kiez.ts";
+import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, postenVon, sportArten, standStufe, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
-import { ANTENNE, einkommenProTag, fundRadius, kasse, saisonsAm, SAISONS, standProdukt, type KiezKontext } from "./wirtschaft.ts";
+import { ANTENNE, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { LebendeFigur } from "./ProfilAnsicht.tsx";
 import { kartenZeigen } from "./kartenfokus.ts";
 import { UiSymbol } from "./symbole.tsx";
@@ -124,7 +124,7 @@ function LadenListe({ waren, gekauft, funken, onMeldung }: { waren: Ware[]; geka
         const fehlt = (w.preis ?? 0) - funken;
         return (
           <li key={w.id} className={hat ? "gebaut" : ""}>
-            {w.art === "ausruestung" ? <span className="kl-vorschau kl-symbol" aria-hidden>📡</span> : <Vorschau svg={w.svg({ nacht: false, saisons: [], produktSymbol: "🍋" })} />}
+            {w.art === "ausruestung" ? <span className="kl-vorschau kl-symbol" aria-hidden>📡</span> : <Vorschau svg={(w.svg({ nacht: false, saisons: [], produktSymbol: "🍋", produktSymbole: ["🍋"] }) || WARE_NACH_ID.get("kiez.stand")!.svg({ nacht: false, saisons: [], produktSymbol: "🍋", produktSymbole: w.id.endsWith(".3") ? ["🍋", "🥨", "🍿"] : ["🍋", "🥨"] }))} />}
             <div className="kl-text"><strong>{w.name}{w.angebot && <span className="kl-saison"> · {SAISONS[w.angebot].name}</span>}</strong><span className="klein">{w.text}</span></div>
             {hat ? <span className="kl-fertig">✓ {w.art === "ausruestung" ? "Aktiv" : "Gebaut"}</span>
               : <button className="knopf kl-kaufen" disabled={fehlt > 0} aria-label={`${w.name} für ${w.preis} Funken ${w.art === "ausruestung" ? "kaufen" : "bauen"}`}
@@ -149,10 +149,14 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const d = new Date(jetzt);
   const stunde = d.getHours();
   const nacht = stunde >= 18 || stunde < 7;
-  const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: [], abfahrtenProStunde: heim?.verkehr?.abf ?? null };
-  const proTag = einkommenProTag(effekteVon(sp.gekauft), kontext);
+  const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: [], abfahrtenProStunde: heim?.verkehr?.abf ?? null, heimat: heim ?? null };
+  const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons), kontext);
+  const proTag = ein.proTag;
   const k = kasse(sp.kasse.seit, sp.letzteFahrt, proTag, jetzt);
-  const produkt = standProdukt(kontext);
+  const stStufe = standStufe(sp.gekauft);
+  const sorti = sortiment(stStufe, kontext);
+  const summe = (art: string) => ein.teile.filter((t) => t.art === art).reduce((a, t) => a + t.wert, 0);
+  const zahl = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
   const laden = KIEZ.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || (sp.gekauft[w.id] && w.preis));
   const saisonal = laden.filter((w) => w.angebot);
   const dauerhaft = laden.filter((w) => !w.angebot);
@@ -174,8 +178,15 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
         <div className="kk-text">
           <strong>Kasse: {k.betrag} ✦</strong>
           <span className="klein">{proTag > 0
-            ? `${proTag.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Funken am Tag${sp.gekauft["kiez.stand"] ? ` · Stand verkauft ${produkt.symbol} ${produkt.name}` : ""}${k.ruht ? " · ruht – fahr wieder mit Begleitung, dann läuft der Kiez weiter" : k.voll ? " · voll – leeren!" : ""}`
-            : "Kiosk, Café, Depot oder ein Verkaufsstand bringen Einnahmen."}</span>
+            ? `${zahl(proTag)} Funken am Tag${k.ruht ? " · ruht – fahr wieder mit Begleitung, dann läuft der Kiez weiter" : k.voll ? " · voll – leeren!" : ""}`
+            : "Kiosk, Café, Depot, Wartehäuschen oder ein Verkaufsstand bringen Einnahmen."}</span>
+          {proTag > 0 && <span className="kk-teile klein">
+            {summe("gebaeude") > 0 && <span>🏠 Gebäude {zahl(summe("gebaeude"))}</span>}
+            {summe("wartende") > 0 && <span>🧍 Wartende {zahl(summe("wartende"))}</span>}
+            {summe("stand") > 0 && <span>🛒 Stand {zahl(summe("stand"))}</span>}
+            {ein.wohlfuehl > 0 && <span>🌷 Wohlfühlen +{ein.wohlfuehl} %{ein.wohlfuehl >= WOHLFUEHL_MAX ? " (max)" : ""}</span>}
+          </span>}
+          {sorti.length > 0 && <span className="klein">Im Sortiment: {sorti.map((p) => `${p.symbol} ${p.name}`).join(" · ")}</span>}
         </div>
         <button className="knopf kl-kaufen" disabled={k.betrag <= 0} onClick={() => spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit })}>Einsammeln</button>
       </div>

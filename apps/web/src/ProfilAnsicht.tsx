@@ -3,8 +3,10 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { useEffect, useRef, useState } from "react";
-import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
-import { isoWoche, useSpiel, wochenziele } from "./spiel.ts";
+import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPITZNAME, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
+import { isoWoche, meilensteinWert, spielKaufen, useSpiel, wochenziele } from "./spiel.ts";
+import { HUETE, MEILENSTEINE, SELTENHEIT, type Hut } from "./hute.ts";
+import { SAISONS, saisonsAm } from "./wirtschaft.ts";
 import { spielSyncText } from "./spielSync.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
@@ -61,13 +63,80 @@ function Schalter({ label, an, onChange }: { label: string; an: boolean; onChang
   return <button role="switch" aria-checked={an} className={`ed-schalter${an ? " an" : ""}`} onClick={() => onChange(!an)}>{an ? "✓ " : ""}{label}</button>;
 }
 
+const NUR_IN: Record<string, string> = { weihnachten: "Nur in der Weihnachtszeit", halloween: "Nur zu Halloween", ostern: "Nur zu Ostern", sommer: "Nur im Sommer", winter: "Nur im Winter", fruehling: "Nur im Frühling", herbst: "Nur im Herbst" };
+/** Hut-Vorschau: Kopf mit Hut (Kiez-Stil). */
+function HutBild({ hut }: { hut: Hut }) {
+  return <svg viewBox="4 -15 40 46" className="hut-bild" aria-hidden dangerouslySetInnerHTML={{ __html: `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>${hut.svg}` }} />;
+}
+
+/** Inventar: Hüte (Laden, Saison, Auszeichnungen). Später Umhänge und Haustiere in eigenen Reitern. */
+function Inventar() {
+  const a = useAussehen();
+  const sp = useSpiel();
+  const [reiter, setReiter] = useState<"hut" | "umhang" | "tier">("hut");
+  const [meldung, setMeldung] = useState<string | null>(null);
+  const saisons = saisonsAm(new Date());
+  const besitzt = (h: Hut) => Boolean(sp.gekauft[h.id] || (h.meilenstein && sp.auszeichnungen[h.meilenstein]));
+  const sortiert = [...HUETE].sort((x, y) => Number(besitzt(y)) - Number(besitzt(x)));
+  return (
+    <div className="ed-zeile inventar">
+      <span className="ed-label">Inventar</span>
+      <div className="ed-chips" role="tablist">
+        <button role="tab" aria-selected={reiter === "hut"} className="ed-chip" aria-checked={reiter === "hut"} onClick={() => setReiter("hut")}>🎩 Hüte</button>
+        <button role="tab" aria-selected={reiter === "umhang"} className="ed-chip" aria-checked={reiter === "umhang"} onClick={() => setReiter("umhang")}>🦸 Umhänge</button>
+        <button role="tab" aria-selected={reiter === "tier"} className="ed-chip" aria-checked={reiter === "tier"} onClick={() => setReiter("tier")}>🐾 Begleiter</button>
+      </div>
+      {reiter !== "hut" ? <p className="klein leer">Kommt bald – sammelst du dann wie Hüte im Laden oder als Auszeichnung.</p> : <>
+        {meldung && <p className="klein warn" role="status">{meldung}</p>}
+        <ul className="hut-liste">
+          {sortiert.map((h) => {
+            const hat = besitzt(h);
+            const auf = a.hut === h.id;
+            const m = h.meilenstein ? MEILENSTEINE.find((x) => x.id === h.meilenstein) : undefined;
+            const saisonZu = h.saison && !saisons.includes(h.saison);
+            const fehlt = (h.preis ?? 0) - sp.funken;
+            return (
+              <li key={h.id} className={`hut-karte${auf ? " auf" : ""}${hat ? "" : " zu"}`} style={{ borderColor: SELTENHEIT[h.seltenheit].farbe }}>
+                <HutBild hut={h} />
+                <strong>{h.name}</strong>
+                <span className="klein" style={{ color: SELTENHEIT[h.seltenheit].farbe }}>{SELTENHEIT[h.seltenheit].name}{h.saison ? ` · ${SAISONS[h.saison].name}` : ""}</span>
+                {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ hut: auf ? null : h.id })}>{auf ? "Abnehmen" : "Aufsetzen"}</button>
+                  : m ? <span className="klein hut-ziel">🏅 {m.text}<br />{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
+                  : saisonZu ? <span className="klein hut-ziel">{NUR_IN[h.saison!]}</span>
+                  : <button className="knopf kl-kaufen" disabled={fehlt > 0} onClick={() => { const f = spielKaufen(h.id, h.preis!); setMeldung(f); if (!f) aussehenSetzen({ hut: h.id }); }}>{fehlt > 0 ? `noch ${fehlt} ✦` : `${h.preis} ✦`}</button>}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="klein">Hüte sind reine Optik. Der Lichtschein um den Hut zeigt die Stufe deiner Funkenantenne. Besondere Hüte gibt es nur als Auszeichnung – nie im Laden.</p>
+      </>}
+    </div>
+  );
+}
+
+function Spitzname() {
+  const a = useAussehen();
+  const [text, setText] = useState(a.spitzname ?? "");
+  const ok = !text.trim() || SPITZNAME.test(text.trim());
+  return (
+    <div className="ed-zeile">
+      <label className="ed-label" htmlFor="ed-spitzname">Spitzname</label>
+      <input id="ed-spitzname" className="ed-text" value={text} maxLength={20} autoComplete="nickname" placeholder="z. B. Tram-Fan"
+        onChange={(e) => { setText(e.target.value); if (SPITZNAME.test(e.target.value.trim())) aussehenSetzen({ spitzname: e.target.value.trim() }); else if (!e.target.value.trim()) aussehenSetzen({ spitzname: "" }); }} />
+      <span className={`klein${ok ? "" : " warn"}`}>{ok ? "Sichtbar für andere, wenn du später deinen Kiez für Besuche öffnest. Bitte nicht deinen echten Namen." : "2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, . - _"}</span>
+    </div>
+  );
+}
+
 function Editor({ onFertig }: { onFertig: () => void }) {
   const a = useAussehen();
   const s = (t: Partial<Aussehen>) => aussehenSetzen(t);
   return (
     <section className="editor" aria-label="Figur gestalten">
       <button className="zurueck" onClick={onFertig}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
-      <div className="ed-vorschau"><LebendeFigur groesse={2} /></div>
+      <div className="ed-vorschau"><LebendeFigur groesse={2} />{a.spitzname && <span className="ed-name">{a.spitzname}</span>}</div>
+      <Spitzname />
+      <Inventar />
       <p className="klein">Gestalte deine Figur, wie sie zu dir passt – alles ist frei kombinierbar. Sie erscheint auf der Karte an deiner Position.</p>
       <div className="ed-chips ed-vorschlaege">
         {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s(v)}>{n}</button>)}
@@ -135,6 +204,20 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
           );
         })}
       </ul>
+      <h3 className="pr-titel">Auszeichnungen</h3>
+      <ul className="pr-auszeichnungen">
+        {MEILENSTEINE.map((m) => {
+          const da = Boolean(sp.auszeichnungen[m.id]);
+          const hut = HUETE.find((h) => h.meilenstein === m.id);
+          return (
+            <li key={m.id} className={da ? "da" : ""}>
+              {hut && <HutBild hut={hut} />}
+              <span><strong>{da ? "🏅 " : ""}{m.name}</strong><span className="klein">{m.text}{hut ? ` · schaltet „${hut.name}“ frei` : ""}</span></span>
+              <span className="klein">{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
+            </li>
+          );
+        })}
+      </ul>
       <h3 className="pr-titel">Stempelheft</h3>
       <p className="klein">{linien.length} Linien · {halte.length} Stationen – gesammelt mit begleiteten Fahrten.</p>
       {linien.length > 0 ? <div className="pr-linien">{linien.map((l) => <span key={`${l.vm}|${l.linie}|${l.betreiber}`} title={l.betreiber}><LinienMarke vm={l.vm} linie={l.linie} /></span>)}</div>
@@ -145,7 +228,7 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
       {sp.verlauf.length > 0 && (
         <>
           <h3 className="pr-titel">Zuletzt verdient</h3>
-          <ul className="pr-verlauf">{[...sp.verlauf].reverse().slice(0, 8).map((v, i) => <li key={i}><strong>+{v.plus}</strong> {v.grund}</li>)}</ul>
+          <ul className="pr-verlauf">{[...sp.verlauf].reverse().slice(0, 8).map((v, i) => <li key={i}>{v.plus ? <strong>+{v.plus}</strong> : null} {v.grund}</li>)}</ul>
         </>
       )}
       <p className="klein einst-hinweis">Funken gibt es nur, wenn GPS bestätigt, dass du wirklich mitfährst – und „Pünktlich“ zählt genauso viel wie „Verspätet“. {spielSyncText()}</p>

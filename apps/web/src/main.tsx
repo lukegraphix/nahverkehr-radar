@@ -5,10 +5,18 @@ import "./styles.css";
 import { themaAnwenden } from "./einstellungen.ts";
 import { syncStarten } from "./fahrtenSync.ts";
 import { spielSyncStarten } from "./spielSync.ts";
+import { geoUmhuellen } from "./testmodus.ts";
+import { spielAbonnieren, spielstand } from "./spiel.ts";
+import { antennenStufe } from "./kiez.ts";
+import { auraSetzen } from "./figur.ts";
 
 themaAnwenden();
 syncStarten();
 spielSyncStarten();
+geoUmhuellen();
+// Lichtschein um den Hut = Stufe der Funkenantenne
+auraSetzen(antennenStufe(spielstand().gekauft));
+spielAbonnieren(() => auraSetzen(antennenStufe(spielstand().gekauft)));
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 

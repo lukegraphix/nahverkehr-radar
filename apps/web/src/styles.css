@@ -788,3 +788,30 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes kz-picken { 0%, 60%, 100% { transform: rotate(0); } 70%, 80% { transform: rotate(18deg); } }
 @keyframes kz-flattern { 50% { transform: translate(6px, -4px); } }
 @media (prefers-reduced-motion: reduce) { .kiez-szene .kz-hopsen, .kiez-szene .kz-picken, .kiez-szene .kz-flattern { animation: none; } }
+.kk-teile { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+/* Admin-Testmodus (0025) */
+.test-banner { position: fixed; z-index: 50; top: calc(env(safe-area-inset-top) + 2px); left: 50%; transform: translateX(-50%); padding: 0.15rem 0.7rem; border-radius: 999px;
+  background: #7c3aed; color: #fff; font-size: 0.75rem; font-weight: 700; pointer-events: none; box-shadow: var(--schatten); }
+.test-knopf { background: color-mix(in srgb, #7c3aed 16%, var(--hg2)); color: #7c3aed; min-height: 40px; }
+.admin-knoepfe { display: flex; gap: 0.35rem; }
+/* Hüte + Aura (Punkt 7, 0025) */
+.f-funke { transform-box: fill-box; transform-origin: 50% 50%; animation: f-funke 2.2s ease-in-out infinite; }
+@keyframes f-funke { 0%, 100% { opacity: 0.25; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .f-funke { animation: none; opacity: 0.8; } }
+.funken-toast.auszeichnung { background: linear-gradient(90deg, #7c3aed, #d97706); }
+.ed-vorschau { position: sticky; }
+.ed-name { font-weight: 700; font-size: 0.9rem; padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--hg); margin-top: -0.2rem; }
+.ed-text { min-height: 44px; font: inherit; padding: 0 0.7rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); }
+.hut-liste { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 0.5rem; }
+.hut-karte { display: grid; justify-items: center; gap: 0.2rem; padding: 0.5rem 0.4rem 0.6rem; border-radius: 14px; border: 2px solid; background: var(--hg2); text-align: center; }
+.hut-karte strong { font-size: 0.85rem; line-height: 1.15; }
+.hut-karte.auf { background: color-mix(in srgb, var(--akzent) 14%, var(--hg2)); box-shadow: 0 0 0 2px var(--akzent); }
+.hut-karte.zu .hut-bild { filter: grayscale(0.6) opacity(0.7); }
+.hut-karte .knopf { min-height: 40px; width: 100%; justify-content: center; }
+.hut-bild { width: 60px; height: 69px; }
+.hut-ziel { line-height: 1.25; }
+.pr-auszeichnungen { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.pr-auszeichnungen li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.4rem 0.7rem; border-radius: 12px; background: var(--hg2); opacity: 0.75; }
+.pr-auszeichnungen li.da { opacity: 1; background: color-mix(in srgb, #d97706 14%, var(--hg2)); }
+.pr-auszeichnungen li > span:nth-child(2) { display: grid; }
+.pr-auszeichnungen .hut-bild { width: 36px; height: 41px; }

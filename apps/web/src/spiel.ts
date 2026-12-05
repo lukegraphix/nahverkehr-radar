@@ -7,6 +7,8 @@
  */
 import { useSyncExternalStore } from "react";
 import type { Verkehrsmittel } from "@radar/contracts";
+import { spielSchluessel, testmodusAktiv } from "./testmodus.ts";
+import { MEILENSTEINE, STATISTIK_LEER, type Statistik } from "./hute.ts";
 
 export const FUNKEN = {
   fahrt: 10, neueStation: 5, neueLinie: 15, checkin: 3, checkinMaxJeFahrt: 5, serieJeTag: 2, serieMax: 20, wochenziel: 25,
@@ -44,8 +46,11 @@ export interface Spielstand {
   kasse: { seit: number };
   funde: { tag: string; keys: string[] };
   letzteFahrt: number | null;
+  /** 0025: Zähler für Meilensteine und erreichte Auszeichnungen (schalten Hüte frei) */
+  statistik: Statistik;
+  auszeichnungen: Record<string, number>;
 }
-export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null };
+export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null, statistik: { ...STATISTIK_LEER }, auszeichnungen: {} };
 
 /** Kontostand = alles Verdiente minus alles Gekaufte. Funken lassen sich nie für Geld kaufen (0023). */
 export const kontostand = (s: Pick<Spielstand, "verdient" | "gekauft">) =>
@@ -57,6 +62,7 @@ export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): 
   if (!roh?.verdient) s.verdient = s.funken > 0 ? { [geraet]: s.funken } : {};
   s.gekauft ??= {};
   s.kasse ??= { seit: 0 }; s.funde ??= { tag: "", keys: [] }; s.letzteFahrt ??= null;
+  s.statistik = { ...STATISTIK_LEER, ...(s.statistik ?? {}) }; s.auszeichnungen ??= {};
   s.funken = kontostand(s);
   return s;
 }
@@ -107,6 +113,9 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
     funde: (a.funde?.tag ?? "") === (b.funde?.tag ?? "") ? { tag: a.funde?.tag ?? "", keys: [...new Set([...(a.funde?.keys ?? []), ...(b.funde?.keys ?? [])])] }
       : structuredClone((a.funde?.tag ?? "") > (b.funde?.tag ?? "") ? a.funde : b.funde),
     letzteFahrt: Math.max(a.letzteFahrt ?? 0, b.letzteFahrt ?? 0) || null,
+    statistik: (() => { const x = { ...STATISTIK_LEER, ...(a.statistik ?? {}) }, y = { ...STATISTIK_LEER, ...(b.statistik ?? {}) };
+      return { fahrten: Math.max(x.fahrten, y.fahrten), checkins: Math.max(x.checkins, y.checkins), wochenziele: Math.max(x.wochenziele, y.wochenziele), frueh: x.frueh || y.frueh, nacht: x.nacht || y.nacht }; })(),
+    auszeichnungen: (() => { const r = { ...(a.auszeichnungen ?? {}) }; for (const [k, v] of Object.entries(b.auszeichnungen ?? {})) r[k] = Math.min(r[k] ?? v, v); return r; })(),
   };
   s.funken = kontostand(s);
   return s;
@@ -119,7 +128,9 @@ export type Ereignis =
   /** Kasse des Kiez leeren (Betrag aus wirtschaft.kasse) */
   | { art: "einkommen"; betrag: number; neuSeit: number }
   /** Funkenfund der Antenne an einem festen Fundort des Tages */
-  | { art: "fund"; key: string; tag: string; plus: number; max: number };
+  | { art: "fund"; key: string; tag: string; plus: number; max: number }
+  /** Nur Admin-Testmodus (eigener Spielstand): Funken zum Testen */
+  | { art: "test"; plus: number };
 
 /** ISO-Kalenderwoche „2026-W49“ (Berliner Ortszeit genügt hier auf Tagesgenauigkeit). */
 export function isoWoche(d: Date): string {
@@ -148,6 +159,16 @@ export function wochenziele(kw: string): Wochenziel[] {
   return aus;
 }
 
+/** Meilensteine, die erreicht, aber noch nicht vergeben sind. */
+export function neueAuszeichnungen(s: Spielstand) {
+  const st = { statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage };
+  return MEILENSTEINE.filter((m) => !s.auszeichnungen?.[m.id] && m.wert(st) >= m.ziel);
+}
+export function meilensteinWert(s: Spielstand, id: string): number {
+  const m = MEILENSTEINE.find((x) => x.id === id);
+  return m ? m.wert({ statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage }) : 0;
+}
+
 export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal"): { stand: Spielstand; gewinne: { plus: number; grund: string }[] } {
   const s: Spielstand = structuredClone(alt);
   s.verdient ??= {}; s.gekauft ??= {};
@@ -157,6 +178,12 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lo
   if (s.woche.kw !== kw) s.woche = { kw, zaehler: {}, erledigt: [] };
   const zaehle = (z: Zaehler) => { s.woche.zaehler[z] = (s.woche.zaehler[z] ?? 0) + 1; };
 
+  if (e.art === "test") {
+    gib(e.plus, "Testmodus: Funken gutgeschrieben");
+    s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
+    s.geaendert = jetzt.getTime();
+    return { stand: s, gewinne };
+  }
   if (e.art === "einkommen") {
     if (e.betrag <= 0 || e.neuSeit <= s.kasse.seit) return { stand: alt, gewinne: [] };
     s.kasse = { seit: e.neuSeit };
@@ -177,6 +204,9 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lo
   if (e.art === "einstieg") {
     if (s.belohnt.includes(e.schluessel)) return { stand: alt, gewinne: [] };
     s.letzteFahrt = jetzt.getTime();
+    s.statistik = { ...STATISTIK_LEER, ...s.statistik, fahrten: (s.statistik?.fahrten ?? 0) + 1 };
+    const std = jetzt.getHours();
+    if (std < 4) s.statistik.nacht = true; else if (std < 6) s.statistik.frueh = true;
     s.belohnt = [...s.belohnt, e.schluessel].slice(-200);
     gib(FUNKEN.fahrt, `Fahrt mit ${e.linie.linie} begleitet`);
     zaehle("fahrten");
@@ -198,18 +228,26 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lo
     if (n >= FUNKEN.checkinMaxJeFahrt) return { stand: alt, gewinne: [] };
     s.checkins = { ...Object.fromEntries(Object.entries(s.checkins).slice(-100)), [e.fahrtId]: n + 1 };
     gib(FUNKEN.checkin, "Danke für dein „Alles gut?“");
+    s.statistik = { ...STATISTIK_LEER, ...s.statistik, checkins: (s.statistik?.checkins ?? 0) + 1 };
     zaehle("checkins");
   }
   for (const z of wochenziele(kw)) {
-    if (!s.woche.erledigt.includes(z.id) && (s.woche.zaehler[z.zaehler] ?? 0) >= z.ziel) { s.woche.erledigt.push(z.id); gib(z.funken, `Wochenziel: ${z.text}`); }
+    if (!s.woche.erledigt.includes(z.id) && (s.woche.zaehler[z.zaehler] ?? 0) >= z.ziel) {
+      s.woche.erledigt.push(z.id); gib(z.funken, `Wochenziel: ${z.text}`);
+      s.statistik = { ...STATISTIK_LEER, ...s.statistik, wochenziele: (s.statistik?.wochenziele ?? 0) + 1 };
+    }
   }
+  // Meilensteine: neue Auszeichnungen (schalten Hüte frei, nie im Laden)
+  s.auszeichnungen ??= {};
+  for (const m of neueAuszeichnungen(s)) { s.auszeichnungen[m.id] = jetzt.getTime(); gewinne.push({ plus: 0, grund: `🏅 Auszeichnung „${m.name}“ – ${m.text}` }); }
   s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
   s.geaendert = jetzt.getTime();
   return { stand: s, gewinne };
 }
 
 // ---------- Gerätespeicher ----------
-const KEY = "radar.spiel";
+/** Im Admin-Testmodus eigener Spielstand („radar.spiel.test“), der nie mit dem Konto abgeglichen wird. */
+const KEY = spielSchluessel();
 /** Zufällige Geräte-ID (nur für die Funken-Zählung je Gerät, kein Tracking). */
 export const geraetId: string = (() => {
   try {
@@ -244,6 +282,7 @@ export const spielstand = () => stand;
 export const gewinnListe = () => letzteGewinne;
 
 export function spielEreignis(e: Ereignis, jetzt = new Date()): number {
+  if (e.art === "test" && !testmodusAktiv()) return 0;
   const r = ereignis(stand, e, jetzt, geraetId);
   if (!r.gewinne.length) return 0;
   const neu = r.gewinne.map((g) => ({ ...g, id: ++gewinnId }));
@@ -253,6 +292,7 @@ export function spielEreignis(e: Ereignis, jetzt = new Date()): number {
   setTimeout(() => { letzteGewinne = letzteGewinne.filter((g) => !ids.includes(g.id)); hoerer.forEach((h) => h()); }, 4200);
   return r.gewinne.reduce((a, g) => a + g.plus, 0);
 }
+export const spielAbonnieren = (h: () => void) => abo(h);
 const abo = (h: () => void) => { hoerer.add(h); return () => { hoerer.delete(h); }; };
 export const useSpiel = () => useSyncExternalStore(abo, spielstand, spielstand);
 export const useGewinne = () => useSyncExternalStore(abo, gewinnListe, gewinnListe);

@@ -14,8 +14,9 @@ import { UiSymbol, VmSymbol } from "./symbole.tsx";
 import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
-import { FUNKEN, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
+import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
 import { ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
+import { simulationStarten, simulationStoppen, useSimulation, useTestmodus } from "./testmodus.ts";
 import { antennenStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
@@ -183,7 +184,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const z: Zustand = phase === "fahrt" ? "fahrt" : phase === "warten" ? "warten" : phase === "beendet" ? "ankunft" : "laufen";
     onFigur?.({ zustand: z, farbe: aktFahrt ? VM_FARBE[aktFahrt.verkehrsmittel] : undefined });
   }, [phase, index]);
-  useEffect(() => () => onFigur?.({ zustand: "frei" }), []);
+  useEffect(() => () => { onFigur?.({ zustand: "frei" }); simulationStoppen(); }, []);
   // Funken nur mit GPS-Bestätigung: in der Fahrt und auf Kurs entlang der Strecke
   const belohnt = useRef(new Set<number>());
   const ausgestempelt = useRef(new Set<number>());
@@ -222,7 +223,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const fundOrteHeute = useMemo(() => {
     if (!aktFahrt) return [];
     const halte = [aktFahrt.einstieg, ...aktFahrt.zwischenhalte, aktFahrt.ausstieg].map((h) => ({ key: haltKey(h.name, h.lat, h.lon), lat: h.lat, lon: h.lon }));
-    return fundOrte(halte, tagKey(new Date()));
+    return fundOrte(halte, tagKey(new Date()), `${reise.id}|${geraetId}`);
   }, [aktFahrt]);
   useEffect(() => {
     if (phase !== "fahrt" || kurs !== "auf_kurs" || !letzteMessung || !fundOrteHeute.length) return;
@@ -354,11 +355,16 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const naechsterSchritt = schritte.find((x) => Date.parse(x.zeit) > jetzt - 30_000) ?? null;
   const frageOffen = kurs === "abweichung" && jetzt > frageBis && phase !== "beendet";
   const letzte = messungen.at(-1);
+  const test = useTestmodus();
+  const sim = useSimulation();
 
   return (
     <section aria-label="Reisebegleitung" className="begleitung">
       <div className="kopf kopf-rechts">
-        <button className="link" onClick={() => { void begleitungBeenden(reise.id).then(onBeenden); }}>Begleitung beenden</button>
+        {test && (sim?.id === reise.id
+          ? <button className="knopf test-knopf" onClick={() => simulationStoppen()}>🧪 Simulation stoppen</button>
+          : <button className="knopf test-knopf" onClick={() => simulationStarten(reise)}>🧪 Fahrt simulieren</button>)}
+        <button className="link" onClick={() => { simulationStoppen(); void begleitungBeenden(reise.id).then(onBeenden); }}>Begleitung beenden</button>
       </div>
 
       {frageOffen && (

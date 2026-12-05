@@ -1,0 +1,113 @@
+/**
+ * Admin-Testmodus (0025): nur für Konten mit Rolle „admin“.
+ * - Eigener Spielstand („radar.spiel.test“) – Live-Spielstand und Konto-Sicherung bleiben unberührt.
+ * - Funken „cheaten“ und eine begleitete Fahrt simulieren (GPS folgt dem Fahrplan in Echtzeit, mit leichtem Rauschen),
+ *   damit Einstieg, Kurs, „Alles gut?“ und Funkenfunde genau wie bei einer echten Fahrt geprüft werden.
+ * Ohne Admin-Rolle ist der Schalter wirkungslos, auch wenn er im Gerätespeicher steht.
+ */
+import { useSyncExternalStore } from "react";
+import type { Reise } from "@radar/contracts";
+import { kontoAbonnieren, kontoStand } from "./konto.ts";
+import { dekodiere } from "./polyline.ts";
+
+const KEY = "radar.testmodus";
+let an = (() => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } })();
+const hoerer = new Set<() => void>();
+const melden = () => hoerer.forEach((h) => h());
+kontoAbonnieren(() => {
+  // Ohne Admin-Rolle (z. B. nach Abmelden) zurück in den Livemodus
+  const k = kontoStand();
+  if (an && k && k.konto?.rolle !== "admin") { an = false; try { localStorage.setItem(KEY, "0"); } catch { /* privat */ } location.reload(); return; }
+  melden();
+});
+
+export const istAdmin = () => kontoStand()?.konto?.rolle === "admin";
+export const testmodusAktiv = () => an && istAdmin();
+export function testmodusSetzen(b: boolean) {
+  an = b;
+  try { localStorage.setItem(KEY, b ? "1" : "0"); } catch { /* privat */ }
+  if (!b) simulationStoppen();
+  melden();
+  // Spielstand wechselt zwischen live/test: sauber neu laden
+  location.reload();
+}
+export function testmodusAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
+export const useTestmodus = () => useSyncExternalStore(testmodusAbonnieren, testmodusAktiv, testmodusAktiv);
+/** Speicher-Schlüssel des Spielstands: im Testmodus getrennt (Rolle wird beim Laden noch nicht sicher gekannt → nur Flag). */
+export const spielSchluessel = () => (an ? "radar.spiel.test" : "radar.spiel");
+export const testFlag = () => an;
+
+// ---------- Plan-Position ----------
+const zeit = (z: { geplant: string; erwartet: string | null }) => Date.parse(z.erwartet ?? z.geplant);
+function entlang(pkt: [number, number][], f: number): { lat: number; lon: number } {
+  if (pkt.length === 1 || f <= 0) return { lon: pkt[0]![0], lat: pkt[0]![1] };
+  const seg: number[] = [];
+  let gesamt = 0;
+  for (let i = 1; i < pkt.length; i++) { const d = Math.hypot(pkt[i]![0] - pkt[i - 1]![0], (pkt[i]![1] - pkt[i - 1]![1]) * 1.6); seg.push(d); gesamt += d; }
+  let rest = Math.min(1, f) * gesamt;
+  for (let i = 0; i < seg.length; i++) {
+    if (rest <= seg[i]! || i === seg.length - 1) { const t = seg[i]! ? Math.min(1, rest / seg[i]!) : 1; const a = pkt[i]!, b = pkt[i + 1]!; return { lon: a[0] + (b[0] - a[0]) * t, lat: a[1] + (b[1] - a[1]) * t }; }
+    rest -= seg[i]!;
+  }
+  const z = pkt.at(-1)!; return { lon: z[0], lat: z[1] };
+}
+/** Wo wäre man laut Plan zur Zeit t? (Fußwege und Fahrten entlang ihres Verlaufs, dazwischen wartend am Halt) */
+export function planPosition(r: Reise, t: number): { lat: number; lon: number } {
+  let letzte: { lat: number; lon: number } | null = null;
+  for (const a of r.abschnitte) {
+    const von = a.art === "fuss" ? Date.parse(a.start) : zeit(a.einstieg.zeit);
+    const bis = a.art === "fuss" ? Date.parse(a.ende) : zeit(a.ausstieg.zeit);
+    const pkt = dekodiere(a.verlauf.polyline, a.verlauf.praezision);
+    const anfang = pkt.length ? { lon: pkt[0]![0], lat: pkt[0]![1] } : a.art === "fuss" ? a.von : a.einstieg;
+    if (t < von) return letzte ?? anfang;
+    if (t <= bis) return pkt.length ? entlang(pkt, (t - von) / Math.max(1, bis - von)) : anfang;
+    letzte = pkt.length ? { lon: pkt.at(-1)![0], lat: pkt.at(-1)![1] } : a.art === "fuss" ? a.nach : a.ausstieg;
+  }
+  return letzte ?? { lat: 51.16, lon: 10.45 };
+}
+
+// ---------- Simuliertes GPS ----------
+let sim: Reise | null = null;
+const simHoerer = new Set<() => void>();
+export const simulation = () => sim;
+export function simulationAbonnieren(h: () => void) { simHoerer.add(h); return () => { simHoerer.delete(h); }; }
+export const useSimulation = () => useSyncExternalStore(simulationAbonnieren, simulation, simulation);
+
+type Erfolg = PositionCallback;
+const beobachter = new Map<number, Erfolg>();
+let naechsteId = 90_000;
+let takt: ReturnType<typeof setInterval> | null = null;
+function simPosition(): GeolocationPosition {
+  const p = planPosition(sim!, Date.now());
+  const rausch = () => (Math.random() - 0.5) * 0.00008;
+  const coords = { latitude: p.lat + rausch(), longitude: p.lon + rausch(), accuracy: 8, altitude: null, altitudeAccuracy: null, heading: null, speed: null };
+  return { coords: { ...coords, toJSON: () => coords }, timestamp: Date.now(), toJSON: () => ({ coords, timestamp: Date.now() }) } as GeolocationPosition;
+}
+export function simulationStarten(r: Reise) {
+  if (!testmodusAktiv()) return;
+  sim = r;
+  takt ??= setInterval(() => { if (sim) { const p = simPosition(); beobachter.forEach((cb) => cb(p)); } }, 2000);
+  simHoerer.forEach((h) => h());
+}
+export function simulationStoppen() {
+  sim = null;
+  if (takt) { clearInterval(takt); takt = null; }
+  simHoerer.forEach((h) => h());
+}
+
+/** Einmal beim Start: Geolocation so umhüllen, dass während einer Simulation simulierte Werte kommen. */
+export function geoUmhuellen() {
+  const g = navigator.geolocation as Geolocation | undefined;
+  if (!g) return;
+  const orig = { watch: g.watchPosition.bind(g), clear: g.clearWatch.bind(g), get: g.getCurrentPosition.bind(g) };
+  const echt = new Map<number, number>();
+  g.watchPosition = (ok, fehler, opt) => {
+    const id = naechsteId++;
+    beobachter.set(id, ok);
+    echt.set(id, orig.watch((p) => { if (!sim) ok(p); }, fehler ?? undefined, opt));
+    if (sim) setTimeout(() => sim && ok(simPosition()), 50);
+    return id;
+  };
+  g.clearWatch = (id) => { beobachter.delete(id); const e = echt.get(id); if (e !== undefined) { orig.clear(e); echt.delete(id); } };
+  g.getCurrentPosition = (ok, fehler, opt) => { if (sim) setTimeout(() => ok(simPosition()), 50); else orig.get(ok, fehler ?? undefined, opt); };
+}

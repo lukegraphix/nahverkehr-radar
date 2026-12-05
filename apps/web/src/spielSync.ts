@@ -11,7 +11,9 @@ import { kontoAbonnieren, kontoStand } from "./konto.ts";
 import { geraetId, normalisieren, spielAenderungAbonnieren, spielstand, spielUebernehmen, type Spielstand } from "./spiel.ts";
 import { aussehen, aussehenAbonnieren, aussehenUebernehmen, aussehenUm, type Aussehen } from "./figur.ts";
 
-export const spielSyncAktiv = () => einstellungen().spielSync && Boolean(kontoStand()?.angemeldet);
+import { testFlag } from "./testmodus.ts";
+/** Nie im Admin-Testmodus (eigener Test-Spielstand). */
+export const spielSyncAktiv = () => einstellungen().spielSync && Boolean(kontoStand()?.angemeldet) && !testFlag();
 let letzterAbgleich: number | null = null;
 let fehler = false;
 

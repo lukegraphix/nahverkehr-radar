@@ -12,6 +12,8 @@ import { uhrzeit } from "./format.ts";
 import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.ts";
 import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
 import { spielAbgleichen } from "./spielSync.ts";
+import { testmodusSetzen, useTestmodus } from "./testmodus.ts";
+import { spielEreignis } from "./spiel.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
@@ -61,6 +63,28 @@ function SpielSichern() {
         </div>
       </div>
       {hinweis && <p className="klein einst-hinweis" role="status">{hinweis}</p>}
+    </>
+  );
+}
+
+/** Admin: Live-/Testmodus (0025). Im Testmodus eigener Spielstand, Funken zum Testen, Fahrt-Simulation in der Begleitung. */
+function AdminTest() {
+  const an = useTestmodus();
+  return (
+    <>
+      <div className="einst-zeile">
+        <div className="einst-text"><span>🧪 Testmodus</span><span className="klein">{an ? "An: eigener Test-Spielstand, keine Konto-Sicherung. In der Begleitung kannst du eine Fahrt simulieren." : "Aus: Livemodus. Nur für Admins sichtbar."}</span></div>
+        <div className="einst-wert"><Schalter label="Testmodus" an={an} onChange={(b) => testmodusSetzen(b)} /></div>
+      </div>
+      {an && (
+        <div className="einst-zeile">
+          <div className="einst-text"><span>Funken zum Testen</span><span className="klein">Nur im Test-Spielstand.</span></div>
+          <div className="einst-wert admin-knoepfe">
+            <button className="knopf" onClick={() => spielEreignis({ art: "test", plus: 100 })}>+100 ✦</button>
+            <button className="knopf" onClick={() => spielEreignis({ art: "test", plus: 1000 })}>+1000 ✦</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -262,6 +286,7 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
       </div>
       <FahrtenSichern />
       <SpielSichern />
+      {k.rolle === "admin" && <AdminTest />}
       {betreiber && <button className="einst-link" onClick={onModeration}><UiSymbol name="melden" groesse={18} /> Fahrgastmeldungen beantworten <UiSymbol name="rechts" groesse={16} /></button>}
       {mod && (
         <>
