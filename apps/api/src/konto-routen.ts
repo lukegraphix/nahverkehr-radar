@@ -65,12 +65,12 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     const p = z.object({ email: z.string().max(254), einladung: z.string().max(64).optional() }).strict().safeParse(req.body);
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail-Adresse fehlt"));
     if (!d.mail) return reply.code(503).send(fehler("quelle_ausgefallen", "E-Mail-Versand ist auf diesem Server noch nicht eingerichtet"));
-    const ok = { ok: true, hinweis: "Wenn die Adresse berechtigt ist, ist ein Anmeldelink unterwegs. Er gilt 15 Minuten." };
+    const ok = { ok: true, hinweis: "Wenn die Adresse berechtigt ist, ist eine E-Mail mit Code und Link unterwegs. Beides gilt 15 Minuten." };
     const email = p.data.email.trim().toLowerCase();
     if (!linkBegrenzer.erlaubt(email) || !ipBegrenzer.erlaubt(req.ip)) return reply.code(202).send(ok);
     const r = await d.konten.linkAnfordern(email, p.data.einladung ?? null);
     if (r && d.appOrigin) {
-      const m = anmeldeText(`${d.appOrigin}/?anmelden=${r.token}`, LINK_MIN);
+      const m = anmeldeText(`${d.appOrigin}/?anmelden=${r.token}`, r.code, LINK_MIN);
       d.mail(r.email, m.betreff, m.text).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mailversand fehlgeschlagen"));
     }
     return reply.code(202).send(ok);
@@ -81,6 +81,19 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Link ungültig"));
     const r = await d.konten.einloesen(p.data.token);
     if (!r) return reply.code(400).send(fehler("ungueltige_anfrage", "Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern."));
+    reply.setCookie(COOKIE, r.sitzung, { httpOnly: true, secure: sicher, sameSite: "lax", path: "/", maxAge: SITZUNG_TAGE * 86_400 });
+    return { angemeldet: true, konto: { email: r.konto.email, rolle: r.konto.rolle } };
+  });
+
+  // Code aus der Mail (Home-Bildschirm-App): je Adresse und IP begrenzt, zusätzlich 5 Versuche je Code
+  const codeBegrenzer = new Begrenzer(10, 15 * 60_000);
+  app.post("/api/auth/code", { logLevel: "warn" }, async (req, reply) => {
+    const p = z.object({ email: z.string().max(254), code: z.string().max(12) }).strict().safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail und Code angeben"));
+    const email = p.data.email.trim().toLowerCase();
+    if (!codeBegrenzer.erlaubt(email) || !codeBegrenzer.erlaubt(`ip:${req.ip}`)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Versuche – bitte in 15 Minuten neu anfordern"));
+    const r = await d.konten.einloesenCode(email, p.data.code.replace(/\s/g, ""));
+    if (!r) return reply.code(400).send(fehler("ungueltige_anfrage", "Code falsch oder abgelaufen. Bitte prüfen oder neu anfordern."));
     reply.setCookie(COOKIE, r.sitzung, { httpOnly: true, secure: sicher, sameSite: "lax", path: "/", maxAge: SITZUNG_TAGE * 86_400 });
     return { angemeldet: true, konto: { email: r.konto.email, rolle: r.konto.rolle } };
   });

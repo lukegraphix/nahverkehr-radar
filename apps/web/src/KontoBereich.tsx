@@ -3,7 +3,7 @@
  * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
  */
 import { useEffect, useState } from "react";
-import { abmelden, ApiFehler, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
+import { abmelden, ApiFehler, codeEinloesen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
 import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
 import { KAT_NAME } from "./Meldungen.tsx";
 import { Logo } from "./Logo.tsx";
@@ -27,7 +27,7 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
     const adresse = String(f.get("email") ?? email).trim();
     const einl = String(f.get("einladung") ?? code).trim();
     setEmail(adresse); setCode(einl); setFehler(null);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresse)) { setFehler("Bitte zuerst deine E-Mail-Adresse eingeben – dorthin schicken wir den Anmeldelink."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresse)) { setFehler("Bitte zuerst deine E-Mail-Adresse eingeben – dorthin schicken wir den Anmeldecode."); return; }
     setSendet(true);
     try {
       const r = await linkAnfordern(adresse, einl || null);
@@ -36,18 +36,10 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
     } catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Senden fehlgeschlagen"); }
     finally { setSendet(false); }
   }
-  if (gesendet) {
-    return (
-      <div className="anmelde-ok" role="status">
-        <UiSymbol name="brief" groesse={gross ? 40 : 28} />
-        <div><strong>Schau in dein Postfach</strong><p className="klein">{gesendet} Öffne den Link am besten auf diesem Gerät.</p>
-          <button className="link" onClick={() => setGesendet(null)}>Andere Adresse / erneut senden</button></div>
-      </div>
-    );
-  }
+  if (gesendet) return <CodeEingabe email={email} gross={gross} onZurueck={() => setGesendet(null)} />;
   return (
     <form className="anmelde-form" noValidate onSubmit={(e) => { e.preventDefault(); void senden(e.currentTarget); }}>
-      <p className="anmelde-schritte klein"><strong>1.</strong> E-Mail eingeben{codeOffen ? <> · <strong>2.</strong> Einladungscode</> : null} · <strong>{codeOffen ? 3 : 2}.</strong> Link aus der Mail öffnen</p>
+      <p className="anmelde-schritte klein"><strong>1.</strong> E-Mail eingeben{codeOffen ? <> · <strong>2.</strong> Einladungscode</> : null} · <strong>{codeOffen ? 3 : 2}.</strong> Code aus der Mail eingeben</p>
       <label>E-Mail-Adresse
         <input name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" />
       </label>
@@ -57,8 +49,40 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
         </label>
       ) : <button type="button" className="link" onClick={() => setCodeOffen(true)}>Ich habe einen Einladungscode</button>}
       {fehler && <p className="hinweis fehler">{fehler}</p>}
-      <button className="primaer" type="submit" disabled={sendet}>{sendet ? "Sende …" : code.trim() ? "Registrieren – Link senden" : "Anmelden – Link senden"}</button>
-      <p className="klein">Kein Passwort: Du bekommst einen Link, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle.</p>
+      <button className="primaer" type="submit" disabled={sendet}>{sendet ? "Sende …" : code.trim() ? "Registrieren – Code senden" : "Anmelden – Code senden"}</button>
+      <p className="klein">Kein Passwort: Du bekommst einen 6-stelligen Code per Mail, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle.</p>
+    </form>
+  );
+}
+
+/**
+ * Code aus der Mail eingeben – funktioniert auch in der Home-Bildschirm-App (iOS öffnet Links aus Mail in Safari,
+ * dessen Anmeldung die App nicht sieht). autocomplete=one-time-code: iOS schlägt den Code über der Tastatur vor.
+ */
+function CodeEingabe({ email, gross, onZurueck }: { email: string; gross?: boolean; onZurueck: () => void }) {
+  const [code, setCode] = useState("");
+  const [pruefe, setPruefe] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  async function pruefen(wert: string) {
+    const c = wert.replace(/\D/g, "");
+    if (c.length !== 6) { setFehler("Der Code hat 6 Ziffern."); return; }
+    setPruefe(true); setFehler(null);
+    try { await codeEinloesen(email, c); einladungMerken(null); await kontoAktualisieren(); }
+    catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Prüfen fehlgeschlagen"); setPruefe(false); }
+  }
+  return (
+    <form className="anmelde-form code-form" noValidate onSubmit={(e) => { e.preventDefault(); void pruefen(String(new FormData(e.currentTarget).get("code") ?? code)); }}>
+      <div className="anmelde-ok" role="status">
+        <UiSymbol name="brief" groesse={gross ? 40 : 28} />
+        <div><strong>Code an {email} geschickt</strong><p className="klein">Gib den 6-stelligen Code aus der Mail hier ein. Er gilt 15 Minuten. Keine Mail? Schau im Spam-Ordner nach.</p></div>
+      </div>
+      <label>Anmeldecode
+        <input name="code" className="code-feld" value={code} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={7} placeholder="123456" autoFocus
+          onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void pruefen(v); }} />
+      </label>
+      {fehler && <p className="hinweis fehler">{fehler}</p>}
+      <button className="primaer" type="submit" disabled={pruefe}>{pruefe ? "Prüfe …" : "Anmelden"}</button>
+      <button type="button" className="link" onClick={onZurueck}>Andere Adresse / Code neu senden</button>
     </form>
   );
 }

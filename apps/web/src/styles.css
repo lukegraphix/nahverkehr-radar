@@ -419,3 +419,12 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .segment button { min-height: 40px; }
 .filter-klappe summary, .abschnitt.fuss details summary { min-height: 44px; }
 .anmelde-schritte { margin: 0; }
+.code-feld { font-size: 1.6rem !important; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; min-height: 56px !important; }
+.ortfeld-eingabe { position: relative; display: block; min-width: 0; }
+.ortfeld.mit-gps input { padding-right: 3rem; }
+.gps-knopf { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; background: none; color: var(--akzent);
+  display: grid; place-items: center; border-radius: 10px; }
+.gps-knopf.aktiv { color: #fff; background: var(--akzent); width: 38px; height: 38px; right: 5px; }
+.gps-knopf:disabled { opacity: 0.5; }
+.ortfeld-hinweis { grid-column: 2; margin: 0.2rem 0 0; }
+.ortfeld-hinweis.warn { color: var(--warn); }

@@ -5,7 +5,7 @@
  * - Einladungen (Code, optional an Adresse gebunden, Rolle, Nutzungen, Ablauf)
  * - Sitzungen 30 Tage, Cookie Secure/HttpOnly/SameSite=Lax; Kontolöschung entfernt alles
  */
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 
 export type Rolle = "nutzer" | "moderator" | "admin";
@@ -15,6 +15,8 @@ export const h = (s: string) => createHash("sha256").update(s).digest("hex");
 export const zufall = (bytes = 32) => randomBytes(bytes).toString("base64url");
 export const SITZUNG_TAGE = 30;
 export const LINK_MIN = 15;
+export const CODE_VERSUCHE = 5;
+const codeHash = (tokenHash: string, code: string) => h(`${tokenHash}:${code}`);
 
 export function emailNormal(e: string): string | null {
   const x = e.trim().toLowerCase();
@@ -49,7 +51,7 @@ export class Konten {
    * Link anfordern. Gibt das Klartext-Token nur zurück, wenn ein Link verschickt werden darf
    * (bestehendes Konto oder gültige Einladung). Der Aufrufer antwortet in beiden Fällen gleich.
    */
-  async linkAnfordern(emailRoh: string, einladung: string | null): Promise<{ token: string; email: string } | null> {
+  async linkAnfordern(emailRoh: string, einladung: string | null): Promise<{ token: string; code: string; email: string } | null> {
     const email = emailNormal(emailRoh);
     if (!email) return null;
     const konto = await this.db.query("SELECT 1 FROM konto WHERE email = $1", [email]);
@@ -63,18 +65,44 @@ export class Konten {
       einladungHash = h(einladung);
     }
     const token = zufall(32);
-    await this.db.query("INSERT INTO login_token (token_hash, email, einladung, ablauf) VALUES ($1, $2, $3, now() + make_interval(mins => $4))",
-      [h(token), email, einladungHash, LINK_MIN]);
-    return { token, email };
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    // Ältere offene Links/Codes derselben Adresse verfallen – es gilt immer nur der neueste Code
+    await this.db.query("UPDATE login_token SET verbraucht_um = now() WHERE email = $1 AND verbraucht_um IS NULL", [email]);
+    await this.db.query("INSERT INTO login_token (token_hash, email, einladung, ablauf, code_hash) VALUES ($1, $2, $3, now() + make_interval(mins => $4), $5)",
+      [h(token), email, einladungHash, LINK_MIN, codeHash(h(token), code)]);
+    return { token, code, email };
   }
 
   /** Link einlösen: atomar, einmalig; legt bei Einladung das Konto an. Liefert Sitzungs-Token. */
   async einloesen(token: string): Promise<{ konto: Konto; sitzung: string } | null> {
+    return this.abschliessen(h(token));
+  }
+
+  /**
+   * 6-stelliger Code aus der Mail (für die Home-Bildschirm-App). Nur der neueste offene Code der Adresse zählt,
+   * höchstens 5 Fehlversuche, danach ist er verbraucht.
+   */
+  async einloesenCode(emailRoh: string, code: string): Promise<{ konto: Konto; sitzung: string } | null> {
+    const email = emailNormal(emailRoh);
+    if (!email || !/^\d{6}$/.test(code)) return null;
+    const t = (await this.db.query<{ token_hash: string; code_hash: string | null }>(
+      "SELECT token_hash, code_hash FROM login_token WHERE email = $1 AND verbraucht_um IS NULL AND ablauf > now() AND versuche < $2 ORDER BY erstellt_um DESC LIMIT 1",
+      [email, CODE_VERSUCHE])).rows[0];
+    if (!t?.code_hash) return null;
+    if (codeHash(t.token_hash, code) !== t.code_hash) {
+      await this.db.query("UPDATE login_token SET versuche = versuche + 1, verbraucht_um = CASE WHEN versuche + 1 >= $2 THEN now() END WHERE token_hash = $1",
+        [t.token_hash, CODE_VERSUCHE]);
+      return null;
+    }
+    return this.abschliessen(t.token_hash);
+  }
+
+  private async abschliessen(tokenHash: string): Promise<{ konto: Konto; sitzung: string } | null> {
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
       const t = (await c.query<{ email: string; einladung: string | null }>(
-        "UPDATE login_token SET verbraucht_um = now() WHERE token_hash = $1 AND verbraucht_um IS NULL AND ablauf > now() RETURNING email, einladung", [h(token)])).rows[0];
+        "UPDATE login_token SET verbraucht_um = now() WHERE token_hash = $1 AND verbraucht_um IS NULL AND ablauf > now() RETURNING email, einladung", [tokenHash])).rows[0];
       if (!t) { await c.query("ROLLBACK"); return null; }
       let konto = (await c.query<Konto>("SELECT id, email, rolle FROM konto WHERE email = $1", [t.email])).rows[0];
       if (!konto) {

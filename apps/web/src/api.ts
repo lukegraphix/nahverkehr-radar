@@ -99,6 +99,7 @@ const post = <T,>(pfad: string, body: unknown, method = "POST") => hole<T>(pfad,
 export const kontoStatus = () => hole<KontoStatus>("/api/auth/ich");
 export const linkAnfordern = (email: string, einladung?: string | null) => post<{ hinweis: string }>("/api/auth/link", { email, ...(einladung ? { einladung } : {}) });
 export const linkEinloesen = (token: string) => post<{ angemeldet: true; konto: { email: string; rolle: Rolle } }>("/api/auth/einloesen", { token });
+export const codeEinloesen = (email: string, code: string) => post<{ angemeldet: true; konto: { email: string; rolle: Rolle } }>("/api/auth/code", { email, code });
 export const abmelden = () => post<{ angemeldet: false }>("/api/auth/abmelden", {});
 export const kontoLoeschen = () => hole<{ geloescht: true }>("/api/konto", undefined, { method: "DELETE" });
 export const einladungErstellen = (b: { email?: string; tage?: number; maxNutzungen?: number }) => post<{ code: string; link: string | null }>("/api/einladungen", b);

@@ -68,6 +68,33 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect(post).toHaveLength(0);
   });
 
+  it("6-stelliger Code: richtig meldet an, nur neuester Code gilt, 5 Fehlversuche verbrauchen ihn", async () => {
+    let a = await app("invite");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ email: "ios@example.org" });
+    const codeAus = (t: string) => /^\s+(\d{6})$/m.exec(t)![1]!;
+    const anfordern = async () => { post.length = 0; await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "ios@example.org", einladung: code } }); await new Promise((x) => setTimeout(x, 20)); return codeAus(post[0]!.text); };
+    const senden = (c: string) => a.inject({ method: "POST", url: "/api/auth/code", headers: { origin: ORIGIN }, payload: { email: "IOS@example.org", code: c } });
+    const alt = await anfordern();
+    const neu = await anfordern();
+    expect(post[0]!.text).toMatch(/anmelden=/);
+    if (alt !== neu) expect((await senden(alt)).statusCode).toBe(400); // alter Code verfallen
+    // falscher Code 4x, dann richtiger klappt noch
+    const falsch = neu === "000000" ? "111111" : "000000";
+    for (let i = 0; i < 3; i++) expect((await senden(falsch)).statusCode).toBe(400);
+    const ok = await senden(neu);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ angemeldet: true, konto: { email: "ios@example.org", rolle: "nutzer" } });
+    expect(ok.cookies.find((c) => c.name === "radar_sitzung")).toBeTruthy();
+    expect((await senden(neu)).statusCode).toBe(400); // nur einmal
+    // 5 Fehlversuche -> Code verbraucht, auch der richtige gilt nicht mehr (frische Instanz: Begrenzer zurückgesetzt)
+    a = await app("invite");
+    const dritter = await anfordern();
+    const f2 = dritter === "000000" ? "111111" : "000000";
+    for (let i = 0; i < 5; i++) await senden(f2);
+    expect((await senden(dritter)).statusCode).toBe(400);
+  });
+
   it("Einladungsmodus sperrt Daten-APIs ohne Sitzung; mit Sitzung erlaubt; fremder Origin 403", async () => {
     const a = await app("invite");
     expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12" })).statusCode).toBe(401);

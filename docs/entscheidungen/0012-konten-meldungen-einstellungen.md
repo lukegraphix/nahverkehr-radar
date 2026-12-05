@@ -50,3 +50,14 @@
 - Begrenzer liegen im Speicher (ein API-Prozess). Bei mehreren Instanzen: in die Datenbank verlegen.
 - Meldungen erscheinen noch nicht in Abfahrtslisten und auf der Karte, nur in Fahrtansicht und Begleitung.
 - Datenschutzbegutachtung (Agent `privacy-review`) vor der Öffnung (Paket 7).
+
+## Nachtrag 05.12.2026 vormittags – Rückmeldung aus dem Test nach der ersten echten Anmeldung
+- **Problem:** Der Link aus der Mail öffnet auf dem iPhone Safari. Die Home-Bildschirm-App hat einen eigenen Speicher (Cookies, localStorage), deshalb war sie danach nicht angemeldet.
+- **Entscheidung:** Die Mail enthält zusätzlich einen **6-stelligen Code** (Betreff „123456 ist dein Anmeldecode …“). Die App fragt nach dem Senden direkt danach (`autocomplete=one-time-code`, iOS schlägt den Code über der Tastatur vor) und meldet nach der 6. Ziffer automatisch an. Der Link bleibt für Browser.
+  - Es gilt nur der neueste Code je Adresse (eine neue Anforderung entwertet ältere Codes und Links), 15 min, einmalig.
+  - Höchstens 5 Fehlversuche je Code, danach ist er verbraucht. Zusätzlich 10 Versuche je Adresse bzw. IP in 15 min. Gespeichert wird nur `sha256(token_hash:code)` (Migration 006).
+  - Eine Store-App ist dafür nicht nötig.
+- **SMTP:** Einzelwerte `SMTP_HOST/PORT/USER/PASS` (Passwort roh in einfachen Anführungszeichen) statt URL mit Kodierung. Gemessen: `smtps://…:587` scheitert (falsches Schema), ein Leerzeichen im Passwort ergab `535`. Nach der Korrektur ist die Anmeldung beim Mailserver OK. `COMPOSE_FILE` in `.env` auf dem Entwicklungsrechner, damit Port 4300 beim Neustart erhalten bleibt.
+- **Start per GPS:** Im Feld „Von“ gibt es fest einen Standort-Knopf. „Mein Standort“ steht auch ohne vorherige Ortung immer in der Vorschlagsliste. Der Standort wird nur auf Knopfdruck geholt, mit klarer Meldung bei fehlender Freigabe.
+- **Verlorene „Meine Fahrten“:** Beim Entfernen der Web-App vom Home-Bildschirm (empfohlen für das neue Icon) löscht iOS deren Speicher. Die Fahrten lagen nur auf dem Gerät. Offen als Entscheidung: Fahrten mit dem Konto synchronisieren.
+- **Tests:** Integration +1 (Code: richtig, alt, einmalig, 5 Fehlversuche), Unit +3 (SMTP-Optionen), gesamt 161/161. Playwright auf dem iPhone SE gegen Mailpit: Code anfordern → Code aus der Mail → angemeldet; GPS-Knopf füllt „Mein Standort“. Keine Konsolenfehler.

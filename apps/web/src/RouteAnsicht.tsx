@@ -19,10 +19,30 @@ export function wegpunkt(z: Ziel): Wegpunkt {
   return z.ort.haltId ? { haltId: z.ort.haltId } : { lat: z.ort.lat, lon: z.ort.lon, name: zielName(z) };
 }
 
-export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false }: {
+/** Eigene Position einmalig holen (nur auf Knopfdruck). */
+function gpsHolen(): Promise<{ lat: number; lon: number }> {
+  return new Promise((ok, nein) => {
+    if (!("geolocation" in navigator)) { nein(new Error("Dieses Gerät kann den Standort nicht bestimmen.")); return; }
+    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      (e) => nein(new Error(e.code === e.PERMISSION_DENIED ? "Standort nicht freigegeben – in den Einstellungen des Geräts für diese App erlauben." : "Standort gerade nicht verfügbar.")),
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 });
+  });
+}
+
+export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false, gps = false }: {
   label: string; wert: Ziel | null; onWahl: (z: Ziel | null) => void;
   bias: { lat: number; lon: number } | null; standort: { lat: number; lon: number } | null; autoFokus?: boolean;
+  /** GPS-Knopf im Feld: „Mein Standort“ jederzeit wählbar, auch ohne vorherige Ortung. */
+  gps?: boolean;
 }) {
+  const [ortet, setOrtet] = useState(false);
+  const [gpsFehler, setGpsFehler] = useState<string | null>(null);
+  async function meinStandort() {
+    setGpsFehler(null); setOrtet(true);
+    try { const p = standort ?? await gpsHolen(); onWahl({ art: "standort", ...p }); setOffen(false); }
+    catch (e) { setGpsFehler((e as Error).message); }
+    finally { setOrtet(false); }
+  }
   const [text, setText] = useState(zielName(wert));
   const [vorschlaege, setVorschlaege] = useState<Ort[]>([]);
   const [offen, setOffen] = useState(false);
@@ -35,16 +55,25 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
     return () => { clearTimeout(t); ac.abort(); };
   }, [text, offen]);
   return (
-    <div className="ortfeld">
+    <div className={`ortfeld${gps ? " mit-gps" : ""}`}>
       <label htmlFor={id.current}>{label}</label>
-      <input id={id.current} value={text} autoComplete="off" placeholder="Haltestelle, Adresse oder Ort" autoFocus={autoFokus}
+      <span className="ortfeld-eingabe">
+      <input id={id.current} value={text} autoComplete="off" placeholder={gps ? "Ort eingeben oder ◎ antippen" : "Haltestelle, Adresse oder Ort"} autoFocus={autoFokus}
         role="combobox" aria-expanded={vorschlaege.length > 0} aria-controls={`${id.current}-liste`}
         onChange={(e) => { setText(e.target.value); setOffen(true); if (!e.target.value) onWahl(null); }}
         onFocus={() => setOffen(true)} onBlur={() => setTimeout(() => setOffen(false), 150)} />
-      {offen && (standort || vorschlaege.length > 0) && (
+      {gps && (
+        <button type="button" className={`gps-knopf${wert?.art === "standort" ? " aktiv" : ""}`} aria-label="Meinen Standort als Start verwenden" disabled={ortet}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => void meinStandort()}>
+          <UiSymbol name="standort" groesse={22} />
+        </button>
+      )}
+      </span>
+      {(ortet || gpsFehler) && <p className={`ortfeld-hinweis klein${gpsFehler ? " warn" : ""}`} role="status">{ortet ? "Standort wird bestimmt …" : gpsFehler}</p>}
+      {offen && ((standort || gps) || vorschlaege.length > 0) && (text.length < 2 || vorschlaege.length > 0) && (
         <ul className="vorschlaege" id={`${id.current}-liste`} role="listbox">
-          {standort && text.length < 2 && (
-            <li><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => { onWahl({ art: "standort", ...standort }); setOffen(false); }}>
+          {(standort || gps) && text.length < 2 && (
+            <li><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => void meinStandort()}>
               <UiSymbol name="standort" groesse={18} /> Mein Standort</button></li>
           )}
           {vorschlaege.map((o, i) => (
@@ -211,7 +240,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
   return (
     <section aria-label="Verbindung suchen">
       <div className="route-felder">
-        <OrtFeld label="Von" wert={von} onWahl={setVon} bias={bias} standort={standort} />
+        <OrtFeld label="Von" wert={von} onWahl={setVon} bias={bias} standort={standort} gps />
         <button className="tauschen" aria-label="Start und Ziel tauschen" onClick={() => { setVon(nach); setNach(von); }}><UiSymbol name="tauschen" groesse={20} /></button>
         <OrtFeld label="Nach" wert={nach} onWahl={setNach} bias={bias} standort={standort} autoFokus={autoFokus} />
       </div>
