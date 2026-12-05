@@ -611,3 +611,9 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes f-arm-hoch-r { 0%, 100% { transform: rotate(0); } 40%, 60% { transform: rotate(-150deg); } }
 @media (prefers-reduced-motion: reduce) { .figur *, .figur .f-puls { animation: none !important; } }
 .figur-pin { width: 30px; height: 41px; pointer-events: none; }
+
+/* Standort-Knopf auf Tablet/Desktop unten rechts (0022) */
+.standort-fab { position: absolute; z-index: 5; right: 16px; bottom: calc(46px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: var(--hg); color: var(--akzent); box-shadow: var(--schatten); display: grid; place-items: center; }
+.standort-fab.aktiv { background: var(--akzent); color: var(--hg); }
+.breit .chip-standort { display: none; }

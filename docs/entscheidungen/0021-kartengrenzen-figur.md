@@ -25,3 +25,11 @@
 
 ## Tests ✅
 - 236/236, Geräte-QA 12/12. Danach Einladungsmodus aktiv.
+
+## Nachtrag 05.12.2026 ~16:10 – Standort zentriert immer, Fahrzeuge bleiben, Standort-Knopf auf dem Tablet ✅
+- **„Standort“ sprang nicht zur Position:** Die Karte passte sich nur an, wenn sich der Punkt änderte, und nie, solange eine Fahrt oder Reise gezeigt wurde. Jetzt zählt jedes Tippen (`zentrieren`) und zoomt immer auf Position und Umkreis.
+- **Fahrzeuge verschwanden** nach dem Antippen von Linie oder Station: Die Karte zoomte auf die ganze Fahrt (< Zoom 12, dort keine Fahrzeuge). Auf großen Bildschirmen lehnte der Server zudem den Ausschnitt ab (> 0,4° × 0,6°).
+  - Jetzt ab Zoom 11, und der Ausschnitt wird auf das Server-Limit um die Mitte gekürzt, statt gar nichts zu laden.
+  - **Gemessen (iPad Pro quer, Hbf Leipzig):** Fahrzeug angetippt (Zoom 11,1) → 202 Fahrzeuge (vorher 0). „Standort“ danach an gleicher Stelle → zentriert (Zoom 13,5, 64 Fahrzeuge). Station angetippt → „Standort“ → zentriert.
+- **Standort-Knopf auf Tablet/Desktop:** runder Kartenknopf unten rechts (wie in Karten-Apps), der Chip oben ist dort ausgeblendet. Auf dem Handy bleibt der Chip.
+- **Tests:** 236/236, Geräte-QA 12/12.

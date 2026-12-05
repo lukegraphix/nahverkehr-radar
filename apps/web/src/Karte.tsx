@@ -37,6 +37,8 @@ interface Props {
   eigenePosition?: { lat: number; lon: number; genauigkeitM: number } | null;
   /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
   kamera?: { art: "strecke" | "ich"; n: number } | null;
+  /** Zählt jedes Tippen auf „Standort“: Karte zentriert den Suchpunkt immer, auch an gleicher Stelle (0022). */
+  zentrieren?: number;
   /** Haltestelle/Bereich aus einer Liste zeigen (kartenfokus.ts). */
   fokus?: Fokus | null;
   /** Meldet, ob die Karte der eigenen Position folgt (endet, sobald der Nutzer die Karte verschiebt). */
@@ -167,7 +169,7 @@ export function Karte(p: Props) {
       });
       // Fahrzeuge auf Fahrplanposition
       m.addLayer({
-        id: "fahrzeuge", type: "symbol", source: "fahrzeuge", minzoom: 12,
+        id: "fahrzeuge", type: "symbol", source: "fahrzeuge", minzoom: 11,
         layout: {
           "icon-image": ["concat", "fz-", ["get", "typ"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 15, 0.75, 17, 0.95],
           "icon-allow-overlap": true, "text-field": ["get", "linie"], "text-font": ["Noto Sans Bold"], "text-size": 11,
@@ -246,6 +248,19 @@ export function Karte(p: Props) {
       }
     });
   }, [p.punkt?.lat, p.punkt?.lon, p.radiusM]);
+
+  // „Standort“ getippt: immer auf den Punkt mit Umkreis zoomen (auch wenn vorher Fahrt/Reise gezeigt wurde)
+  useEffect(() => {
+    const m = karte.current;
+    if (!m || !p.zentrieren) return;
+    wennBereit(() => {
+      const { punkt, radiusM } = rueck.current;
+      if (!punkt) return;
+      const d = (radiusM ?? 1000) / 111_000;
+      folgen.current = false;
+      einpassen(m, [[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), duration: 700 });
+    });
+  }, [p.zentrieren]);
 
   // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
   const punktMarker = useRef<{ m: Marker; f: FigurSteuerung; art: string } | null>(null);
@@ -465,11 +480,13 @@ export function Karte(p: Props) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const laden = () => {
       if (!rueck.current.fahrzeugeAn || !bereit.current) return;
-      if (m.getZoom() < 12) { fz.current = []; return; }
-      const b = m.getBounds();
+      if (m.getZoom() < 11) { fz.current = []; return; }
+      // Großer Bildschirm (iPad quer/Desktop): Ausschnitt auf das Server-Limit um die Mitte kürzen, statt gar nichts zu laden
+      const b = m.getBounds(), c = m.getCenter();
+      const halbLat = Math.min((b.getNorth() - b.getSouth()) / 2, 0.19), halbLon = Math.min((b.getEast() - b.getWest()) / 2, 0.29);
       ac?.abort();
       ac = new AbortController();
-      ladeFahrzeuge([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], m.getZoom(), ac.signal)
+      ladeFahrzeuge([c.lat - halbLat, c.lng - halbLon, c.lat + halbLat, c.lng + halbLon], m.getZoom(), ac.signal)
         .then((d) => { fz.current = d.abschnitte.map(vorbereiten); })
         .catch((e) => { if ((e as Error).name !== "AbortError") rueck.current.onFahrzeugStatus?.({ anzahl: 0, hinweis: "Fahrzeuge derzeit nicht verfügbar" }); });
     };
@@ -492,7 +509,7 @@ export function Karte(p: Props) {
           geometry: { type: "Point", coordinates: pos },
         })),
       });
-      rueck.current.onFahrzeugStatus?.({ anzahl: jetzt.length, hinweis: m.getZoom() < 12 ? "Zum Anzeigen von Fahrzeugen hineinzoomen" : null });
+      rueck.current.onFahrzeugStatus?.({ anzahl: jetzt.length, hinweis: m.getZoom() < 11 ? "Zum Anzeigen von Fahrzeugen hineinzoomen" : null });
     }, 1000);
     return () => { m.off("moveend", verzoegert); clearInterval(minute); clearInterval(sekunde); ac?.abort(); if (timer) clearTimeout(timer); };
   }, [p.fahrzeugeAn]);

@@ -103,6 +103,7 @@ export function App() {
   const [routeFokus, setRouteFokus] = useState(0);
   const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
   const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
+  const [zentrieren, setZentrieren] = useState(0);
   const fokus = useKartenFokus();
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -206,6 +207,7 @@ export function App() {
         if (!inDeutschland(p.coords.latitude, p.coords.longitude)) { setGpsHinweis("Du bist gerade außerhalb Deutschlands – das Radar kennt nur den deutschen Fahrplan. Tippe auf einen Ort in Deutschland."); return; }
         setGpsHinweis(p.coords.accuracy > 200 ? `Standort ungenau (±${Math.round(p.coords.accuracy)} m)` : null);
         setPunkt({ lat: p.coords.latitude, lon: p.coords.longitude, quelle: "gps", genauigkeitM: p.coords.accuracy });
+        setZentrieren((n) => n + 1);
         setHaltAuswahl(null); setFahrtId(null); setTab("radar");
         if (panel === "zu") setPanel("auf");
       },
@@ -271,7 +273,7 @@ export function App() {
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
           if (tab !== "radar") return;
           if (!inDeutschland(lat, lon)) { setGpsHinweis("Das Radar funktioniert nur innerhalb Deutschlands – tippe auf einen Ort in Deutschland."); if (panel === "zu") setPanel("auf"); return; }
@@ -294,7 +296,7 @@ export function App() {
             title={routerAus ? "Fahrplanauskunft gestört" : wartung ? "Fahrplan wird aktualisiert" : echtzeitAus ? "Angezeigt werden Planzeiten" : "Echtzeit aktiv"}>
             <span className="chip-punkt" />{routerAus ? "Störung" : wartung ? "Update läuft" : echtzeitAus ? "Planzeiten" : "Echtzeit"}
           </button>
-          <button className={`status-chip ${punkt?.quelle === "gps" ? "aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden">
+          <button className={`status-chip chip-standort ${punkt?.quelle === "gps" ? "aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden">
             <UiSymbol name="standort" groesse={16} />{punkt?.quelle === "gps" ? (punkt.genauigkeitM && punkt.genauigkeitM > 100 ? "ungenau" : "Standort") : "Standort"}
           </button>
           <button className={`status-chip ${fahrzeugeAn ? "aktiv lila" : ""}`} aria-pressed={fahrzeugeAn} onClick={() => setFahrzeugeAn(!fahrzeugeAn)}
@@ -333,6 +335,13 @@ export function App() {
             </button>
           )}
         </div>
+      )}
+
+      {/* Tablet/Desktop: Standort als runder Kartenknopf unten rechts (wie in Karten-Apps); Handy: Chip oben */}
+      {breit && (
+        <button className={`standort-fab${punkt?.quelle === "gps" ? " aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden" title="Mein Standort">
+          <UiSymbol name="standort" groesse={24} />
+        </button>
       )}
 
       <nav className="navigation" aria-label="Hauptnavigation">
