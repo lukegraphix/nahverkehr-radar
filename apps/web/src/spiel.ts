@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import type { Verkehrsmittel } from "@radar/contracts";
 import { spielSchluessel, testmodusAktiv } from "./testmodus.ts";
 import { MEILENSTEINE, STATISTIK_LEER, type Statistik } from "./hute.ts";
+import { GENIESSEN, haltbarTage, PRODUKTE, SAMMELBUCH_BONUS, sammelbar } from "./wirtschaft.ts";
 
 export const FUNKEN = {
   fahrt: 10, neueStation: 5, neueLinie: 15, checkin: 3, checkinMaxJeFahrt: 5, serieJeTag: 2, serieMax: 20, wochenziel: 25,
@@ -53,19 +54,56 @@ export interface Spielstand {
   ausgaben: Record<string, { um: number; preis: number }>;
   rucksack: Record<string, RucksackWare>;
   handel: string[];
+  /** 0027: Sammelbuch (erstes Mal je Spezialität/Andenken), Andenken für immer, aktive Stärkungen (Genießen, bis-Zeiten) */
+  sammelbuch: Record<string, { um: number; halt: string }>;
+  andenken: Record<string, { um: number; halt: string }>;
+  staerkungen: number[];
+  /** 0027: Tagesaufgaben (Dailys) */
+  tag: { datum: string; zaehler: Partial<Record<TagesZaehler, number>>; erledigt: string[] };
+}
+export type TagesZaehler = "fahrten" | "checkins" | "funde" | "besuche" | "einsammeln" | "geniessen";
+export interface Tagesziel { id: string; text: string; ziel: number; zaehler: TagesZaehler; funken: number }
+export const TAGESZIELE: Tagesziel[] = [
+  { id: "t-fahrt", text: "1 Fahrt mit Begleitung", ziel: 1, zaehler: "fahrten", funken: 8 },
+  { id: "t-fahrt2", text: "2 Fahrten mit Begleitung", ziel: 2, zaehler: "fahrten", funken: 12 },
+  { id: "t-checkin", text: "1× „Alles gut?“ beantworten", ziel: 1, zaehler: "checkins", funken: 8 },
+  { id: "t-fund", text: "1 Funkenfund unterwegs", ziel: 1, zaehler: "funde", funken: 8 },
+  { id: "t-besuch", text: "In einem anderen Kiez einkaufen", ziel: 1, zaehler: "besuche", funken: 8 },
+  { id: "t-kasse", text: "Die Kiez-Kasse leeren", ziel: 1, zaehler: "einsammeln", funken: 5 },
+  { id: "t-geniessen", text: "Etwas aus dem Rucksack genießen", ziel: 1, zaehler: "geniessen", funken: 5 },
+];
+export const TAGESBONUS = 10;
+/** Drei Tagesaufgaben, für alle gleich und je Tag fest; höchstens eine Fahrt-Aufgabe. */
+export function tagesziele(datum: string): Tagesziel[] {
+  let h = 7;
+  for (const c of datum) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pool = [...TAGESZIELE];
+  const aus: Tagesziel[] = [];
+  const gesehen = new Set<TagesZaehler>();
+  while (aus.length < 3 && pool.length) {
+    h = (h * 1103515245 + 12345) >>> 0;
+    const z = pool.splice(h % pool.length, 1)[0]!;
+    if (gesehen.has(z.zaehler)) continue;
+    gesehen.add(z.zaehler); aus.push(z);
+  }
+  return aus;
 }
 export interface RucksackWare { anzahl: number; um: number; herkunft: { haltName: string; lat: number; lon: number } }
 export const HALTBAR_TAGE = 14;
-export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null, statistik: { ...STATISTIK_LEER }, auszeichnungen: {}, ausgaben: {}, rucksack: {}, handel: [] };
+export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null, statistik: { ...STATISTIK_LEER }, auszeichnungen: {}, ausgaben: {}, rucksack: {}, handel: [], sammelbuch: {}, andenken: {}, staerkungen: [], tag: { datum: "", zaehler: {}, erledigt: [] } };
 
 /** Kontostand = alles Verdiente minus alles Gekaufte. Funken lassen sich nie für Geld kaufen (0023). */
 export const kontostand = (s: Pick<Spielstand, "verdient" | "gekauft"> & { ausgaben?: Spielstand["ausgaben"] }) =>
   Object.values(s.verdient).reduce((a, n) => a + n, 0) - Object.values(s.gekauft).reduce((a, k) => a + k.preis, 0)
   - Object.values(s.ausgaben ?? {}).reduce((a, k) => a + k.preis, 0);
-/** Rucksack ohne Verdorbenes (14 Tage haltbar). */
+const PRODUKT = new Map(PRODUKTE.map((p) => [p.id, p]));
+/** Haltbarkeit einer Ware in Tagen (je Warenart, 0027). */
+export const haltbarkeit = (id: string) => { const p = PRODUKT.get(id); return (p && haltbarTage(p)) ?? HALTBAR_TAGE; };
+/** Rucksack ohne Verdorbenes. */
 export function frischerRucksack(r: Spielstand["rucksack"], jetzt = Date.now()): Spielstand["rucksack"] {
-  return Object.fromEntries(Object.entries(r ?? {}).filter(([, w]) => w.anzahl > 0 && jetzt - w.um < HALTBAR_TAGE * 86_400_000));
+  return Object.fromEntries(Object.entries(r ?? {}).filter(([id, w]) => w.anzahl > 0 && jetzt - w.um < haltbarkeit(id) * 86_400_000));
 }
+export const aktiveStaerkungen = (s: Pick<Spielstand, "staerkungen">, jetzt = Date.now()) => (s.staerkungen ?? []).filter((b) => b > jetzt);
 
 /** Alten Gerätestand (G1, nur `funken`) übernehmen. */
 export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): Spielstand {
@@ -74,7 +112,7 @@ export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): 
   s.gekauft ??= {};
   s.kasse ??= { seit: 0 }; s.funde ??= { tag: "", keys: [] }; s.letzteFahrt ??= null;
   s.statistik = { ...STATISTIK_LEER, ...(s.statistik ?? {}) }; s.auszeichnungen ??= {};
-  s.ausgaben ??= {}; s.rucksack ??= {}; s.handel ??= [];
+  s.ausgaben ??= {}; s.rucksack ??= {}; s.handel ??= []; s.sammelbuch ??= {}; s.andenken ??= {}; s.staerkungen ??= []; s.tag ??= { datum: "", zaehler: {}, erledigt: [] };
   s.funken = kontostand(s);
   return s;
 }
@@ -128,6 +166,12 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
     statistik: (() => { const x = { ...STATISTIK_LEER, ...(a.statistik ?? {}) }, y = { ...STATISTIK_LEER, ...(b.statistik ?? {}) };
       return { fahrten: Math.max(x.fahrten, y.fahrten), checkins: Math.max(x.checkins, y.checkins), wochenziele: Math.max(x.wochenziele, y.wochenziele), frueh: x.frueh || y.frueh, nacht: x.nacht || y.nacht }; })(),
     ausgaben: { ...(a.ausgaben ?? {}), ...(b.ausgaben ?? {}) },
+    sammelbuch: frueher(a.sammelbuch ?? {}, b.sammelbuch ?? {}),
+    andenken: frueher(a.andenken ?? {}, b.andenken ?? {}),
+    staerkungen: [...new Set([...(a.staerkungen ?? []), ...(b.staerkungen ?? [])])].sort().slice(-4),
+    tag: (a.tag?.datum ?? "") === (b.tag?.datum ?? "")
+      ? { datum: a.tag?.datum ?? "", zaehler: max((a.tag?.zaehler ?? {}) as Record<string, number>, (b.tag?.zaehler ?? {}) as Record<string, number>), erledigt: [...new Set([...(a.tag?.erledigt ?? []), ...(b.tag?.erledigt ?? [])])] }
+      : structuredClone((a.tag?.datum ?? "") > (b.tag?.datum ?? "") ? a.tag : b.tag),
     rucksack: a.geaendert >= b.geaendert ? structuredClone(a.rucksack ?? {}) : structuredClone(b.rucksack ?? {}),
     handel: a.geaendert >= b.geaendert ? [...(a.handel ?? [])] : [...(b.handel ?? [])],
     auszeichnungen: (() => { const r = { ...(a.auszeichnungen ?? {}) }; for (const [k, v] of Object.entries(b.auszeichnungen ?? {})) r[k] = Math.min(r[k] ?? v, v); return r; })(),
@@ -147,7 +191,9 @@ export type Ereignis =
   /** Nur Admin-Testmodus (eigener Spielstand): Funken zum Testen */
   | { art: "test"; plus: number }
   /** In einem fremden Kiez gekauft (vom Server bestätigt) */
-  | { art: "kiezkauf"; kaufId: string; produkt: string; preis: number; herkunft: RucksackWare["herkunft"] }
+  | { art: "kiezkauf"; kaufId: string; produkt: string; preis: number; menge?: number; herkunft: RucksackWare["herkunft"] }
+  /** Ware aus dem Rucksack genießen: +5 % Kiez-Einnahmen für 24 h (höchstens 2 gleichzeitig) */
+  | { art: "geniessen"; produkt: string }
   /** Einnahmen aus Besuchen abgeholt (Server-Kassenbuch); verkaufte Handelsware verlässt den Rucksack */
   | { art: "verkaeufe"; summe: number; anzahl: number; verkauft: Record<string, number> };
 
@@ -180,15 +226,33 @@ export function wochenziele(kw: string): Wochenziel[] {
 
 /** Meilensteine, die erreicht, aber noch nicht vergeben sind. */
 export function neueAuszeichnungen(s: Spielstand) {
-  const st = { statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage };
+  const st = { statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage, sammelbuch: Object.keys(s.sammelbuch ?? {}).length };
   return MEILENSTEINE.filter((m) => !s.auszeichnungen?.[m.id] && m.wert(st) >= m.ziel);
 }
 export function meilensteinWert(s: Spielstand, id: string): number {
   const m = MEILENSTEINE.find((x) => x.id === id);
-  return m ? m.wert({ statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage }) : 0;
+  return m ? m.wert({ statistik: { ...STATISTIK_LEER, ...(s.statistik ?? {}) }, linien: Object.keys(s.linien).length, halte: Object.keys(s.halte).length, serie: s.serie.tage, sammelbuch: Object.keys(s.sammelbuch ?? {}).length }) : 0;
 }
 
+const TAG_ZAEHLER: Partial<Record<Ereignis["art"], TagesZaehler>> = { einstieg: "fahrten", checkin: "checkins", fund: "funde", kiezkauf: "besuche", einkommen: "einsammeln", geniessen: "geniessen" };
+/** Regeln + Tagesaufgaben: zählt nur, wenn das Ereignis tatsächlich etwas bewirkt hat. */
 export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal"): { stand: Spielstand; gewinne: { plus: number; grund: string }[] } {
+  const r = ereignisKern(alt, e, jetzt, geraet);
+  const z = TAG_ZAEHLER[e.art];
+  if (!z || r.stand === alt) return r;
+  const s = r.stand;
+  const heute = tagKey(jetzt);
+  if (s.tag?.datum !== heute) s.tag = { datum: heute, zaehler: {}, erledigt: [] };
+  s.tag.zaehler[z] = (s.tag.zaehler[z] ?? 0) + 1;
+  const ziele = tagesziele(heute);
+  const plus = (n: number, grund: string) => { s.funken += n; s.verdient[geraet] = (s.verdient[geraet] ?? 0) + n; r.gewinne.push({ plus: n, grund }); s.verlauf = [...s.verlauf, { um: jetzt.getTime(), plus: n, grund }].slice(-50); };
+  for (const t of ziele) if (!s.tag.erledigt.includes(t.id) && (s.tag.zaehler[t.zaehler] ?? 0) >= t.ziel) { s.tag.erledigt.push(t.id); plus(t.funken, `Tagesaufgabe: ${t.text}`); }
+  if (ziele.every((t) => s.tag.erledigt.includes(t.id)) && !s.tag.erledigt.includes("bonus")) { s.tag.erledigt.push("bonus"); plus(TAGESBONUS, "Alle Tagesaufgaben geschafft!"); }
+  s.funken = kontostand(s);
+  return r;
+}
+
+function ereignisKern(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal"): { stand: Spielstand; gewinne: { plus: number; grund: string }[] } {
   const s: Spielstand = structuredClone(alt);
   s.verdient ??= {}; s.gekauft ??= {};
   const gewinne: { plus: number; grund: string }[] = [];
@@ -199,14 +263,39 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lo
 
   if (e.art === "kiezkauf") {
     if (s.ausgaben[e.kaufId]) return { stand: alt, gewinne: [] };
+    const p = PRODUKT.get(e.produkt);
     s.ausgaben = { ...s.ausgaben, [e.kaufId]: { um: jetzt.getTime(), preis: e.preis } };
-    const r = frischerRucksack(s.rucksack, jetzt.getTime());
-    const w = r[e.produkt];
-    r[e.produkt] = { anzahl: Math.min(9, (w?.anzahl ?? 0) + 1), um: jetzt.getTime(), herkunft: e.herkunft };
-    s.rucksack = r;
+    if (p?.art === "andenken") {
+      s.andenken = { ...s.andenken, [e.produkt]: s.andenken[e.produkt] ?? { um: jetzt.getTime(), halt: e.herkunft.haltName } };
+      gewinne.push({ plus: 0, grund: `${p.symbol} ${p.name} – gehört jetzt dir (−${e.preis} ✦)` });
+    } else {
+      const r = frischerRucksack(s.rucksack, jetzt.getTime());
+      const w = r[e.produkt];
+      r[e.produkt] = { anzahl: Math.min(20, (w?.anzahl ?? 0) + (e.menge ?? 1)), um: jetzt.getTime(), herkunft: e.herkunft };
+      s.rucksack = r;
+      gewinne.push({ plus: 0, grund: `🎒 ${e.menge && e.menge > 1 ? `Kiste (${e.menge} Stück)` : "Gekauft"} – im Rucksack (−${e.preis} ✦)` });
+    }
+    if (p && sammelbar(p) && !s.sammelbuch[e.produkt]) {
+      s.sammelbuch = { ...s.sammelbuch, [e.produkt]: { um: jetzt.getTime(), halt: e.herkunft.haltName } };
+      gib(SAMMELBUCH_BONUS, `Neu im Sammelbuch: ${p.symbol} ${p.name}`);
+    }
+    for (const m of neueAuszeichnungen(s)) { s.auszeichnungen[m.id] = jetzt.getTime(); gewinne.push({ plus: 0, grund: `🏅 Auszeichnung „${m.name}“ – ${m.text}` }); }
     s.funken = kontostand(s);
+    s.verlauf = [...s.verlauf, ...gewinne.filter((g) => g.plus).map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
     s.geaendert = jetzt.getTime();
-    return { stand: s, gewinne: [{ plus: 0, grund: `🎒 Gekauft – liegt in deinem Rucksack (−${e.preis} ✦)` }] };
+    return { stand: s, gewinne };
+  }
+  if (e.art === "geniessen") {
+    const r = frischerRucksack(s.rucksack, jetzt.getTime());
+    const aktivJetzt = aktiveStaerkungen(s, jetzt.getTime());
+    if (!r[e.produkt] || aktivJetzt.length >= GENIESSEN.maxAktiv) return { stand: alt, gewinne: [] };
+    r[e.produkt] = { ...r[e.produkt]!, anzahl: r[e.produkt]!.anzahl - 1 };
+    if (!r[e.produkt]!.anzahl) { delete r[e.produkt]; s.handel = s.handel.filter((h) => h !== e.produkt); }
+    s.rucksack = r;
+    s.staerkungen = [...aktivJetzt, jetzt.getTime() + GENIESSEN.stunden * 3_600_000];
+    s.geaendert = jetzt.getTime();
+    const p = PRODUKT.get(e.produkt);
+    return { stand: s, gewinne: [{ plus: 0, grund: `${p?.symbol ?? "😋"} Lecker! Dein Kiez verdient 24 h lang ${GENIESSEN.prozent} % mehr` }] };
   }
   if (e.art === "verkaeufe") {
     if (e.summe <= 0) return { stand: alt, gewinne: [] };

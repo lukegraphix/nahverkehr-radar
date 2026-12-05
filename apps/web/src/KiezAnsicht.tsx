@@ -4,11 +4,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
-import { nearby, orte } from "./api.ts";
+import { nearby, orte, umgebungLesen } from "./api.ts";
+import { ortsMerkmale } from "./kiezBesuch.ts";
 import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, postenVon, sportArten, standStufe, WARE_NACH_ID, type Ware } from "./kiez.ts";
-import { aktiv, heimatAendern, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
-import { spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
-import { ANTENNE, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
+import { aktiv, heimatAendern, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
+import { aktiveStaerkungen, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { ANTENNE, GENIESSEN, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { LebendeFigur } from "./ProfilAnsicht.tsx";
 import { KiezBesucheBereich } from "./KiezBesuchAnsicht.tsx";
 import { kartenZeigen } from "./kartenfokus.ts";
@@ -107,6 +108,18 @@ function heimatPlatz(h: ReturnType<typeof useHeimat>): { platz: Platz; halt: Hei
   return null;
 }
 
+const MERKMAL: Record<string, string> = { kino: "🎬 Kino", stadion: "🏟️ Stadion", hochschule: "🎓 Hochschule", theater: "🎭 Theater", markt: "🧺 Markt", badestelle: "🏖️ Badestelle", zoo: "🦁 Zoo", freizeitpark: "🎢 Freizeitpark", sehenswuerdigkeit: "🏛️ Sehenswürdigkeit" };
+
+/** Umgebung des Heimathalts (OSM) einmal pro Woche laden. */
+function useUmgebung(hp: { platz: Platz; halt: HeimatHalt } | null) {
+  useEffect(() => {
+    if (!hp || (hp.halt.umgebung && Date.now() - hp.halt.umgebung.um < 7 * 86_400_000)) return;
+    const ac = new AbortController();
+    umgebungLesen(hp.halt.lat, hp.halt.lon, ac.signal).then((d) => heimatUmgebungSetzen(hp.platz, d.merkmale)).catch(() => {});
+    return () => ac.abort();
+  }, [hp?.platz, hp?.halt.name]);
+}
+
 /** Verkehr am Heimathalt einmal am Tag messen (Abfahrten der nächsten Stunde im Umkreis 200 m). */
 function useVerkehr(hp: { platz: Platz; halt: HeimatHalt } | null) {
   useEffect(() => {
@@ -144,13 +157,16 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const hp = heimatPlatz(h);
   const heim = hp?.halt;
   useVerkehr(hp);
+  useUmgebung(hp);
   const [meldung, setMeldung] = useState<string | null>(null);
   const [jetzt, setJetzt] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setJetzt(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const d = new Date(jetzt);
   const stunde = d.getHours();
   const nacht = stunde >= 18 || stunde < 7;
-  const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: [], abfahrtenProStunde: heim?.verkehr?.abf ?? null, heimat: heim ?? null };
+  const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: ortsMerkmale(heim), abfahrtenProStunde: heim?.verkehr?.abf ?? null, heimat: heim ?? null,
+    staerkungProzent: aktiveStaerkungen(sp, jetzt).length * GENIESSEN.prozent };
+  const merkmale = heim?.umgebung?.merkmale ?? [];
   const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons), kontext);
   const proTag = ein.proTag;
   const k = kasse(sp.kasse.seit, sp.letzteFahrt, proTag, jetzt);
@@ -186,8 +202,10 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
             {summe("wartende") > 0 && <span>🧍 Wartende {zahl(summe("wartende"))}</span>}
             {summe("stand") > 0 && <span>🛒 Stand {zahl(summe("stand"))}</span>}
             {ein.wohlfuehl > 0 && <span>🌷 Wohlfühlen +{ein.wohlfuehl} %{ein.wohlfuehl >= WOHLFUEHL_MAX ? " (max)" : ""}</span>}
+            {(kontext.staerkungProzent ?? 0) > 0 && <span>😋 Gestärkt +{kontext.staerkungProzent} %</span>}
           </span>}
           {sorti.length > 0 && <span className="klein">Im Sortiment: {sorti.map((p) => `${p.symbol} ${p.name}`).join(" · ")}</span>}
+          {heim && <span className="klein">{merkmale.length ? `In der Nähe: ${merkmale.slice(0, 4).map((m) => `${MERKMAL[m.art] ?? m.art}${m.name ? ` (${m.name})` : ""}`).join(" · ")}${stStufe < 3 ? " – die Markthalle verkauft passende Ware" : ""}` : "In der Nähe: keine Kinos, Stadien, Unis o. ä. bekannt"}</span>}
         </div>
         <button className="knopf kl-kaufen" disabled={k.betrag <= 0} onClick={() => spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit })}>Einsammeln</button>
       </div>

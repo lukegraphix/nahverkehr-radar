@@ -10,7 +10,9 @@ import type pg from "pg";
 
 export const KIEZ_GRENZEN = { kaeufeJeTag: 10, jeKiezJeTag: 2, einnahmenJeTag: 40, maxProdukte: 5, maxTeile: 60 } as const;
 
-export interface SortimentEintrag { id: string; preis: number; handel?: boolean }
+/** handel: Weiterverkauf aus dem Rucksack; bestand: so viele Stück sind da (Server zählt mit, 0027). */
+export interface SortimentEintrag { id: string; preis: number; handel?: boolean; bestand?: number }
+export const KISTE = { menge: 5, preisFaktor: 4 } as const;
 export interface OeffentlicherKiez {
   id: string; haltName: string; lat: number; lon: number; spitzname: string;
   figur: unknown; teile: string[]; sortiment: SortimentEintrag[];
@@ -20,6 +22,11 @@ export class KiezBesuche {
   constructor(private readonly db: pg.Pool) {}
 
   async veroeffentlichen(kontoId: string, k: Omit<OeffentlicherKiez, "id">): Promise<string> {
+    // Bestand der Handelsware: was das Gerät meldet, abzüglich schon verkaufter, noch nicht abgeholter Stücke
+    const offen = (await this.db.query<{ produkt: string; n: number }>(
+      "SELECT produkt, count(*)::int n FROM kiez_verkauf WHERE verkaeufer = $1 AND handel AND NOT abgeholt GROUP BY produkt", [kontoId])).rows;
+    const verkauft = new Map(offen.map((z) => [z.produkt, z.n]));
+    k = { ...k, sortiment: k.sortiment.map((e) => (e.handel ? { ...e, bestand: Math.max(0, (e.bestand ?? 1) - (verkauft.get(e.id) ?? 0)) } : e)).filter((e) => !e.handel || (e.bestand ?? 0) > 0) };
     const r = await this.db.query<{ oeffentlich_id: string }>(
       `INSERT INTO kiez_oeffentlich (konto_id, halt_name, lat, lon, spitzname, figur, teile, sortiment)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -52,8 +59,8 @@ export class KiezBesuche {
     return r.rows.map((z) => ({ id: z.oeffentlich_id, haltName: z.halt_name, lat: z.lat, lon: z.lon, spitzname: z.spitzname, figur: z.figur, teile: z.teile, sortiment: z.sortiment }));
   }
 
-  async kaufen(kaeufer: string, kiezId: string, produkt: string):
-    Promise<{ ok: true; preis: number; handel: boolean; haltName: string; lat: number; lon: number } | { ok: false; grund: string }> {
+  async kaufen(kaeufer: string, kiezId: string, produkt: string, menge = 1):
+    Promise<{ ok: true; preis: number; menge: number; handel: boolean; haltName: string; lat: number; lon: number } | { ok: false; grund: string }> {
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
@@ -63,15 +70,20 @@ export class KiezBesuche {
       if (k.konto_id === kaeufer) { await c.query("ROLLBACK"); return { ok: false, grund: "Im eigenen Kiez kannst du nicht kaufen" }; }
       const p = k.sortiment.find((s) => s.id === produkt);
       if (!p) { await c.query("ROLLBACK"); return { ok: false, grund: "Nicht mehr im Sortiment" }; }
+      if (p.handel && (p.bestand ?? 0) < menge) { await c.query("ROLLBACK"); return { ok: false, grund: "Nicht mehr genug vorrätig" }; }
+      const preis = menge === KISTE.menge ? p.preis * KISTE.preisFaktor : p.preis;
       const z = (await c.query<{ alle: number; hier: number }>(
-        `SELECT count(*)::int alle, count(*) FILTER (WHERE verkaeufer = $2)::int hier FROM kiez_verkauf WHERE kaeufer = $1 AND um > now() - interval '24 hours'`, [kaeufer, k.konto_id])).rows[0]!;
+        `SELECT count(*) FILTER (WHERE preis > 0)::int alle, count(*) FILTER (WHERE verkaeufer = $2 AND preis > 0)::int hier FROM kiez_verkauf WHERE kaeufer = $1 AND um > now() - interval '24 hours'`, [kaeufer, k.konto_id])).rows[0]!;
       if (z.alle >= KIEZ_GRENZEN.kaeufeJeTag) { await c.query("ROLLBACK"); return { ok: false, grund: `Höchstens ${KIEZ_GRENZEN.kaeufeJeTag} Käufe am Tag` }; }
       if (z.hier >= KIEZ_GRENZEN.jeKiezJeTag) { await c.query("ROLLBACK"); return { ok: false, grund: "Hier hast du heute schon eingekauft – morgen wieder" }; }
       const e = (await c.query<{ s: number }>("SELECT coalesce(sum(preis), 0)::int s FROM kiez_verkauf WHERE verkaeufer = $1 AND um > now() - interval '24 hours'", [k.konto_id])).rows[0]!.s;
-      if (e + p.preis > KIEZ_GRENZEN.einnahmenJeTag) { await c.query("ROLLBACK"); return { ok: false, grund: "Dieser Stand ist für heute ausverkauft" }; }
-      await c.query("INSERT INTO kiez_verkauf (verkaeufer, kaeufer, produkt, preis, handel) VALUES ($1, $2, $3, $4, $5)", [k.konto_id, kaeufer, produkt, p.preis, Boolean(p.handel)]);
+      if (e + preis > KIEZ_GRENZEN.einnahmenJeTag) { await c.query("ROLLBACK"); return { ok: false, grund: "Dieser Stand ist für heute ausverkauft" }; }
+      // Je Stück eine Zeile (Abholen zählt verkaufte Handelsware stückweise)
+      for (let i = 0; i < menge; i++) await c.query("INSERT INTO kiez_verkauf (verkaeufer, kaeufer, produkt, preis, handel) VALUES ($1, $2, $3, $4, $5)", [k.konto_id, kaeufer, produkt, i === 0 ? preis : 0, Boolean(p.handel)]);
+      if (p.handel) await c.query("UPDATE kiez_oeffentlich SET sortiment = $2 WHERE konto_id = $1",
+        [k.konto_id, JSON.stringify(k.sortiment.map((x) => (x.id === produkt ? { ...x, bestand: (x.bestand ?? 0) - menge } : x)).filter((x) => !x.handel || (x.bestand ?? 0) > 0))]);
       await c.query("COMMIT");
-      return { ok: true, preis: p.preis, handel: Boolean(p.handel), haltName: k.halt_name, lat: k.lat, lon: k.lon };
+      return { ok: true, preis, menge, handel: Boolean(p.handel), haltName: k.halt_name, lat: k.lat, lon: k.lon };
     } catch (err) { await c.query("ROLLBACK").catch(() => {}); throw err; } finally { c.release(); }
   }
 
@@ -81,12 +93,39 @@ export class KiezBesuche {
       "UPDATE kiez_verkauf SET abgeholt = true WHERE verkaeufer = $1 AND NOT abgeholt RETURNING produkt, preis, handel", [kontoId]);
     const verkauft: Record<string, number> = {};
     for (const z of r.rows) if (z.handel) verkauft[z.produkt] = (verkauft[z.produkt] ?? 0) + 1;
-    return { summe: r.rows.reduce((a, z) => a + z.preis, 0), anzahl: r.rowCount ?? 0, verkauft };
+    return { summe: r.rows.reduce((a, z) => a + z.preis, 0), anzahl: r.rows.filter((z) => z.preis > 0).length, verkauft };
   }
 
   async offen(kontoId: string): Promise<{ summe: number; anzahl: number }> {
-    const r = await this.db.query<{ s: number; n: number }>("SELECT coalesce(sum(preis), 0)::int s, count(*)::int n FROM kiez_verkauf WHERE verkaeufer = $1 AND NOT abgeholt", [kontoId]);
+    const r = await this.db.query<{ s: number; n: number }>("SELECT coalesce(sum(preis), 0)::int s, count(*) FILTER (WHERE preis > 0)::int n FROM kiez_verkauf WHERE verkaeufer = $1 AND NOT abgeholt", [kontoId]);
     return { summe: r.rows[0]!.s, anzahl: r.rows[0]!.n };
+  }
+
+  /** Kiez melden (einmal je Person); ab 3 Meldungen automatisch ausgeblendet. */
+  async melden(melder: string, kiezId: string): Promise<boolean> {
+    const k = (await this.db.query<{ konto_id: string }>("SELECT konto_id FROM kiez_oeffentlich WHERE oeffentlich_id = $1", [kiezId])).rows[0];
+    if (!k || k.konto_id === melder) return false;
+    await this.db.query("INSERT INTO kiez_meldung (kiez_konto, melder) VALUES ($1, $2) ON CONFLICT DO NOTHING", [k.konto_id, melder]);
+    await this.db.query(`UPDATE kiez_oeffentlich SET gesperrt = true, gesperrt_grund = 'automatisch: mehrfach gemeldet'
+      WHERE konto_id = $1 AND NOT gesperrt AND (SELECT count(*) FROM kiez_meldung WHERE kiez_konto = $1) >= 3`, [k.konto_id]);
+    return true;
+  }
+
+  /** Für die Moderation: gemeldete und gesperrte zuerst. */
+  async moderationsListe(): Promise<{ id: string; spitzname: string; haltName: string; gesperrt: boolean; grund: string | null; meldungen: number; aktualisiert: string }[]> {
+    const r = await this.db.query<{ oeffentlich_id: string; spitzname: string; halt_name: string; gesperrt: boolean; gesperrt_grund: string | null; n: number; aktualisiert: Date }>(
+      `SELECT k.oeffentlich_id, k.spitzname, k.halt_name, k.gesperrt, k.gesperrt_grund, k.aktualisiert,
+         (SELECT count(*)::int FROM kiez_meldung m WHERE m.kiez_konto = k.konto_id) n
+       FROM kiez_oeffentlich k ORDER BY k.gesperrt DESC, n DESC, k.aktualisiert DESC LIMIT 200`);
+    return r.rows.map((z) => ({ id: z.oeffentlich_id, spitzname: z.spitzname, haltName: z.halt_name, gesperrt: z.gesperrt, grund: z.gesperrt_grund, meldungen: z.n, aktualisiert: z.aktualisiert.toISOString() }));
+  }
+
+  async moderieren(kiezId: string, aktion: "sperren" | "freigeben"): Promise<boolean> {
+    const r = await this.db.query(
+      aktion === "sperren" ? "UPDATE kiez_oeffentlich SET gesperrt = true, gesperrt_grund = 'Moderation' WHERE oeffentlich_id = $1"
+        : "UPDATE kiez_oeffentlich SET gesperrt = false, gesperrt_grund = NULL WHERE oeffentlich_id = $1", [kiezId]);
+    if (aktion === "freigeben") await this.db.query("DELETE FROM kiez_meldung WHERE kiez_konto = (SELECT konto_id FROM kiez_oeffentlich WHERE oeffentlich_id = $1)", [kiezId]);
+    return (r.rowCount ?? 0) > 0;
   }
 
   async aufraeumen(): Promise<void> {

@@ -831,3 +831,21 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kb-liste .knopf { width: 100%; justify-content: flex-start; min-height: 44px; }
 .kiez-hinweis { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.6rem 0.75rem; margin: 0.5rem 0; border-radius: 16px; border: 2px solid #d97706;
   background: color-mix(in srgb, #f59e0b 12%, var(--hg2)); animation: funken-ein 0.35s ease-out; }
+/* Warenwirtschaft (0027) */
+.kb-knoepfe { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: flex-end; }
+.kb-knoepfe .knopf { min-height: 40px; white-space: nowrap; }
+.sammelbuch { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 0.35rem; }
+.sammelbuch li { display: grid; justify-items: center; gap: 0.1rem; padding: 0.45rem 0.3rem; border-radius: 12px; background: var(--hg2); text-align: center; opacity: 0.6; }
+.sammelbuch li > span:first-child { font-size: 1.5rem; }
+.sammelbuch li.da { opacity: 1; background: color-mix(in srgb, #f59e0b 14%, var(--hg2)); }
+.sammelbuch li .klein { font-size: 0.7rem; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; min-width: 0; }
+.sammelbuch li { min-width: 0; }
+.kb-melden { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+/* Umhang + Begleiter (0027) */
+.f-umhang { transform-box: view-box; transform-origin: 24px 31px; }
+.figur.fa-joggen .f-umhang, .figur.fa-huepfen .f-umhang { animation: f-wehen 0.7s ease-in-out 3; }
+@keyframes f-wehen { 50% { transform: skewX(-6deg); } }
+.f-schwanz { transform-box: fill-box; transform-origin: 0% 100%; animation: f-wedeln 1.6s ease-in-out infinite; }
+@keyframes f-wedeln { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+.figur.fz-fahrt .f-begleiter { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .f-schwanz, .figur .f-umhang { animation: none !important; } }

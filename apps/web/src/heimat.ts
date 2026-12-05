@@ -14,7 +14,9 @@ export const PLATZ_NAME: Record<Platz, string> = { fest1: "Heimathalt 1", fest2:
 export const WOCHE_MS = 7 * 86_400_000;
 export const TEMP_MAX_TAGE = 60;
 
-export interface HeimatHalt { name: string; zusatz: string | null; lat: number; lon: number; seit: number; bis?: string; /** Abfahrten/Stunde (für die Kiez-Kundschaft), lokal gemessen */ verkehr?: { abf: number; um: number } }
+export interface HeimatHalt { name: string; zusatz: string | null; lat: number; lon: number; seit: number; bis?: string; /** Abfahrten/Stunde (für die Kiez-Kundschaft), lokal gemessen */ verkehr?: { abf: number; um: number };
+  /** Umgebung (OSM, 0027): Kino, Stadion, Hochschule … im Umkreis von 800 m */
+  umgebung?: { merkmale: { art: string; name: string | null; abstandM: number }[]; um: number } }
 export interface HeimatStand { plaetze: Partial<Record<Platz, HeimatHalt>>; benutzt: Platz[]; letzteAenderung: number | null }
 export const HEIMAT_LEER: HeimatStand = { plaetze: {}, benutzt: [], letzteAenderung: null };
 
@@ -80,6 +82,12 @@ export function heimatAendern(platz: Platz, halt: Omit<HeimatHalt, "seit"> | nul
 export function heimatVerkehrSetzen(platz: Platz, abf: number) {
   const h = stand.plaetze[platz]; if (!h) return;
   stand = { ...stand, plaetze: { ...stand.plaetze, [platz]: { ...h, verkehr: { abf, um: Date.now() } } } };
+  try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
+  hoerer.forEach((x) => x());
+}
+export function heimatUmgebungSetzen(platz: Platz, merkmale: { art: string; name: string | null; abstandM: number }[]) {
+  const h = stand.plaetze[platz]; if (!h) return;
+  stand = { ...stand, plaetze: { ...stand.plaetze, [platz]: { ...h, umgebung: { merkmale: merkmale.slice(0, 12), um: Date.now() } } } };
   try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
   hoerer.forEach((x) => x());
 }

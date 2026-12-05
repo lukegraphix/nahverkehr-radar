@@ -6,7 +6,7 @@
  * Bei „Bewegung reduzieren“ ruhig. Für frei gewählte Kartenpunkte gibt es eine Stecknadel.
  */
 import { useSyncExternalStore } from "react";
-import { HUT_NACH_ID } from "./hute.ts";
+import { BEGLEITER_NACH_ID, HUT_NACH_ID, UMHANG_NACH_ID } from "./hute.ts";
 
 // ---------- Aussehen ----------
 export const HAUT = ["#fde2c8", "#f5cba7", "#e0ac7e", "#c68a5c", "#8d5a3b", "#5c3a24"] as const;
@@ -31,6 +31,11 @@ export interface Aussehen {
   hut?: string | null;
   /** Spitzname – für andere sichtbar, wenn du deinen Kiez öffnest. */
   spitzname?: string;
+  /** Fanschal (Andenken aus einem Kiez am Stadion, 0027) */
+  schalMuster?: "uni" | "fan";
+  /** Umhang und Begleiter aus dem Inventar (0027) – reine Optik */
+  umhang?: string | null;
+  begleiter?: string | null;
 }
 /** 2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich, Unterstrich. */
 export const SPITZNAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u;
@@ -51,6 +56,9 @@ export function bereinigen(roh: unknown): Aussehen {
     brille: ja("brille"), bart: aus("bart", BART), ohrringe: ja("ohrringe"), anstecker: aus("anstecker", ANSTECKER), eigene,
     hut: typeof r.hut === "string" && HUT_NACH_ID.has(r.hut) ? r.hut : null,
     spitzname: typeof r.spitzname === "string" && SPITZNAME.test(r.spitzname.trim()) ? r.spitzname.trim() : "",
+    schalMuster: r.schalMuster === "fan" ? "fan" : "uni",
+    umhang: typeof r.umhang === "string" && UMHANG_NACH_ID.has(r.umhang) ? r.umhang : null,
+    begleiter: typeof r.begleiter === "string" && BEGLEITER_NACH_ID.has(r.begleiter) ? r.begleiter : null,
   };
 }
 /** Farbe eines Feldes: eigene Farbe oder Palette. */
@@ -202,10 +210,11 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
   <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
   <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
   <g class="f-koerper">
+    ${a.umhang ? `<g class="f-umhang">${UMHANG_NACH_ID.get(a.umhang)?.svg ?? ""}</g>` : ""}
     <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
     ${beine}
     ${koerper}${huefte}${rock}
-    ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
+    ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>${a.schalMuster === "fan" ? `<path d="M19 33 l1.4 3.4 M23 34.2 l0.4 3.6 M27 34 l-0.6 3.6 M30.5 32.6 l-1.2 3.3" stroke="#fff" stroke-width="1.6"/><path d="M29 34 l1.5 8 l2.6 -0.6 l-1.6 -7.6 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/><path d="M29.6 37 l2.2 -.5 M30.2 39.6 l2.2 -.5" stroke="#fff" stroke-width="1"/>` : ""}` : ""}
     ${anstecker(a)}
     <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>
     <g class="f-arm f-arm-r"><path d="M32 33 L38 44" stroke="${armFarbe}"/><circle cx="38" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
@@ -219,6 +228,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
     </g>
   </g>
+  ${a.begleiter ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
   <g class="f-sport"><ellipse class="f-seil" cx="24" cy="32" rx="19" ry="28" fill="none" stroke="#7c2d12" stroke-width="1.2"/><g class="f-ball"><circle cx="40" cy="54" r="4.2" fill="#f97316" stroke="#1f2937" stroke-width="1"/><path d="M36 54 H44 M40 50 V58" stroke="#1f2937" stroke-width=".6"/></g></g>
   <g class="f-fenster"><rect x="5" y="25" width="38" height="30" rx="5" fill="none" stroke="var(--fz-farbe, #ea580c)" stroke-width="4"/><rect x="3" y="50" width="42" height="10" rx="3" fill="var(--fz-farbe, #ea580c)"/></g>
 </svg>`;

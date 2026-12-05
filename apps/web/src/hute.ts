@@ -14,6 +14,8 @@ export const SELTENHEIT: Record<Seltenheit, { name: string; farbe: string }> = {
   episch: { name: "Episch", farbe: "#9333ea" }, legendaer: { name: "Legendär", farbe: "#d97706" },
 };
 
+/** Ausstattung der Figur: Hüte, Umhänge, Begleiter – alles reine Optik, gleiche Laden-/Auszeichnungsregeln. */
+export type AusstattungsArt = "hut" | "umhang" | "begleiter";
 export interface Hut {
   id: string; name: string; seltenheit: Seltenheit;
   /** Funken im Laden; null = nur als Auszeichnung */
@@ -82,12 +84,40 @@ export const HUETE: Hut[] = [
   { id: "hut.nachteule", name: "Nachteulen-Mütze", seltenheit: "selten", preis: null, meilenstein: "nacht",
     svg: `<path d="M12.6 14 Q13 3 24 3 Q35 3 35.4 14 Z" fill="#312e81" ${K}/><path d="M15 6 L14 0 L18.5 4 Z M33 6 L34 0 L29.5 4 Z" fill="#312e81" ${K}/><circle cx="20.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="27.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="20.5" cy="8" r=".9" fill="#1f2937"/><circle cx="27.5" cy="8" r=".9" fill="#1f2937"/><path d="M23 10.5 l1 1.5 l1 -1.5 Z" fill="#f97316"/>` },
 ];
+
+// ---- Umhänge (hinter dem Körper, Schultern bei y 31) ----
+const umhang = (f: string, innen: string, extra = "") => `<path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="${f}" ${K}/><path d="M29 30.2 Q31.5 30.6 33 31 L39 54 Q35 55.6 31 56 Z" fill="${d(f)}"/><path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="none" ${K}/><path d="M10.5 52 Q24 55.5 37.5 52" stroke="${innen}" stroke-width="1.4" fill="none"/>${extra}`;
+export const UMHAENGE: Hut[] = [
+  { id: "umhang.rot", name: "Roter Umhang", seltenheit: "normal", preis: 150, svg: umhang("#dc2626", "#fbbf24") },
+  { id: "umhang.regenbogen", name: "Regenbogen-Umhang", seltenheit: "selten", preis: 200,
+    svg: `<path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="#e40303" ${K}/>${["#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"].map((c, i) => `<path d="M${15 - i * 1.1} ${34 + i * 4} Q24 ${32 + i * 4.4} ${33 + i * 1.1} ${34 + i * 4} L${33.6 + i * 1.1} ${37.4 + i * 4} Q24 ${35.6 + i * 4.4} ${14.4 - i * 1.1} ${37.4 + i * 4} Z" fill="${c}"/>`).join("")}<path d="M15 31 Q24 28.5 33 31 L39 54 Q24 57.5 9 54 Z" fill="none" ${K}/>` },
+  { id: "umhang.sterne", name: "Sternenhimmel-Umhang", seltenheit: "episch", preis: 260,
+    svg: umhang("#1e1b4b", "#a5b4fc", [[13, 45], [20, 50], [33, 47], [36, 52], [27, 53]].map(([x, y]) => `<path d="M${x} ${y! - 1.6} l.5 1.1 l1.1 .5 l-1.1 .5 l-.5 1.1 l-.5 -1.1 l-1.1 -.5 l1.1 -.5 Z" fill="#fde047"/>`).join("")) },
+  { id: "umhang.vampir", name: "Vampir-Umhang", seltenheit: "selten", preis: 180, saison: "halloween",
+    svg: `${umhang("#111827", "#b91c1c")}<path d="M15 31 L11 22 L18 29 Z M33 31 L37 22 L30 29 Z" fill="#b91c1c" ${K}/>` },
+  { id: "umhang.gold", name: "Goldener Sammler-Umhang", seltenheit: "legendaer", preis: null, meilenstein: "sammler20", svg: umhang("#f59e0b", "#fff7ed") },
+];
+
+// ---- Begleiter (sitzen rechts neben der Figur, Boden y ≈ 59) ----
+export const BEGLEITER: Hut[] = [
+  { id: "begleiter.spatz", name: "Spatz", seltenheit: "normal", preis: 80,
+    svg: `<ellipse cx="42" cy="55.5" rx="4" ry="3.2" fill="#a16207" ${K}/><circle cx="45" cy="52.5" r="2.4" fill="#a16207" ${K}/><path d="M47.2 52.4 l1.6 .4 l-1.6 .5 Z" fill="#f59e0b"/><circle cx="45.6" cy="52" r=".55" fill="#1f2937"/><path d="M38.5 54.5 l-2.6 -1.4 l.4 2.4 Z" fill="#78350f"/><path d="M41.5 58.6 v1.4 M43.5 58.6 v1.4" stroke="#f59e0b" stroke-width=".9"/>` },
+  { id: "begleiter.katze", name: "Katze", seltenheit: "selten", preis: 200,
+    svg: `<path d="M38 59.5 Q37 52 41.5 51 Q46 52 45.5 59.5 Z" fill="#9ca3af" ${K}/><circle cx="41.7" cy="49" r="3.4" fill="#9ca3af" ${K}/><path d="M39 47 l.4 -3 l2 2 Z M44.4 47 l-.4 -3 l-2 2 Z" fill="#9ca3af" ${K}/><circle cx="40.5" cy="48.8" r=".6" fill="#1f2937"/><circle cx="42.9" cy="48.8" r=".6" fill="#1f2937"/><path d="M45.5 58 q4 -1 3 -6" stroke="#6b7280" stroke-width="1.6" fill="none" stroke-linecap="round" class="f-schwanz"/>` },
+  { id: "begleiter.hund", name: "Hund", seltenheit: "selten", preis: 220,
+    svg: `<path d="M37.5 59.5 Q37 51.5 42 51 Q47 51.5 46.5 59.5 Z" fill="#b45309" ${K}/><circle cx="42" cy="48.6" r="3.6" fill="#b45309" ${K}/><path d="M38.6 47 q-1.6 2.6 .2 4.4 M45.4 47 q1.6 2.6 -.2 4.4" stroke="#78350f" stroke-width="2.2" stroke-linecap="round" fill="none"/><ellipse cx="42" cy="50" rx="1.6" ry="1.1" fill="#fde68a"/><circle cx="42" cy="49.3" r=".7" fill="#1f2937"/><circle cx="40.6" cy="47.6" r=".55" fill="#1f2937"/><circle cx="43.4" cy="47.6" r=".55" fill="#1f2937"/><path d="M46.5 57 q3 -2 2 -5" stroke="#b45309" stroke-width="1.8" fill="none" stroke-linecap="round" class="f-schwanz"/>` },
+  { id: "begleiter.dackel", name: "Bahnhofsdackel", seltenheit: "legendaer", preis: null, meilenstein: "fahrten100",
+    svg: `<rect x="35" y="53.5" width="11" height="4.6" rx="2.3" fill="#7c2d12" ${K}/><circle cx="46.5" cy="52.6" r="2.7" fill="#7c2d12" ${K}/><path d="M45.2 51.5 q-1 3 .6 4" stroke="#451a03" stroke-width="1.6" fill="none"/><circle cx="48.8" cy="53" r=".7" fill="#1f2937"/><path d="M36.5 58 v1.6 M44 58 v1.6" stroke="#7c2d12" stroke-width="1.6"/><rect x="40" y="53.2" width="3" height="1.2" fill="#dc2626"/><path d="M35 54.5 q-3 -1.5 -2.4 -4" stroke="#7c2d12" stroke-width="1.4" fill="none" stroke-linecap="round" class="f-schwanz"/>` },
+];
+export const AUSSTATTUNG: Record<AusstattungsArt, Hut[]> = { hut: HUETE, umhang: UMHAENGE, begleiter: BEGLEITER };
 export const HUT_NACH_ID = new Map(HUETE.map((h) => [h.id, h]));
+export const UMHANG_NACH_ID = new Map(UMHAENGE.map((h) => [h.id, h]));
+export const BEGLEITER_NACH_ID = new Map(BEGLEITER.map((h) => [h.id, h]));
 
 // ---------- Meilensteine (Auszeichnungen) ----------
 export interface Statistik { fahrten: number; checkins: number; wochenziele: number; frueh: boolean; nacht: boolean }
 export const STATISTIK_LEER: Statistik = { fahrten: 0, checkins: 0, wochenziele: 0, frueh: false, nacht: false };
-export interface Meilenstein { id: string; name: string; text: string; ziel: number; wert: (s: { statistik: Statistik; linien: number; halte: number; serie: number }) => number }
+export interface Meilenstein { id: string; name: string; text: string; ziel: number; wert: (s: { statistik: Statistik; linien: number; halte: number; serie: number; sammelbuch: number }) => number }
 export const MEILENSTEINE: Meilenstein[] = [
   { id: "fahrten50", name: "Vielfahrer", text: "50 begleitete Fahrten", ziel: 50, wert: (s) => s.statistik.fahrten },
   { id: "linien100", name: "Linienkenner", text: "100 verschiedene Linien", ziel: 100, wert: (s) => s.linien },
@@ -96,5 +126,7 @@ export const MEILENSTEINE: Meilenstein[] = [
   { id: "ziele10", name: "Zielstrebig", text: "10 Wochenziele geschafft", ziel: 10, wert: (s) => s.statistik.wochenziele },
   { id: "checkins50", name: "Zuverlässig", text: "50× „Alles gut?“ beantwortet", ziel: 50, wert: (s) => s.statistik.checkins },
   { id: "frueh", name: "Frühaufsteher", text: "Eine begleitete Fahrt vor 6 Uhr", ziel: 1, wert: (s) => (s.statistik.frueh ? 1 : 0) },
+  { id: "fahrten100", name: "Stammgast", text: "100 begleitete Fahrten", ziel: 100, wert: (s) => s.statistik.fahrten },
+  { id: "sammler20", name: "Sammler", text: "20 Einträge im Sammelbuch", ziel: 20, wert: (s) => s.sammelbuch },
   { id: "nacht", name: "Nachteule", text: "Eine begleitete Fahrt zwischen 0 und 4 Uhr", ziel: 1, wert: (s) => (s.statistik.nacht ? 1 : 0) },
 ];

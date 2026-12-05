@@ -133,11 +133,20 @@ export const kontoSpielSpeichern = (daten: unknown, geaendert: number) =>
 export const kontoSpielEntfernen = () => hole<{ entfernt: boolean }>("/api/konto/spiel", undefined, { method: "DELETE" });
 
 // ---- Kiez-Besuche (0026, Opt-in) ----
-export interface SortimentEintrag { id: string; preis: number; handel?: boolean }
+export interface SortimentEintrag { id: string; preis: number; handel?: boolean; bestand?: number }
 export interface OeffentlicherKiez { id: string; haltName: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[] }
 export const kiezIch = () => hole<{ kiez: { id: string; gesperrt: boolean } | null; einnahmen: { summe: number; anzahl: number } }>("/api/kiez/ich");
 export const kiezVeroeffentlichen = (k: Omit<OeffentlicherKiez, "id">) => hole<{ id: string }>("/api/kiez", undefined, { method: "PUT", body: JSON.stringify(k) });
 export const kiezSchliessen = () => hole<{ geschlossen: boolean }>("/api/kiez", undefined, { method: "DELETE" });
 export const kiezeAmHalt = (halte: { lat: number; lon: number }[]) => post<{ kieze: OeffentlicherKiez[] }>("/api/kiez/am-halt", { halte });
-export const kiezKaufen = (kiez: string, produkt: string) => post<{ ok: true; preis: number; handel: boolean; haltName: string; lat: number; lon: number }>("/api/kiez/kauf", { kiez, produkt });
+export const kiezKaufen = (kiez: string, produkt: string, menge: 1 | 5 = 1) => post<{ ok: true; preis: number; menge: number; handel: boolean; haltName: string; lat: number; lon: number }>("/api/kiez/kauf", { kiez, produkt, ...(menge > 1 ? { menge } : {}) });
+export interface Merkmal { art: string; name: string | null; abstandM: number }
+export function umgebungLesen(lat: number, lon: number, signal?: AbortSignal) {
+  const [la, lo] = runde(lat, lon);
+  return hole<{ merkmale: Merkmal[] }>(`/api/umgebung?lat=${la}&lon=${lo}`, signal);
+}
 export const kiezAbholen = () => post<{ summe: number; anzahl: number; verkauft: Record<string, number> }>("/api/kiez/abholen", {});
+export const kiezMelden = (id: string) => post<{ ok: boolean }>(`/api/kiez/${id}/melden`, {});
+export interface KiezModeration { id: string; spitzname: string; haltName: string; gesperrt: boolean; grund: string | null; meldungen: number; aktualisiert: string }
+export const kiezModerationListe = () => hole<{ kieze: KiezModeration[] }>("/api/moderation/kieze");
+export const kiezModerieren = (id: string, aktion: "sperren" | "freigeben") => post<{ ok: boolean }>(`/api/moderation/kieze/${id}`, { aktion });

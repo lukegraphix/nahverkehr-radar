@@ -4,9 +4,9 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPITZNAME, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
-import { isoWoche, meilensteinWert, spielKaufen, useSpiel, wochenziele } from "./spiel.ts";
-import { HUETE, MEILENSTEINE, SELTENHEIT, type Hut } from "./hute.ts";
-import { SAISONS, saisonsAm } from "./wirtschaft.ts";
+import { isoWoche, meilensteinWert, spielKaufen, TAGESBONUS, tagesziele, tagKey, useSpiel, wochenziele } from "./spiel.ts";
+import { AUSSTATTUNG, HUETE, MEILENSTEINE, SELTENHEIT, type AusstattungsArt, type Hut } from "./hute.ts";
+import { PRODUKTE, SAISONS, SAMMELBUCH_BONUS, saisonsAm, sammelbar } from "./wirtschaft.ts";
 import { spielSyncText } from "./spielSync.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
@@ -65,51 +65,55 @@ function Schalter({ label, an, onChange }: { label: string; an: boolean; onChang
 
 const NUR_IN: Record<string, string> = { weihnachten: "Nur in der Weihnachtszeit", halloween: "Nur zu Halloween", ostern: "Nur zu Ostern", sommer: "Nur im Sommer", winter: "Nur im Winter", fruehling: "Nur im Frühling", herbst: "Nur im Herbst" };
 /** Hut-Vorschau: Kopf mit Hut (Kiez-Stil). */
-function HutBild({ hut }: { hut: Hut }) {
-  return <svg viewBox="4 -15 40 46" className="hut-bild" aria-hidden dangerouslySetInnerHTML={{ __html: `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>${hut.svg}` }} />;
+function HutBild({ hut, art = "hut" }: { hut: Hut; art?: AusstattungsArt }) {
+  const kopf = `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>`;
+  const inhalt = art === "hut" ? `${kopf}${hut.svg}` : art === "umhang" ? `${hut.svg}<rect x="15" y="29" width="18" height="21" rx="8" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.2"/>${kopf}` : hut.svg;
+  const box = art === "hut" ? "4 -15 40 46" : art === "umhang" ? "2 6 44 51" : "31 42 20 23";
+  return <svg viewBox={box} className="hut-bild" aria-hidden dangerouslySetInnerHTML={{ __html: inhalt }} />;
 }
 
 /** Inventar: Hüte (Laden, Saison, Auszeichnungen). Später Umhänge und Haustiere in eigenen Reitern. */
 function Inventar() {
   const a = useAussehen();
   const sp = useSpiel();
-  const [reiter, setReiter] = useState<"hut" | "umhang" | "tier">("hut");
+  const [reiter, setReiter] = useState<AusstattungsArt>("hut");
   const [meldung, setMeldung] = useState<string | null>(null);
   const saisons = saisonsAm(new Date());
   const besitzt = (h: Hut) => Boolean(sp.gekauft[h.id] || (h.meilenstein && sp.auszeichnungen[h.meilenstein]));
-  const sortiert = [...HUETE].sort((x, y) => Number(besitzt(y)) - Number(besitzt(x)));
+  const sortiert = [...AUSSTATTUNG[reiter]].sort((x, y) => Number(besitzt(y)) - Number(besitzt(x)));
+  const feld = reiter;
   return (
     <div className="ed-zeile inventar">
       <span className="ed-label">Inventar</span>
       <div className="ed-chips" role="tablist">
         <button role="tab" aria-selected={reiter === "hut"} className="ed-chip" aria-checked={reiter === "hut"} onClick={() => setReiter("hut")}>🎩 Hüte</button>
         <button role="tab" aria-selected={reiter === "umhang"} className="ed-chip" aria-checked={reiter === "umhang"} onClick={() => setReiter("umhang")}>🦸 Umhänge</button>
-        <button role="tab" aria-selected={reiter === "tier"} className="ed-chip" aria-checked={reiter === "tier"} onClick={() => setReiter("tier")}>🐾 Begleiter</button>
+        <button role="tab" aria-selected={reiter === "begleiter"} className="ed-chip" aria-checked={reiter === "begleiter"} onClick={() => setReiter("begleiter")}>🐾 Begleiter</button>
       </div>
-      {reiter !== "hut" ? <p className="klein leer">Kommt bald – sammelst du dann wie Hüte im Laden oder als Auszeichnung.</p> : <>
+      <>
         {meldung && <p className="klein warn" role="status">{meldung}</p>}
         <ul className="hut-liste">
           {sortiert.map((h) => {
             const hat = besitzt(h);
-            const auf = a.hut === h.id;
+            const auf = a[feld] === h.id;
             const m = h.meilenstein ? MEILENSTEINE.find((x) => x.id === h.meilenstein) : undefined;
             const saisonZu = h.saison && !saisons.includes(h.saison);
             const fehlt = (h.preis ?? 0) - sp.funken;
             return (
               <li key={h.id} className={`hut-karte${auf ? " auf" : ""}${hat ? "" : " zu"}`} style={{ borderColor: SELTENHEIT[h.seltenheit].farbe }}>
-                <HutBild hut={h} />
+                <HutBild hut={h} art={reiter} />
                 <strong>{h.name}</strong>
                 <span className="klein" style={{ color: SELTENHEIT[h.seltenheit].farbe }}>{SELTENHEIT[h.seltenheit].name}{h.saison ? ` · ${SAISONS[h.saison].name}` : ""}</span>
-                {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ hut: auf ? null : h.id })}>{auf ? "Abnehmen" : "Aufsetzen"}</button>
+                {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ [feld]: auf ? null : h.id })}>{auf ? (reiter === "begleiter" ? "Nach Hause" : "Abnehmen") : (reiter === "hut" ? "Aufsetzen" : reiter === "umhang" ? "Anziehen" : "Mitnehmen")}</button>
                   : m ? <span className="klein hut-ziel">🏅 {m.text}<br />{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
                   : saisonZu ? <span className="klein hut-ziel">{NUR_IN[h.saison!]}</span>
-                  : <button className="knopf kl-kaufen" disabled={fehlt > 0} onClick={() => { const f = spielKaufen(h.id, h.preis!); setMeldung(f); if (!f) aussehenSetzen({ hut: h.id }); }}>{fehlt > 0 ? `noch ${fehlt} ✦` : `${h.preis} ✦`}</button>}
+                  : <button className="knopf kl-kaufen" disabled={fehlt > 0} onClick={() => { const f = spielKaufen(h.id, h.preis!); setMeldung(f); if (!f) aussehenSetzen({ [feld]: h.id }); }}>{fehlt > 0 ? `noch ${fehlt} ✦` : `${h.preis} ✦`}</button>}
               </li>
             );
           })}
         </ul>
-        <p className="klein">Hüte sind reine Optik. Der Lichtschein um den Hut zeigt die Stufe deiner Funkenantenne. Besondere Hüte gibt es nur als Auszeichnung – nie im Laden.</p>
-      </>}
+        <p className="klein">Alles reine Optik. Der Lichtschein um den Hut zeigt die Stufe deiner Funkenantenne. Besondere Stücke gibt es nur als Auszeichnung – nie im Laden.</p>
+      </>
     </div>
   );
 }
@@ -128,8 +132,32 @@ function Spitzname() {
   );
 }
 
+const WO: Record<string, string> = { kino: "am Kino", stadion: "am Stadion", hochschule: "an Hochschulen", theater: "am Theater", markt: "am Markt", badestelle: "an Badestellen", zoo: "am Zoo", freizeitpark: "am Freizeitpark", sehenswuerdigkeit: "an Sehens­würdig­keiten" };
+const REGION: Record<string, string> = { leipzig: "aus Leipzig", dresden: "aus Dresden", berlin: "aus Berlin", hamburg: "aus Hamburg", kueste: "von der Küste", bayern: "aus Bayern", schwaben: "aus Schwaben", rheinland: "aus dem Rheinland", thueringen: "aus Thüringen", frankfurt: "aus Frankfurt" };
+/** Sammelbuch (0027): Spezialitäten und Andenken aus ganz Deutschland – beim ersten Mal +10 ✦. */
+function Sammelbuch() {
+  const sp = useSpiel();
+  const alle = PRODUKTE.filter(sammelbar);
+  const n = alle.filter((p) => sp.sammelbuch[p.id]).length;
+  return (
+    <>
+      <h3 className="pr-titel">Sammelbuch · {n}/{alle.length}</h3>
+      <p className="klein">Spezialitäten und Andenken aus Kiezen in ganz Deutschland. Jedes neue Stück bringt einmalig {SAMMELBUCH_BONUS} ✦.</p>
+      <ul className="sammelbuch">
+        {alle.map((p) => {
+          const e = sp.sammelbuch[p.id];
+          const wo = p.region ? REGION[p.region] ?? p.region : p.ort ? WO[p.ort] ?? "" : p.spezial ? "Haltestellen-Spezialität" : "";
+          return <li key={p.id} className={e ? "da" : ""} title={e ? `${p.name} – aus ${e.halt}` : `${p.name} – ${wo}`}>
+            <span aria-hidden>{e ? p.symbol : "?"}</span><span className="klein">{e ? p.name : wo}</span></li>;
+        })}
+      </ul>
+    </>
+  );
+}
+
 function Editor({ onFertig }: { onFertig: () => void }) {
   const a = useAussehen();
+  const sp = useSpiel();
   const s = (t: Partial<Aussehen>) => aussehenSetzen(t);
   return (
     <section className="editor" aria-label="Figur gestalten">
@@ -156,6 +184,7 @@ function Editor({ onFertig }: { onFertig: () => void }) {
           <Schalter label="Schal" an={a.schal} onChange={(b) => s({ schal: b })} />
           <Schalter label="Brille" an={a.brille} onChange={(b) => s({ brille: b })} />
           <Schalter label="Ohrringe" an={a.ohrringe} onChange={(b) => s({ ohrringe: b })} />
+          {sp.andenken.schal && <Schalter label="Fanschal" an={a.schal && a.schalMuster === "fan"} onChange={(b) => s(b ? { schal: true, schalMuster: "fan" } : { schalMuster: "uni" })} />}
         </div>
       </div>
       {a.schal && <Farben a={a} feld="schal" label="Farbe Schal" farben={AKZENT} wert={a.schalfarbe} onWahl={(i) => s({ schalfarbe: i })} />}
@@ -172,6 +201,9 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
   if (editor) return <Editor onFertig={() => setEditor(false)} />;
   if (kiez) return <KiezAnsicht onZurueck={() => setKiez(false)} />;
   const kw = isoWoche(new Date());
+  const heute = tagKey(new Date());
+  const tagZaehler = sp.tag?.datum === heute ? sp.tag.zaehler : {};
+  const tagErledigt = sp.tag?.datum === heute ? sp.tag.erledigt : [];
   const ziele = wochenziele(kw);
   const zaehler = sp.woche.kw === kw ? sp.woche.zaehler : {};
   const erledigt = sp.woche.kw === kw ? sp.woche.erledigt : [];
@@ -191,6 +223,20 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
           </span>
         </div>
       </div>
+      <h3 className="pr-titel">Heute{tagErledigt.length >= 3 ? " ✓" : ""}</h3>
+      <ul className="pr-ziele">
+        {tagesziele(heute).map((z) => {
+          const n = Math.min(z.ziel, tagZaehler[z.zaehler] ?? 0);
+          const fertig = tagErledigt.includes(z.id);
+          return (
+            <li key={z.id} className={fertig ? "fertig" : ""}>
+              <span>{fertig ? "✓ " : ""}{z.text}</span><span className="klein">{n}/{z.ziel} · +{z.funken} ✦</span>
+              <span className="pr-balken" aria-hidden><span style={{ width: `${(n / z.ziel) * 100}%` }} /></span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="klein">Alle drei geschafft: +{TAGESBONUS} ✦ extra. Morgen gibt es neue.</p>
       <h3 className="pr-titel">Wochenziele</h3>
       <ul className="pr-ziele">
         {ziele.map((z) => {
@@ -208,16 +254,18 @@ export function ProfilAnsicht({ onZurueck }: { onZurueck: () => void }) {
       <ul className="pr-auszeichnungen">
         {MEILENSTEINE.map((m) => {
           const da = Boolean(sp.auszeichnungen[m.id]);
-          const hut = HUETE.find((h) => h.meilenstein === m.id);
+          const art = (["hut", "umhang", "begleiter"] as const).find((x) => AUSSTATTUNG[x].some((h) => h.meilenstein === m.id)) ?? "hut";
+          const hut = AUSSTATTUNG[art].find((h) => h.meilenstein === m.id);
           return (
             <li key={m.id} className={da ? "da" : ""}>
-              {hut && <HutBild hut={hut} />}
+              {hut && <HutBild hut={hut} art={art} />}
               <span><strong>{da ? "🏅 " : ""}{m.name}</strong><span className="klein">{m.text}{hut ? ` · schaltet „${hut.name}“ frei` : ""}</span></span>
               <span className="klein">{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
             </li>
           );
         })}
       </ul>
+      <Sammelbuch />
       <h3 className="pr-titel">Stempelheft</h3>
       <p className="klein">{linien.length} Linien · {halte.length} Stationen – gesammelt mit begleiteten Fahrten.</p>
       {linien.length > 0 ? <div className="pr-linien">{linien.map((l) => <span key={`${l.vm}|${l.linie}|${l.betreiber}`} title={l.betreiber}><LinienMarke vm={l.vm} linie={l.linie} /></span>)}</div>

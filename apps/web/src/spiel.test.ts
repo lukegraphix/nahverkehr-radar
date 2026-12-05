@@ -11,7 +11,7 @@ describe("Spielregeln (Funken)", () => {
     const r = ereignis(LEER, ein("r1|0"), t);
     expect(r.gewinne.slice(0, 3).map((g) => g.plus)).toEqual([FUNKEN.fahrt, FUNKEN.neueStation, FUNKEN.neueLinie]);
     // weitere Gewinne nur aus Wochenzielen, die diese erste Fahrt schon erfüllt
-    expect(r.gewinne.slice(3).every((g) => /Wochenziel/.test(g.grund))).toBe(true);
+    expect(r.gewinne.slice(3).every((g) => /Wochenziel|Tagesaufgabe/.test(g.grund))).toBe(true);
     expect(r.stand.funken).toBe(r.gewinne.reduce((a, g) => a + g.plus, 0));
   });
   it("gleiche Fahrt zählt nur einmal, bekannte Station/Linie bringen nichts extra", () => {

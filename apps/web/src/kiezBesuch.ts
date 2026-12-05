@@ -38,15 +38,17 @@ export function kiezHeimat() {
 /** Handelsware, die gerade angeboten werden darf (im Rucksack, frisch, weit genug her). */
 export function handelErlaubt(s: Spielstand, heimat: { lat: number; lon: number } | null): string[] {
   const r = frischerRucksack(s.rucksack);
-  return Object.entries(r).filter(([id, w]) => PRODUKT_NACH_ID.has(id) && heimat && abstandM(w.herkunft, heimat) >= HANDEL.mindestKm * 1000).map(([id]) => id);
+  return Object.entries(r).filter(([id, w]) => PRODUKT_NACH_ID.has(id) && PRODUKT_NACH_ID.get(id)!.art !== "andenken" && heimat && abstandM(w.herkunft, heimat) >= HANDEL.mindestKm * 1000).map(([id]) => id);
 }
 
 /** Was öffentlich angeboten wird: eigenes Sortiment + (ab Markthalle) bis zu 2 Handelswaren. */
+export const ortsMerkmale = (h: { umgebung?: { merkmale: { art: string }[] } } | null | undefined) => [...new Set((h?.umgebung?.merkmale ?? []).map((m) => m.art))];
 export function oeffentlichesSortiment(s: Spielstand, heimat: ReturnType<typeof kiezHeimat>): SortimentEintrag[] {
   const stufe = standStufe(s.gekauft);
-  const eigen = sortiment(stufe, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat }).map((p) => ({ id: p.id, preis: p.preis }));
+  const r = frischerRucksack(s.rucksack);
+  const eigen = sortiment(stufe, { saisons: saisonsAm(new Date()), ortsMerkmale: ortsMerkmale(heimat), heimat }).map((p) => ({ id: p.id, preis: p.preis }));
   const erlaubt = new Set(handelErlaubt(s, heimat));
-  const handel = stufe >= 3 ? s.handel.filter((id) => erlaubt.has(id)).slice(0, HANDEL.plaetze).map((id) => ({ id, preis: handelsPreis(PRODUKT_NACH_ID.get(id)!), handel: true })) : [];
+  const handel = stufe >= 3 ? s.handel.filter((id) => erlaubt.has(id)).slice(0, HANDEL.plaetze).map((id) => ({ id, preis: handelsPreis(PRODUKT_NACH_ID.get(id)!), handel: true, bestand: r[id]?.anzahl ?? 0 })) : [];
   return [...eigen, ...handel.filter((h) => !eigen.some((e) => e.id === h.id))];
 }
 

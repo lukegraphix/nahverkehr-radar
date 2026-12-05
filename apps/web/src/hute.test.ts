@@ -62,10 +62,49 @@ describe("Handelsware (0026)", () => {
   it("nur Ware aus ≥ 50 km darf in die Markthalle, mit Aufschlag", () => {
     expect(handelErlaubt(s, heimat)).toEqual(["franzbroetchen"]);
     const so = oeffentlichesSortiment(s, heimat);
-    expect(so.find((x) => x.handel)).toEqual({ id: "franzbroetchen", preis: 5, handel: true });
+    expect(so.find((x) => x.handel)).toEqual({ id: "franzbroetchen", preis: 5, handel: true, bestand: 2 });
     expect(so.filter((x) => x.handel)).toHaveLength(1);
   });
   it("ohne Markthalle keine Handelsware", () => {
     expect(oeffentlichesSortiment({ ...s, gekauft: { "kiez.stand": { um: 1, preis: 1 } } }, heimat).some((x) => x.handel)).toBe(false);
+  });
+});
+
+import { tagesziele, TAGESBONUS } from "./spiel.ts";
+import { UMHAENGE, BEGLEITER } from "./hute.ts";
+describe("Warenwirtschaft, Dailys, Ausstattung (0027)", () => {
+  const hb = { haltName: "Hamburg Hbf", lat: 53.55, lon: 10.0 };
+  it("Andenken: einmal, verderben nie, ins Sammelbuch (+10); Essen in den Rucksack, Kiste = 5 Stück", () => {
+    let s = ereignis(LEER2, { art: "kiezkauf", kaufId: "k1", produkt: "schal", preis: 6, herkunft: hb }, new Date(), "g").stand;
+    expect(s.andenken.schal).toBeDefined();
+    expect(s.rucksack.schal).toBeUndefined();
+    expect(s.sammelbuch.schal).toBeDefined();
+    s = ereignis(s, { art: "kiezkauf", kaufId: "k2", produkt: "franzbroetchen", preis: 12, menge: 5, herkunft: hb }, new Date(), "g").stand;
+    expect(s.rucksack.franzbroetchen!.anzahl).toBe(5);
+    const { tagKey } = { tagKey: (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` };
+    const einkaufenHeute = tagesziele(tagKey(new Date())).some((t) => t.id === "t-besuch") ? 8 : 0;
+    expect(s.funken).toBe(10 + 10 - 6 - 12 + einkaufenHeute); // 2× Sammelbuch, Ausgaben, ggf. Tagesaufgabe „einkaufen“
+  });
+  it("Genießen: höchstens 2 Stärkungen gleichzeitig, verbraucht 1 Stück", () => {
+    let s = ereignis(LEER2, { art: "kiezkauf", kaufId: "k", produkt: "eis", preis: 3, menge: 5, herkunft: hb }, new Date(), "g").stand;
+    for (let i = 0; i < 3; i++) s = ereignis(s, { art: "geniessen", produkt: "eis" }, new Date(), "g").stand;
+    expect(s.rucksack.eis!.anzahl).toBe(3);
+    expect(s.staerkungen.filter((b) => b > Date.now())).toHaveLength(2);
+  });
+  it("Getränke verderben nach 3 Tagen, Süßes erst nach 21", async () => {
+    const { frischerRucksack } = await import("./spiel.ts");
+    const alt = Date.now() - 5 * 86_400_000;
+    const r = frischerRucksack({ tee: { anzahl: 1, um: alt, herkunft: hb }, lebkuchen: { anzahl: 1, um: alt, herkunft: hb } });
+    expect(Object.keys(r)).toEqual(["lebkuchen"]);
+  });
+  it("Tagesaufgaben: 3 je Tag, verschiedene Zähler, Bonus bei allen", () => {
+    const z = tagesziele("2026-12-05");
+    expect(z).toHaveLength(3);
+    expect(new Set(z.map((x) => x.zaehler)).size).toBe(3);
+    expect(TAGESBONUS).toBeGreaterThan(0);
+  });
+  it("Umhänge/Begleiter: Auszeichnungsstücke nie kaufbar", () => {
+    for (const h of [...UMHAENGE, ...BEGLEITER]) expect(h.meilenstein ? h.preis === null : (h.preis ?? 0) > 0).toBe(true);
+    expect(figurSvg(bereinigen({ umhang: "umhang.rot", begleiter: "begleiter.hund" }))).toContain("f-begleiter");
   });
 });

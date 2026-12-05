@@ -6,6 +6,7 @@
  *   radar-worker halte-import <stand> <gtfs.zip> --profil <gtfs-profil.json> [--quelle "gtfs.de de_full"] [--lizenz "CC BY 4.0"]
  *   radar-worker bahnsteige-import <stand> <bahnsteige.geojsonseq>
  *   radar-worker ueberwege-import <ueberwege.geojsonseq>
+ *   radar-worker umgebung-import <umgebung.geojsonseq>
  *   radar-worker aktivieren <stand>
  *   radar-worker aufraeumen
  *   radar-worker wecker            (Dauerbetrieb: Losgeh-Erinnerungen versenden)
@@ -21,6 +22,7 @@ import { aufraeumen as wachenAufraeumen, faelligeVersenden, liveVersenden, progn
 import * as webpush from "web-push";
 import { Konten } from "../../api/src/konten.ts";
 import { ueberwegeImportieren } from "./ueberwege.ts";
+import { umgebungImportieren } from "./umgebung.ts";
 import { KontoFahrten } from "../../api/src/kontofahrten.ts";
 import { KiezBesuche } from "../../api/src/kiezbesuch.ts";
 import { Meldungen } from "../../api/src/meldungen.ts";
@@ -74,6 +76,14 @@ async function main(): Promise<void> {
         const t0 = performance.now();
         const e = await bahnsteigeImportieren(db, name, datei);
         console.log(JSON.stringify({ stand: name, ...e, sekunden: Math.round((performance.now() - t0) / 1000) }));
+        break;
+      }
+      case "umgebung-import": {
+        if (!args[0]) throw new Error("Aufruf: umgebung-import <umgebung.geojsonseq>");
+        await migrieren(db);
+        const t = Date.now();
+        const e = await umgebungImportieren(db, args[0]);
+        console.log(JSON.stringify({ ...e, sekunden: Math.round((Date.now() - t) / 1000) }));
         break;
       }
       case "ueberwege-import": {

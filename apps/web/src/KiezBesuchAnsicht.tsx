@@ -4,12 +4,14 @@
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ApiFehler, kiezAbholen, kiezIch, kiezKaufen, type OeffentlicherKiez } from "./api.ts";
+import { ApiFehler, kiezAbholen, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } from "./api.ts";
 import { bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, standStufe } from "./kiez.ts";
-import { frischerRucksack, handelSetzen, HALTBAR_TAGE, spielEreignis, useSpiel } from "./spiel.ts";
+import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, spielEreignis, useSpiel } from "./spiel.ts";
 import { HANDEL, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
-import { saisonsAm } from "./wirtschaft.ts";
+import { GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
+
+export const WARENART: Record<Warenart, string> = { getraenk: "Getränk · 3 Tage frisch", essen: "Essen · 7 Tage frisch", suess: "Süßes · 21 Tage frisch", blumen: "Blumen · 4 Tage frisch", andenken: "Andenken · für immer" };
 import { useKonto } from "./konto.ts";
 import { useAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
@@ -18,17 +20,20 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
   const sp = useSpiel();
   const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
   const [laeuft, setLaeuft] = useState(false);
+  const [meldeFrage, setMeldeFrage] = useState(false);
   const teile = Object.fromEntries(kiez.teile.filter((t) => KIEZ.some((w) => w.id === t)).map((t) => [t, 1]));
   const produkte = kiez.sortiment.filter((e) => PRODUKT_NACH_ID.has(e.id));
   const std = new Date().getHours();
   const szene = kiezSzene(teile, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: { name: kiez.haltName, lat: kiez.lat, lon: kiez.lon } }, std >= 18 || std < 7,
     produkte.filter((p) => !p.handel).map((p) => PRODUKT_NACH_ID.get(p.id)!.symbol));
-  async function kaufen(id: string, preis: number) {
+  const markthalle = standStufe(sp.gekauft) >= 3;
+  async function kaufen(id: string, preis: number, menge: 1 | 5 = 1) {
     setLaeuft(true); setMeldung(null);
     try {
-      const r = await kiezKaufen(kiez.id, id);
-      spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
-      setMeldung({ text: `${PRODUKT_NACH_ID.get(id)!.symbol} gekauft – ${kiez.spitzname} freut sich. Liegt in deinem Rucksack.`, gut: true });
+      const r = await kiezKaufen(kiez.id, id, menge);
+      spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, menge: r.menge ?? menge, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
+      const p = PRODUKT_NACH_ID.get(id)!;
+      setMeldung({ text: `${p.symbol} gekauft – ${kiez.spitzname} freut sich. ${p.art === "andenken" ? "Gehört jetzt dir (Andenken verderben nie)." : menge > 1 ? `Kiste mit ${menge} Stück im Rucksack.` : "Liegt in deinem Rucksack."}`, gut: true });
     } catch (e) { setMeldung({ text: e instanceof ApiFehler ? e.message : "Kauf gerade nicht möglich", gut: false }); }
     finally { setLaeuft(false); }
   }
@@ -46,18 +51,30 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
           <ul className="kb-produkte">
             {produkte.map((e) => {
               const p = PRODUKT_NACH_ID.get(e.id)!;
+              const hat = p.art === "andenken" && Boolean(sp.andenken[e.id]);
+              const kiste = markthalle && p.art !== "andenken" && !e.handel;
+              const kistenPreis = e.preis * KISTE.preisFaktor;
+              const neu = sammelbar(p) && !sp.sammelbuch[e.id];
               return (
                 <li key={e.id}>
                   <span className="kb-symbol" aria-hidden>{p.symbol}</span>
-                  <span className="kl-text"><strong>{p.name}</strong>{e.handel && <span className="klein kl-saison">Importware</span>}</span>
-                  <button className="knopf kl-kaufen" disabled={laeuft || sp.funken < e.preis} onClick={() => void kaufen(e.id, e.preis)}>{sp.funken < e.preis ? `noch ${e.preis - sp.funken} ✦` : `Kaufen · ${e.preis} ✦`}</button>
+                  <span className="kl-text"><strong>{p.name}</strong>
+                    <span className="klein">{WARENART[p.art]}{e.handel ? ` · Importware · noch ${e.bestand ?? 0}` : ""}{neu ? ` · neu fürs Sammelbuch (+${SAMMELBUCH_BONUS} ✦)` : ""}</span></span>
+                  <span className="kb-knoepfe">
+                    {hat ? <span className="kl-fertig">✓ Hast du</span>
+                      : <button className="knopf kl-kaufen" disabled={laeuft || sp.funken < e.preis} onClick={() => void kaufen(e.id, e.preis)}>{sp.funken < e.preis ? `noch ${e.preis - sp.funken} ✦` : `Kaufen · ${e.preis} ✦`}</button>}
+                    {kiste && <button className="knopf" disabled={laeuft || sp.funken < kistenPreis} onClick={() => void kaufen(e.id, kistenPreis, 5)}>Kiste ×{KISTE.menge} · {kistenPreis} ✦</button>}
+                  </span>
                 </li>
               );
             })}
           </ul>
         )}
         {meldung && <p className={`klein${meldung.gut ? "" : " warn"}`} role="status">{meldung.text}</p>}
-        <p className="klein">Deine Funken gehen an {kiez.spitzname}. Gekauftes kannst du mit einer Markthalle in deinem Kiez weiterverkaufen, wenn es mindestens {HANDEL.mindestKm} km von dir entfernt gekauft wurde.</p>
+        <p className="klein kb-melden">{meldeFrage
+          ? <>Spitzname oder Kiez unpassend? <button className="knopf warn" onClick={() => { void kiezMelden(kiez.id).then(() => setMeldung({ text: "Danke – die Moderation schaut es sich an.", gut: true })).catch(() => {}); setMeldeFrage(false); }}>Melden</button> <button className="knopf" onClick={() => setMeldeFrage(false)}>Abbrechen</button></>
+          : <button className="link" onClick={() => setMeldeFrage(true)}>Kiez melden</button>}</p>
+        <p className="klein">Deine Funken gehen an {kiez.spitzname}. Essen und Getränke kannst du genießen (+{GENIESSEN.prozent} % Kiez-Einnahmen für 24 h) oder – mit einer Markthalle und ab {HANDEL.mindestKm} km Entfernung – weiterverkaufen, am günstigsten als Kiste. Andenken behältst du für immer.</p>
       </div>
     </div>,
     document.body,
@@ -73,13 +90,15 @@ export function KiezBesucheBereich() {
   const besuchbar = useBesuchbar();
   const [hinweis, setHinweis] = useState<string | null>(null);
   const [einnahmen, setEinnahmen] = useState<{ summe: number; anzahl: number } | null>(null);
+  const [gesperrt, setGesperrt] = useState(false);
   const [besuch, setBesuch] = useState<OeffentlicherKiez | null>(null);
   const angemeldet = Boolean(stand?.angemeldet);
-  useEffect(() => { if (angemeldet && offen) kiezIch().then((r) => setEinnahmen(r.einnahmen)).catch(() => {}); }, [angemeldet, offen]);
+  useEffect(() => { if (angemeldet && offen) kiezIch().then((r) => { setEinnahmen(r.einnahmen); setGesperrt(Boolean(r.kiez?.gesperrt)); }).catch(() => {}); }, [angemeldet, offen]);
   const heimat = kiezHeimat();
   const rucksack = Object.entries(frischerRucksack(sp.rucksack)).filter(([id]) => PRODUKT_NACH_ID.has(id));
   const erlaubt = new Set(handelErlaubt(sp, heimat));
   const markthalle = standStufe(sp.gekauft) >= 3;
+  const staerkungen = aktiveStaerkungen(sp).length;
   return (
     <>
       <h3 className="pr-titel">Besuche</h3>
@@ -94,6 +113,7 @@ export function KiezBesucheBereich() {
           }} /></div>
         </div>
         {(hinweis || fehler) && <p className="klein warn einst-hinweis" role="status">{hinweis ?? fehler}</p>}
+        {offen && gesperrt && <p className="klein warn einst-hinweis" role="status">Dein Kiez ist gerade für andere ausgeblendet (Meldungen oder Moderation). Bitte prüfe deinen Spitznamen – die Moderation gibt ihn danach wieder frei.</p>}
         {offen && (
           <div className="einst-zeile">
             <div className="einst-text"><span>Einnahmen von Besuchern</span><span className="klein">{einnahmen ? (einnahmen.anzahl ? `${einnahmen.anzahl} ${einnahmen.anzahl === 1 ? "Verkauf" : "Verkäufe"} · ${einnahmen.summe} ✦` : "Noch keine neuen Verkäufe") : "…"} · höchstens 40 ✦ am Tag</span></div>
@@ -111,21 +131,25 @@ export function KiezBesucheBereich() {
         ))}</ul>
         <p className="klein">Besuchbar bis 24 h nach dem Vorbeifahren.</p>
       </>}
-      <h3 className="pr-titel">Rucksack</h3>
+      <h3 className="pr-titel">Rucksack{staerkungen ? ` · 😋 gestärkt +${staerkungen * GENIESSEN.prozent} %` : ""}</h3>
       {rucksack.length === 0 ? <p className="klein leer">Leer – kaufe unterwegs in anderen Kiezen ein.</p> : (
         <ul className="kb-produkte">
           {rucksack.map(([id, w]) => {
             const p = PRODUKT_NACH_ID.get(id)!;
-            const tage = Math.max(1, Math.ceil(HALTBAR_TAGE - (Date.now() - w.um) / 86_400_000));
+            const tage = Math.max(1, Math.ceil(haltbarkeit(id) - (Date.now() - w.um) / 86_400_000));
             const darf = erlaubt.has(id);
             const an = sp.handel.includes(id);
             return (
               <li key={id}>
                 <span className="kb-symbol" aria-hidden>{p.symbol}</span>
                 <span className="kl-text"><strong>{w.anzahl}× {p.name}</strong><span className="klein">aus {w.herkunft.haltName} · noch {tage} {tage === 1 ? "Tag" : "Tage"} frisch</span></span>
-                {markthalle && darf ? <button className={`knopf${an ? " kl-kaufen" : ""}`} aria-pressed={an} disabled={!an && sp.handel.length >= HANDEL.plaetze}
-                    onClick={() => handelSetzen(an ? sp.handel.filter((x) => x !== id) : [...sp.handel, id])}>{an ? `Im Stand · ${handelsPreis(p)} ✦` : "Anbieten"}</button>
-                  : <span className="klein">{markthalle ? `unter ${HANDEL.mindestKm} km` : "Markthalle nötig"}</span>}
+                <span className="kb-knoepfe">
+                  <button className="knopf" disabled={staerkungen >= GENIESSEN.maxAktiv} title={staerkungen >= GENIESSEN.maxAktiv ? "Schon zweimal gestärkt" : undefined}
+                    onClick={() => spielEreignis({ art: "geniessen", produkt: id })}>{p.art === "blumen" ? "Aufstellen" : "Genießen"}</button>
+                  {markthalle && darf ? <button className={`knopf${an ? " kl-kaufen" : ""}`} aria-pressed={an} disabled={!an && sp.handel.length >= HANDEL.plaetze}
+                      onClick={() => handelSetzen(an ? sp.handel.filter((x) => x !== id) : [...sp.handel, id])}>{an ? `Im Stand · ${handelsPreis(p)} ✦` : "Anbieten"}</button>
+                    : <span className="klein">{markthalle ? `Handel ab ${HANDEL.mindestKm} km` : "Handel mit Markthalle"}</span>}
+                </span>
               </li>
             );
           })}

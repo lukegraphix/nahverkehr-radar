@@ -83,14 +83,21 @@ export const KIEZ_PLAETZE: KiezPlatz[] = [
 export const PLATZ_FAKTOR = new Map(KIEZ_PLAETZE.map((p) => [p.id, p.faktor]));
 
 /** Kontext für Einkommen: Verkehr am Heimathalt (Abfahrten/Stunde), Ortsmerkmale (z. B. „kino“), Region, Saisons. */
-export interface KiezKontext { abfahrtenProStunde: number | null; ortsMerkmale: string[]; saisons: SaisonId[]; heimat?: { name: string; lat: number; lon: number } | null }
+export interface KiezKontext { abfahrtenProStunde: number | null; ortsMerkmale: string[]; saisons: SaisonId[]; heimat?: { name: string; lat: number; lon: number } | null;
+  /** Genießen (0027): +5 % je aktiver Stärkung, höchstens +10 % – zusätzlich zum Wohlfühl-Deckel */
+  staerkungProzent?: number }
 
 /** Viel Verkehr am Heimathalt = mehr Kundschaft (0,8 … 1,2). */
 export const verkehrsFaktor = (abf: number | null) => (abf === null ? 1 : 0.8 + 0.4 * Math.min(1, Math.max(0, abf) / 20));
 
 // ---------- Stand-Produkte / Sortiment ----------
+/** Warenart bestimmt Haltbarkeit und Nutzen (0027). Andenken verderben nie, man hat jedes nur einmal. */
+export type Warenart = "getraenk" | "essen" | "suess" | "blumen" | "andenken";
+export const HALTBAR_TAGE_JE_ART: Record<Warenart, number | null> = { getraenk: 3, essen: 7, suess: 21, blumen: 4, andenken: null };
 export interface Produkt {
-  id: string; name: string; symbol: string;
+  id: string; name: string; symbol: string; art: Warenart;
+  /** Andenken, das die Figur tragen kann (Editor) */
+  tragbar?: "schal";
   /** Bedingung: Saison, Ortsmerkmal (OSM-Umgebung) oder Region */
   saison?: SaisonId; ort?: string; region?: string;
   /** Spezialität: nur ab Stand-Stufe 2 */
@@ -100,46 +107,51 @@ export interface Produkt {
 /** Höchster Rang zuerst. Erweiterbar: einfach Einträge ergänzen. */
 export const PRODUKTE: Produkt[] = [
   // Umgebung (ab Stufe 3, Daten aus OpenStreetMap am Heimathalt)
-  { id: "popcorn", name: "Popcorn", symbol: "🍿", ort: "kino", faktor: 1.3, rang: 30, preis: 4 },
-  { id: "kinokarte", name: "Kinokarten", symbol: "🎟️", ort: "kino", faktor: 1.2, rang: 29, preis: 6 },
-  { id: "brezel", name: "Stadion-Brezeln", symbol: "🥨", ort: "stadion", faktor: 1.3, rang: 30, preis: 4 },
-  { id: "schal", name: "Fanschals", symbol: "🧣", ort: "stadion", faktor: 1.2, rang: 29, preis: 6 },
-  { id: "kaffee", name: "Kaffee to go", symbol: "☕", ort: "hochschule", faktor: 1.2, rang: 25, preis: 3 },
-  { id: "eis-zoo", name: "Tiereis", symbol: "🐘", ort: "zoo", faktor: 1.2, rang: 25, preis: 4 },
-  { id: "postkarte", name: "Postkarten", symbol: "💌", ort: "sehenswuerdigkeit", faktor: 1.15, rang: 24, preis: 3 },
-  { id: "sonnencreme", name: "Sonnencreme", symbol: "🧴", ort: "badestelle", faktor: 1.15, rang: 24, preis: 3, saison: "sommer" },
+  { id: "popcorn", name: "Popcorn", symbol: "🍿", art: "suess", ort: "kino", faktor: 1.3, rang: 30, preis: 4 },
+  { id: "kinokarte", name: "Filmplakat", symbol: "🎬", art: "andenken", ort: "kino", faktor: 1.2, rang: 29, preis: 6 },
+  { id: "brezel", name: "Stadion-Brezeln", symbol: "🥨", art: "essen", ort: "stadion", faktor: 1.3, rang: 30, preis: 4 },
+  { id: "schal", name: "Fanschal", symbol: "🧣", art: "andenken", tragbar: "schal", ort: "stadion", faktor: 1.2, rang: 29, preis: 6 },
+  { id: "kaffee", name: "Kaffee to go", symbol: "☕", art: "getraenk", ort: "hochschule", faktor: 1.2, rang: 25, preis: 3 },
+  { id: "eis-zoo", name: "Tiereis", symbol: "🐘", art: "suess", ort: "zoo", faktor: 1.2, rang: 25, preis: 4 },
+  { id: "postkarte", name: "Postkarten", symbol: "💌", art: "andenken", ort: "sehenswuerdigkeit", faktor: 1.15, rang: 24, preis: 3 },
+  { id: "badeente", name: "Badeente", symbol: "🦆", art: "andenken", ort: "badestelle", faktor: 1.15, rang: 24, preis: 4 },
+  { id: "wassereis", name: "Wassereis", symbol: "🍧", art: "suess", ort: "badestelle", faktor: 1.2, rang: 26, preis: 2, saison: "sommer" },
+  { id: "pausenbrezel", name: "Pausenbrezel", symbol: "🥨", art: "essen", ort: "theater", faktor: 1.15, rang: 23, preis: 3 },
+  { id: "programmheft", name: "Programmheft", symbol: "🎭", art: "andenken", ort: "theater", faktor: 1.1, rang: 22, preis: 4 },
+  { id: "obst", name: "Frisches Obst", symbol: "🍏", art: "essen", ort: "markt", faktor: 1.15, rang: 23, preis: 2 },
+  { id: "luftballon", name: "Luftballon", symbol: "🎈", art: "andenken", ort: "freizeitpark", faktor: 1.2, rang: 26, preis: 3 },
   // Feste
-  { id: "lebkuchen", name: "Lebkuchen & Kinderpunsch", symbol: "🍪", saison: "weihnachten", faktor: 1.25, rang: 20, preis: 3 },
-  { id: "bratapfel", name: "Bratäpfel", symbol: "🍎", saison: "weihnachten", faktor: 1.2, rang: 19, preis: 3 },
-  { id: "kuerbis", name: "Kürbissuppe", symbol: "🎃", saison: "halloween", faktor: 1.2, rang: 20, preis: 3 },
-  { id: "gruselbonbon", name: "Gruselbonbons", symbol: "🍬", saison: "halloween", faktor: 1.15, rang: 19, preis: 2 },
-  { id: "schokohase", name: "Schokohasen", symbol: "🐰", saison: "ostern", faktor: 1.2, rang: 20, preis: 3 },
-  { id: "bunteeier", name: "Bunte Eier", symbol: "🥚", saison: "ostern", faktor: 1.1, rang: 19, preis: 2 },
+  { id: "lebkuchen", name: "Lebkuchen & Kinderpunsch", symbol: "🍪", art: "suess", saison: "weihnachten", faktor: 1.25, rang: 20, preis: 3 },
+  { id: "bratapfel", name: "Bratäpfel", symbol: "🍎", art: "essen", saison: "weihnachten", faktor: 1.2, rang: 19, preis: 3 },
+  { id: "kuerbis", name: "Kürbissuppe", symbol: "🎃", art: "essen", saison: "halloween", faktor: 1.2, rang: 20, preis: 3 },
+  { id: "gruselbonbon", name: "Gruselbonbons", symbol: "🍬", art: "suess", saison: "halloween", faktor: 1.15, rang: 19, preis: 2 },
+  { id: "schokohase", name: "Schokohasen", symbol: "🐰", art: "suess", saison: "ostern", faktor: 1.2, rang: 20, preis: 3 },
+  { id: "bunteeier", name: "Bunte Eier", symbol: "🥚", art: "essen", saison: "ostern", faktor: 1.1, rang: 19, preis: 2 },
   // Jahreszeiten
-  { id: "eis", name: "Eis", symbol: "🍦", saison: "sommer", faktor: 1.2, rang: 10, preis: 3 },
-  { id: "limo", name: "Limonade", symbol: "🍋", saison: "sommer", faktor: 1.1, rang: 9, preis: 2 },
-  { id: "maronen", name: "Heiße Maronen", symbol: "🌰", saison: "herbst", faktor: 1, rang: 10, preis: 2 },
-  { id: "apfelmost", name: "Apfelsaft frisch gepresst", symbol: "🧃", saison: "herbst", faktor: 1, rang: 9, preis: 2 },
-  { id: "tee", name: "Heißer Tee", symbol: "🍵", saison: "winter", faktor: 1, rang: 10, preis: 2 },
-  { id: "suppe", name: "Kartoffelsuppe", symbol: "🥣", saison: "winter", faktor: 1, rang: 9, preis: 3 },
-  { id: "blumen", name: "Blumen", symbol: "💐", saison: "fruehling", faktor: 1, rang: 10, preis: 3 },
-  { id: "erdbeeren", name: "Erdbeeren", symbol: "🍓", saison: "fruehling", faktor: 1, rang: 9, preis: 3 },
-  { id: "wasser", name: "Wasser", symbol: "💧", faktor: 0.9, rang: 0, preis: 1 },
+  { id: "eis", name: "Eis", symbol: "🍦", art: "suess", saison: "sommer", faktor: 1.2, rang: 10, preis: 3 },
+  { id: "limo", name: "Limonade", symbol: "🍋", art: "getraenk", saison: "sommer", faktor: 1.1, rang: 9, preis: 2 },
+  { id: "maronen", name: "Heiße Maronen", symbol: "🌰", art: "essen", saison: "herbst", faktor: 1, rang: 10, preis: 2 },
+  { id: "apfelmost", name: "Apfelsaft frisch gepresst", symbol: "🧃", art: "getraenk", saison: "herbst", faktor: 1, rang: 9, preis: 2 },
+  { id: "tee", name: "Heißer Tee", symbol: "🍵", art: "getraenk", saison: "winter", faktor: 1, rang: 10, preis: 2 },
+  { id: "suppe", name: "Kartoffelsuppe", symbol: "🥣", art: "essen", saison: "winter", faktor: 1, rang: 9, preis: 3 },
+  { id: "blumen", name: "Blumen", symbol: "💐", art: "blumen", saison: "fruehling", faktor: 1, rang: 10, preis: 3 },
+  { id: "erdbeeren", name: "Erdbeeren", symbol: "🍓", art: "essen", saison: "fruehling", faktor: 1, rang: 9, preis: 3 },
+  { id: "wasser", name: "Wasser", symbol: "💧", art: "getraenk", faktor: 0.9, rang: 0, preis: 1 },
   // Regionale Spezialitäten (ab Stufe 2) – je Haltestelle eine
-  { id: "lerche", name: "Leipziger Lerchen", symbol: "🥧", region: "leipzig", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
-  { id: "eierschecke", name: "Eierschecke", symbol: "🍰", region: "dresden", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
-  { id: "pfannkuchen", name: "Pfannkuchen", symbol: "🍩", region: "berlin", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
-  { id: "franzbroetchen", name: "Franzbrötchen", symbol: "🥐", region: "hamburg", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
-  { id: "fischbroetchen", name: "Fischbrötchen", symbol: "🐟", region: "kueste", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
-  { id: "brezn", name: "Brezn", symbol: "🥨", region: "bayern", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
-  { id: "maultaschen", name: "Maultaschen", symbol: "🥟", region: "schwaben", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
-  { id: "reibekuchen", name: "Reibekuchen", symbol: "🥔", region: "rheinland", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
-  { id: "bratwurst", name: "Thüringer Rostbratwurst (auch vegan)", symbol: "🌭", region: "thueringen", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
-  { id: "handkaes", name: "Frankfurter Kranz", symbol: "🎂", region: "frankfurt", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
-  { id: "waffeln", name: "Waffeln", symbol: "🧇", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
-  { id: "crepes", name: "Crêpes", symbol: "🥞", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
-  { id: "zuckerwatte", name: "Zuckerwatte", symbol: "🍭", spezial: true, faktor: 1.15, rang: 5, preis: 2 },
-  { id: "kartoffelpuffer", name: "Kartoffelpuffer", symbol: "🥔", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
+  { id: "lerche", name: "Leipziger Lerchen", symbol: "🥧", art: "suess", region: "leipzig", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "eierschecke", name: "Eierschecke", symbol: "🍰", art: "suess", region: "dresden", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "pfannkuchen", name: "Pfannkuchen", symbol: "🍩", art: "suess", region: "berlin", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "franzbroetchen", name: "Franzbrötchen", symbol: "🥐", art: "suess", region: "hamburg", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "fischbroetchen", name: "Fischbrötchen", symbol: "🐟", art: "essen", region: "kueste", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "brezn", name: "Brezn", symbol: "🥨", art: "essen", region: "bayern", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "maultaschen", name: "Maultaschen", symbol: "🥟", art: "essen", region: "schwaben", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "reibekuchen", name: "Reibekuchen", symbol: "🥔", art: "essen", region: "rheinland", spezial: true, faktor: 1.25, rang: 15, preis: 3 },
+  { id: "bratwurst", name: "Thüringer Rostbratwurst (auch vegan)", symbol: "🌭", art: "essen", region: "thueringen", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "handkaes", name: "Frankfurter Kranz", symbol: "🎂", art: "suess", region: "frankfurt", spezial: true, faktor: 1.25, rang: 15, preis: 4 },
+  { id: "waffeln", name: "Waffeln", symbol: "🧇", art: "suess", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
+  { id: "crepes", name: "Crêpes", symbol: "🥞", art: "suess", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
+  { id: "zuckerwatte", name: "Zuckerwatte", symbol: "🍭", art: "suess", spezial: true, faktor: 1.15, rang: 5, preis: 2 },
+  { id: "kartoffelpuffer", name: "Kartoffelpuffer", symbol: "🥔", art: "essen", spezial: true, faktor: 1.15, rang: 5, preis: 3 },
 ];
 
 /** Grobe Regionen über Stadtmittelpunkte (Umkreis in km) – reicht für eine Spezialität. Erweiterbar. */
@@ -201,7 +213,7 @@ export function einkommenDetails(posten: { effekt: Effekt; platzFaktor: number }
     if (e.art === "wohlfuehl") wohl += e.prozent;
   }
   const wohlfuehl = Math.min(WOHLFUEHL_MAX, wohl);
-  const roh = teile.reduce((a, t) => a + t.wert, 0) * (1 + wohlfuehl / 100);
+  const roh = teile.reduce((a, t) => a + t.wert, 0) * (1 + (wohlfuehl + Math.min(10, k.staerkungProzent ?? 0)) / 100);
   return { proTag: Math.min(KASSE.deckelProTag, Math.round(roh * 10) / 10), teile, wohlfuehl };
 }
 export function einkommenProTag(effekte: Effekt[], k: KiezKontext): number {
@@ -265,3 +277,13 @@ export function fundePruefen(orte: FundOrt[], pos: { lat: number; lon: number },
   const r = fundRadius(stufe);
   return orte.filter((o) => !schon.includes(o.key) && abstandM(o, pos) <= r);
 }
+
+// ---------- Warenwirtschaft (0027) ----------
+/** Kiste zum Weiterverkaufen: 5 Stück zum Preis von 4 (nur mit Markthalle, keine Andenken). */
+export const KISTE = { menge: 5, preisFaktor: 4 } as const;
+export const GENIESSEN = { prozent: 5, stunden: 24, maxAktiv: 2 } as const;
+/** Erstes Mal eine Spezialität/ein Andenken: Eintrag ins Sammelbuch + Bonus. */
+export const SAMMELBUCH_BONUS = 10;
+export const haltbarTage = (p: Pick<Produkt, "art">) => HALTBAR_TAGE_JE_ART[p.art];
+/** Zählt fürs Sammelbuch: regionale/feste Spezialitäten, Umgebungsprodukte und Andenken. */
+export const sammelbar = (p: Produkt) => Boolean(p.spezial || p.ort || p.region || p.art === "andenken");

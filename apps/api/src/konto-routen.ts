@@ -13,6 +13,7 @@ import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 import { SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
 import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
+import type { Umgebung } from "./umgebung.ts";
 
 export interface KontoDeps {
   konten: Konten;
@@ -20,6 +21,7 @@ export interface KontoDeps {
   kontoFahrten?: KontoFahrten;
   kontoSpiel?: KontoSpiel;
   kiezBesuche?: KiezBesuche;
+  umgebung?: Umgebung;
   mail: MailSender | null;
   zugang: "invite" | "offen";
   appOrigin: string | null;
@@ -174,6 +176,17 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     });
   }
 
+  // ---- Umgebung des Heimathalts (0027): Position auf ~100 m gerundet ----
+  if (d.umgebung) {
+    const um = d.umgebung;
+    app.get("/api/umgebung", async (req, reply) => {
+      const p = z.object({ lat: z.coerce.number().min(47).max(55.2), lon: z.coerce.number().min(5.5).max(15.2) }).safeParse(req.query);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "lat und lon in Deutschland angeben"));
+      reply.header("cache-control", "private, max-age=86400");
+      return { merkmale: await um.um(Math.round(p.data.lat * 1000) / 1000, Math.round(p.data.lon * 1000) / 1000) };
+    });
+  }
+
   // ---- Kiez-Besuche (0026, Opt-in) ----
   if (d.kiezBesuche) {
     const kb = d.kiezBesuche;
@@ -184,7 +197,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       spitzname: z.string().trim().regex(SPITZNAME),
       figur: z.record(z.string(), z.unknown()),
       teile: z.array(z.string().regex(/^kiez\.[a-z0-9.]{1,30}$/)).max(KIEZ_GRENZEN.maxTeile),
-      sortiment: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,30}$/), preis: z.number().int().min(1).max(10), handel: z.boolean().optional() }).strict()).max(KIEZ_GRENZEN.maxProdukte),
+      sortiment: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,30}$/), preis: z.number().int().min(1).max(10), handel: z.boolean().optional(), bestand: z.number().int().min(0).max(20).optional() }).strict()).max(KIEZ_GRENZEN.maxProdukte),
     }).strict();
     app.get("/api/kiez/ich", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
@@ -213,11 +226,29 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     });
     app.post("/api/kiez/kauf", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
-      const p = z.object({ kiez: z.uuid(), produkt: z.string().regex(/^[a-z0-9-]{1,30}$/) }).strict().safeParse(req.body);
+      const p = z.object({ kiez: z.uuid(), produkt: z.string().regex(/^[a-z0-9-]{1,30}$/), menge: z.union([z.literal(1), z.literal(5)]).optional() }).strict().safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kauf ungültig"));
-      const r = await kb.kaufen(k.id, p.data.kiez, p.data.produkt);
+      const r = await kb.kaufen(k.id, p.data.kiez, p.data.produkt, p.data.menge ?? 1);
       if (!r.ok) return reply.code(409).send(fehler("ungueltige_anfrage", r.grund));
       return r;
+    });
+    app.post<{ Params: { id: string } }>("/api/kiez/:id/melden", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kiez ungültig"));
+      return { ok: await kb.melden(k.id, req.params.id) };
+    });
+    app.get("/api/moderation/kieze", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (k.rolle !== "moderator" && k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+      reply.header("cache-control", "private, no-store");
+      return { kieze: await kb.moderationsListe() };
+    });
+    app.post<{ Params: { id: string } }>("/api/moderation/kieze/:id", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (k.rolle !== "moderator" && k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+      const p = z.object({ aktion: z.enum(["sperren", "freigeben"]) }).strict().safeParse(req.body);
+      if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "aktion: sperren oder freigeben"));
+      return { ok: await kb.moderieren(req.params.id, p.data.aktion) };
     });
     app.post("/api/kiez/abholen", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;

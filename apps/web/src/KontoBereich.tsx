@@ -3,7 +3,7 @@
  * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { abmelden, antworten, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, kontoSpielEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
+import { abmelden, antworten, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, kontoSpielEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, kiezModerationListe, kiezModerieren, type KiezModeration, type ModerationsEintrag } from "./api.ts";
 import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
 import { KAT_NAME } from "./Meldungen.tsx";
 import { Logo } from "./Logo.tsx";
@@ -225,6 +225,28 @@ function AntwortFeld({ id, onFertig }: { id: string; onFertig: () => void }) {
   );
 }
 
+/** Kieze moderieren (0027): gemeldete/gesperrte zuerst; Sperren blendet sofort aus. */
+function KiezModerationListe() {
+  const [liste, setListe] = useState<KiezModeration[] | null>(null);
+  const laden = () => kiezModerationListe().then((r) => setListe(r.kieze)).catch(() => setListe([]));
+  useEffect(() => { void laden(); }, []);
+  return (
+    <>
+      <h2>Geöffnete Kieze</h2>
+      <p className="klein">Spitzname, Haltestelle und Meldungen. Ab 3 Meldungen wird ein Kiez automatisch ausgeblendet. Freigeben löscht die Meldungen.</p>
+      {liste?.length === 0 && <p className="leer">Keine geöffneten Kieze.</p>}
+      <ul className="mod-liste">
+        {liste?.map((k) => (
+          <li key={k.id} className={k.gesperrt ? "ausgeblendet" : ""}>
+            <div><strong>{k.spitzname}</strong><span className="klein">{k.haltName} · {k.meldungen} {k.meldungen === 1 ? "Meldung" : "Meldungen"}{k.gesperrt ? ` · ausgeblendet (${k.grund ?? "Moderation"})` : ""}</span></div>
+            <span className="mod-knoepfe"><button className={`knopf${k.gesperrt ? "" : " warn"}`} onClick={async () => { await kiezModerieren(k.id, k.gesperrt ? "freigeben" : "sperren").catch(() => {}); void laden(); }}>{k.gesperrt ? "Freigeben" : "Ausblenden"}</button></span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const { stand } = useKonto();
   const rolle = stand?.konto?.rolle ?? "nutzer";
@@ -257,6 +279,7 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
           </li>
         ))}
       </ul>
+      {darfModerieren && <KiezModerationListe />}
     </section>
   );
 }
