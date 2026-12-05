@@ -1,7 +1,7 @@
 /** Abbildung MOTIS-Verbindungen -> Vertrag "Reise" inkl. Umstiegsbewertung (Paket 3). Ohne I/O. */
 import { createHash } from "node:crypto";
 import {
-  verkehrsmittelAus, type Abschnitt, type FahrzeugAbschnitt, type Ort, type Reise, type Umstieg, type Verkehrsmittel,
+  anzeigeName, verkehrsmittelAus, type Abschnitt, type FahrzeugAbschnitt, type Ort, type Reise, type Umstieg, type Verkehrsmittel,
 } from "@radar/contracts";
 import { ohneStichwege, zeitwert, type SteigLookup } from "./abbildung.ts";
 import { verlaufBereinigen } from "./geometrie.ts";
@@ -104,13 +104,13 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
     if (l.mode === "WALK" || !l.tripId) {
       return {
         art: "fuss",
-        von: { name: l.from.name, lat: l.from.lat, lon: l.from.lon },
-        nach: { name: l.to.name, lat: l.to.lat, lon: l.to.lon },
+        von: { name: anzeigeName(l.from.name), lat: l.from.lat, lon: l.from.lon },
+        nach: { name: anzeigeName(l.to.name), lat: l.to.lat, lon: l.to.lon },
         start: l.startTime, ende: l.endTime,
         dauerMin: Math.max(1, Math.round(l.duration / 60)),
         distanzM: Math.round(l.distance ?? 0),
         verlauf: { polyline: l.legGeometry.points, praezision: l.legGeometry.precision },
-        anweisungen: anweisungen(l.steps, l.to.name),
+        anweisungen: anweisungen(l.steps, anzeigeName(l.to.name)),
       };
     }
     const linie = l.routeShortName || l.displayName || "";
@@ -125,17 +125,17 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
       fahrtId: l.tripId,
       linie,
       verkehrsmittel: vm,
-      richtung: l.headsign ?? l.to.name,
+      richtung: anzeigeName(l.headsign ?? l.to.name),
       betreiber: l.agencyName ?? "",
       einstieg: {
-        haltId: l.from.parentId ?? l.from.stopId ?? "", name: l.from.name, lat: l.from.lat, lon: l.from.lon,
+        haltId: l.from.parentId ?? l.from.stopId ?? "", name: anzeigeName(l.from.name), lat: l.from.lat, lon: l.from.lon,
         steig: l.from.track ?? steig(l.from.stopId ?? ""), zeit: zeitwert(l.scheduledStartTime, l.startTime, echt, jetzt),
       },
       ausstieg: {
-        haltId: l.to.parentId ?? l.to.stopId ?? "", name: l.to.name, lat: l.to.lat, lon: l.to.lon,
+        haltId: l.to.parentId ?? l.to.stopId ?? "", name: anzeigeName(l.to.name), lat: l.to.lat, lon: l.to.lon,
         steig: l.to.track ?? steig(l.to.stopId ?? ""), zeit: zeitwert(l.scheduledEndTime, l.endTime, echt, jetzt),
       },
-      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null })),
+      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: anzeigeName(p.name), lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null })),
       ausfall: Boolean(l.cancelled),
       verlauf: { polyline: bereinigt.polyline, praezision: l.legGeometry.precision, herkunft: geroutet ? "geroutet" : "schematisch" },
     };
@@ -207,7 +207,7 @@ interface MotisGeo { type: string; id?: string; name: string; lat: number; lon: 
 export function ortAus(g: MotisGeo): Ort {
   const typ = g.type === "STOP" ? "halt" : g.type === "ADDRESS" ? "adresse" : "ort";
   const stadt = g.areas?.find((a) => a.default)?.name ?? g.areas?.filter((a) => a.adminLevel >= 6 && a.adminLevel <= 8).at(-1)?.name ?? null;
-  const name = typ === "adresse" && g.street ? `${g.street}${g.houseNumber ? ` ${g.houseNumber}` : ""}` : g.name;
+  const name = typ === "adresse" && g.street ? `${g.street}${g.houseNumber ? ` ${g.houseNumber}` : ""}` : anzeigeName(g.name);
   return {
     typ, haltId: typ === "halt" ? g.id ?? null : null, name, zusatz: stadt && !name.includes(stadt) ? stadt : null,
     lat: g.lat, lon: g.lon,
@@ -231,7 +231,7 @@ export function fahrzeugAus(t: MotisMapTrip): FahrzeugAbschnitt | null {
   const vm = verkehrsmittelAus(t.mode, linie);
   return {
     fahrtId: trip.tripId, linie, verkehrsmittel: vm,
-    von: { name: t.from.name, lat: t.from.lat, lon: t.from.lon }, nach: { name: t.to.name, lat: t.to.lat, lon: t.to.lon },
+    von: { name: anzeigeName(t.from.name), lat: t.from.lat, lon: t.from.lon }, nach: { name: anzeigeName(t.to.name), lat: t.to.lat, lon: t.to.lon },
     abfahrt: t.departure, ankunft: t.arrival, typ: t.realTime ? "prognose" : "soll", polyline: verlaufBereinigen(t.polyline, 5, ohneStichwege(vm), [[t.from.lon, t.from.lat], [t.to.lon, t.to.lat]]).polyline, praezision: 5,
   };
 }

@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { haltSchluessel, type Halt, type Steig, type Verkehrsmittel } from "@radar/contracts";
+import { anzeigeName, haltSchluessel, type Halt, type Steig, type Verkehrsmittel } from "@radar/contracts";
 
 export interface AktiverStand { name: string; prefix: string; gueltigBis: string; feedQuelle: string; feedLizenz: string }
 
@@ -29,7 +29,7 @@ export class HalteIndex {
     return {
       id: prefix + z.stop_id,
       schluessel: haltSchluessel(z.name, z.lat, z.lon),
-      name: z.name,
+      name: anzeigeName(z.name),
       lat: z.lat,
       lon: z.lon,
       verkehrsmittel: z.modi,

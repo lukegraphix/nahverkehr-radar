@@ -1,5 +1,5 @@
 /** Reine Abbildung Router-Antwort -> Vertrag. Ohne I/O, damit sie mit synthetischen Beispielen testbar ist. */
-import { verkehrsmittelAus, type Ereignis, type FahrtDetail, type FahrtHalt, type QuellenId, type Zeitwert } from "@radar/contracts";
+import { anzeigeName, verkehrsmittelAus, type Ereignis, type FahrtDetail, type FahrtHalt, type QuellenId, type Zeitwert } from "@radar/contracts";
 import type { MotisLeg, MotisPlace, MotisStopTime } from "./motis.ts";
 import { verlaufBereinigen } from "./geometrie.ts";
 
@@ -27,7 +27,7 @@ export function ereignisAus(st: MotisStopTime, art: "abfahrt" | "ankunft", steig
   return {
     fahrtId: st.tripId,
     art,
-    halt: { id: p.parentId ?? stopId, name: p.name, steig: p.track ?? steig(stopId), steigGeplant: p.scheduledTrack ?? steig(stopId) },
+    halt: { id: p.parentId ?? stopId, name: anzeigeName(p.name), steig: p.track ?? steig(stopId), steigGeplant: p.scheduledTrack ?? steig(stopId) },
     linie,
     verkehrsmittel: verkehrsmittelAus(st.mode, linie),
     richtung: st.headsign,
@@ -69,7 +69,7 @@ export function jeRichtungBegrenzen(ereignisse: Ereignis[], n = 3): Ereignis[] {
 
 function fahrtHalt(p: MotisPlace, steig: SteigLookup, jetzt: Date, echtzeit: boolean): FahrtHalt {
   return {
-    halt: { id: p.parentId ?? p.stopId ?? "", name: p.name, lat: p.lat, lon: p.lon, steig: p.track ?? steig(p.stopId ?? "") },
+    halt: { id: p.parentId ?? p.stopId ?? "", name: anzeigeName(p.name), lat: p.lat, lon: p.lon, steig: p.track ?? steig(p.stopId ?? "") },
     ankunft: p.scheduledArrival ? zeitwert(p.scheduledArrival, p.arrival, echtzeit, jetzt) : null,
     abfahrt: p.scheduledDeparture ? zeitwert(p.scheduledDeparture, p.departure, echtzeit, jetzt) : null,
     haltEntfaellt: Boolean(p.cancelled),
@@ -92,7 +92,7 @@ export function fahrtAus(leg: MotisLeg, steig: SteigLookup, jetzt: Date): Omit<F
     fahrtId: leg.tripId ?? "",
     linie,
     verkehrsmittel: vm,
-    richtung: leg.headsign ?? leg.to.name,
+    richtung: anzeigeName(leg.headsign ?? leg.to.name),
     betreiber: leg.agencyName ?? "",
     ausfall: Boolean(leg.cancelled),
     halte,

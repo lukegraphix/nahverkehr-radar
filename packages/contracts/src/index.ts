@@ -281,4 +281,5 @@ export interface Fehlerantwort {
 
 export { verkehrsmittelAus, FERN_GATTUNGEN } from "./verkehrsmittel.ts";
 export { haltSchluessel } from "./schluessel.ts";
+export { anzeigeName } from "./anzeigename.ts";
 export * from "./begleitung.ts";
