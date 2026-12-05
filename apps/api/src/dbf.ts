@@ -7,7 +7,7 @@
  * - globales Budget je Minute, Retry-After respektieren
  * - nur sehr sichere Zuordnungen übernehmen; Mehrdeutiges bleibt beim Fahrplanwert
  */
-import type { Ereignis, Quellenstatus } from "@radar/contracts";
+import type { Ereignis, OffiziellerHinweis, Quellenstatus } from "@radar/contracts";
 
 export interface DbfAbfahrt {
   train: string;
@@ -23,6 +23,48 @@ export interface DbfAbfahrt {
   isCancelled: number | boolean;
   missingRealtime?: boolean;
   route?: { name: string; isCancelled?: number | boolean }[];
+  messages?: { delay?: { text: string; timestamp?: string | null }[]; qos?: { text: string; timestamp?: string | null }[] };
+}
+
+/** IRIS-Zeitstempel (Berliner Ortszeit ohne Zone) -> ISO; unbekannt -> null. */
+function irisZeit(t: string | null | undefined): string | null {
+  if (!t || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)) return null;
+  const roh = new Date(`${t.slice(0, 16)}:00Z`);
+  // Offset Berlin für diesen Zeitpunkt bestimmen (MEZ/MESZ)
+  const teile = new Intl.DateTimeFormat("en-US", { timeZone: ZEITZONE, timeZoneName: "shortOffset" }).formatToParts(roh).find((p) => p.type === "timeZoneName")?.value ?? "GMT+1";
+  const h = Number(/GMT([+-]\d+)/.exec(teile)?.[1] ?? 1);
+  return new Date(roh.getTime() - h * 3_600_000).toISOString();
+}
+
+/**
+ * Offizielle Hinweise eines Zugs: Verspätungsgründe (delay) und Qualitätsmeldungen (qos), ohne Dubletten,
+ * höchstens 3, neueste zuerst. Reine Wagenreihungs-/Komforttexte bleiben drin – sie sind für Fahrgäste relevant.
+ */
+export function dbfHinweise(a: DbfAbfahrt): OffiziellerHinweis[] {
+  const roh = [...(a.messages?.delay ?? []).map((m) => ({ ...m, art: "grund" as const })), ...(a.messages?.qos ?? []).map((m) => ({ ...m, art: "qualitaet" as const }))];
+  const gesehen = new Set<string>();
+  return roh
+    .filter((m) => m.text?.trim() && !gesehen.has(m.text.trim()) && gesehen.add(m.text.trim()))
+    .sort((x, y) => (y.timestamp ?? "").localeCompare(x.timestamp ?? ""))
+    .slice(0, 3)
+    .map((m) => ({ text: m.text.trim(), art: m.art, quelle: "dbf", um: irisZeit(m.timestamp) }));
+}
+
+/** Bahnhofsweite Hinweise: Ersatzverkehr (DBF-Gattung „Bus“ mit Zuglinie), zusammengefasst je Linie. */
+export function ersatzverkehrHinweise(abfahrten: DbfAbfahrt[]): OffiziellerHinweis[] {
+  const je = new Map<string, { grund: string | null; ziele: Set<string> }>();
+  for (const a of abfahrten) {
+    const { gattung, linie } = dbfLinie(a);
+    if (gattung !== "Bus" || !linie || !/^(RE|RB|S|IRE|MEX|ICE|IC)\d*/.test(linie)) continue;
+    const e = je.get(linie) ?? { grund: null, ziele: new Set<string>() };
+    e.grund ??= a.messages?.delay?.[0]?.text ?? null;
+    if (a.destination) e.ziele.add(a.destination);
+    je.set(linie, e);
+  }
+  return [...je.entries()].slice(0, 4).map(([linie, e]) => ({
+    text: `${linie}: Ersatzverkehr mit Bus${e.ziele.size ? ` (Richtung ${[...e.ziele].slice(0, 2).join(", ")})` : ""}${e.grund ? ` – ${e.grund}` : ""}`,
+    art: "ersatzverkehr", quelle: "dbf", um: null,
+  }));
 }
 
 interface CacheEintrag { abgerufenUm: number; abfahrten: DbfAbfahrt[] | null; fehler: string | null }
@@ -108,24 +150,59 @@ export function abgleichen(ereignisse: Ereignis[], dbf: DbfAbfahrt[], abgerufenU
   let zugeordnet = 0, mehrdeutig = 0;
   const erg = ereignisse.map((e) => ({ ...e, halt: { ...e.halt }, zeit: { ...e.zeit }, quellen: [...e.quellen] }));
   const gueltigBis = new Date(abgerufenUm.getTime() + gueltigSek * 1000).toISOString();
-  for (const [k, idx] of eigeneNachKey) {
-    const partner = dbfNachKey.get(k);
-    if (!partner) continue;
-    if (idx.length !== 1 || partner.length !== 1) { mehrdeutig += idx.length; continue; }
-    const e = erg[idx[0]!]!;
-    const a = partner[0]!;
+  const uebernehmen = (e: Ereignis, a: DbfAbfahrt) => {
     zugeordnet++;
     if (!e.quellen.includes("dbf")) e.quellen.push("dbf");
     if (a.platform) e.halt.steig = a.platform;
     if (a.scheduledPlatform) e.halt.steigGeplant = a.scheduledPlatform;
     if (Boolean(a.isCancelled)) e.ausfall = true;
+    const hw = dbfHinweise(a);
+    if (hw.length) e.hinweise = hw;
     if (!a.missingRealtime && a.delayDeparture !== null && a.delayDeparture !== undefined) {
       const erwartet = new Date(new Date(e.zeit.geplant).getTime() + a.delayDeparture * 60_000).toISOString();
       e.zeit = { geplant: e.zeit.geplant, erwartet, typ: "prognose", quelle: "dbf", beobachtetUm: abgerufenUm.toISOString(), gueltigBis };
     }
+  };
+  const offenEigen: number[] = [];
+  const benutzt = new Set<DbfAbfahrt>();
+  for (const [k, idx] of eigeneNachKey) {
+    const partner = dbfNachKey.get(k);
+    if (!partner) { offenEigen.push(...idx); continue; }
+    if (idx.length !== 1 || partner.length !== 1) { mehrdeutig += idx.length; partner.forEach((x) => benutzt.add(x)); continue; }
+    uebernehmen(erg[idx[0]!]!, partner[0]!);
+    benutzt.add(partner[0]!);
   }
-  const ohnePartner = [...dbfNachKey.keys()].filter((k) => !eigeneNachKey.has(k)).length;
+  // Zweiter Durchgang: Planzeiten, die um genau 1 min abweichen (beobachtet Berlin Hbf S-Bahn, 05.12.2026),
+  // nur wenn Gattung+Linie gleich und auf BEIDEN Seiten genau ein Kandidat existiert.
+  const minuten = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number) as [number, number]; return h * 60 + m; };
+  const nah = (x: number, y: number) => { const d = Math.abs(x - y); return Math.min(d, 1440 - d) === 1; };
+  const offenDbf = dbf.filter((a) => a.scheduledDeparture && !benutzt.has(a) && dbfLinie(a).gattung !== "Bus");
+  const eigenInfo = offenEigen.map((i) => { const e = erg[i]!; const { gattung, linie } = eigeneLinie(e.linie); return { i, gl: `${gattung}|${linie ?? ""}`, min: minuten(berlinHHMM(e.zeit.geplant)) }; });
+  const dbfInfo = offenDbf.map((a) => { const { gattung, linie } = dbfLinie(a); return { a, gl: `${gattung}|${linie ?? ""}`, min: minuten(a.scheduledDeparture!) }; });
+  for (const e of eigenInfo) {
+    const kand = dbfInfo.filter((x) => x.gl === e.gl && nah(x.min, e.min));
+    if (kand.length !== 1) continue;
+    const rueck = eigenInfo.filter((y) => y.gl === kand[0]!.gl && nah(y.min, kand[0]!.min));
+    if (rueck.length !== 1) continue;
+    uebernehmen(erg[e.i]!, kand[0]!.a);
+    benutzt.add(kand[0]!.a);
+  }
+  const ohnePartner = dbf.filter((x) => x.scheduledDeparture && !benutzt.has(x) && dbfLinie(x).gattung !== "Bus").length;
   return { ereignisse: erg, zugeordnet, mehrdeutig, ohnePartner };
+}
+
+/**
+ * Stationsname für die DBF-Abfrage. Der Fahrplan führt manche Bahnhöfe unter Fremdnamen, die DBF falsch auflöst
+ * (beobachtet 05.12.2026: „Leipzig Central Station (FlixTrain)“ -> fremde RB-Station). Nur sichere Umformungen.
+ */
+export function dbfStationsName(name: string): string {
+  return name
+    .replace(/\s*\((FlixTrain|FlixBus|Flix)\)\s*$/i, "")
+    .replace(/\bCentral Station\b/i, "Hbf")
+    .replace(/^S\+U\s+|^S\s+(?=\S)/, "")
+    .replace(/\bHauptbahnhof\b/, "Hbf")
+    .replace(/\s+Bhf$/, "")
+    .trim();
 }
 
 export class DbfClient {

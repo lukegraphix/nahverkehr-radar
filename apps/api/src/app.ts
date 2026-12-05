@@ -3,10 +3,10 @@ import { z } from "zod";
 import {
   ALLE_VERKEHRSMITTEL, VERTRAGSVERSION,
   type BoardAntwort, type Ereignis, type FahrtDetail, type FahrzeugeAntwort, type Fehlerantwort, type NearbyAntwort,
-  type OrteAntwort, type Quellenstatus, type Reise, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
+  type OffiziellerHinweis, type OrteAntwort, type Quellenstatus, type Reise, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
 } from "@radar/contracts";
 import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
-import { abgleichen, type DbfClient } from "./dbf.ts";
+import { abgleichen, dbfStationsName, ersatzverkehrHinweise, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
 import { erlaubt, fahrzeugAus, motisModi, ortAus, platzhalterErsetzen, reiseAus, sortieren } from "./reise.ts";
@@ -173,7 +173,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       if (a.art !== "fahrt" || !["fernzug", "regionalzug", "s_bahn"].includes(a.verkehrsmittel)) return a;
       const ab = Date.parse(a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant);
       if (ab < t - 5 * 60_000 || ab > t + 3 * 3_600_000) return a;
-      const tafel = await d.dbf.abfahrten(a.einstieg.name);
+      const tafel = await d.dbf.abfahrten(dbfStationsName(a.einstieg.name));
       if (!tafel.abfahrten) return a;
       const e: Ereignis = {
         fahrtId: a.fahrtId, art: "abfahrt", halt: { id: a.einstieg.haltId, name: a.einstieg.name, steig: a.einstieg.steig, steigGeplant: a.einstieg.steig },
@@ -182,7 +182,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       };
       const m = abgleichen([e], tafel.abfahrten, new Date(tafel.abgerufenUm)).ereignisse[0]!;
       if (!m.quellen.includes("dbf")) return a;
-      return { ...a, ausfall: m.ausfall, einstieg: { ...a.einstieg, steig: m.halt.steig ?? a.einstieg.steig, zeit: m.zeit } };
+      return { ...a, ausfall: m.ausfall, einstieg: { ...a.einstieg, steig: m.halt.steig ?? a.einstieg.steig, zeit: m.zeit }, ...(m.hinweise ? { hinweise: m.hinweise } : {}) };
     }));
     return { ...r, abschnitte };
   }
@@ -251,11 +251,12 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     if (!halt) return reply.code(404).send(fehler("nicht_gefunden", "Halt im aktuellen Fahrplan nicht gefunden"));
     const von = q.zeit ? new Date(q.zeit) : jetzt();
     let { ereignisse, routerOk } = await ereignisseFuer(stand, [halt.id], von, q.minuten);
+    let stationsHinweise: OffiziellerHinweis[] = [];
     // DBF nur für Bahnhöfe und nur für die angefragte Station (DATEN.md).
     const bahnhof = halt.verkehrsmittel.some((v) => v === "fernzug" || v === "regionalzug" || v === "s_bahn");
     if (bahnhof && d.dbf.konfiguriert && !q.zeit) {
-      const r = await d.dbf.abfahrten(halt.name);
-      if (r.abfahrten) ereignisse = abgleichen(ereignisse, r.abfahrten, new Date(r.abgerufenUm)).ereignisse;
+      const r = await d.dbf.abfahrten(dbfStationsName(halt.name));
+      if (r.abfahrten) { ereignisse = abgleichen(ereignisse, r.abfahrten, new Date(r.abgerufenUm)).ereignisse; stationsHinweise = ersatzverkehrHinweise(r.abfahrten); }
     }
     const antwort: BoardAntwort = {
       vertrag: VERTRAGSVERSION,
@@ -264,6 +265,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       datenstand: stand.name,
       ereignisse,
       quellen: await quellen(stand, routerOk),
+      ...(stationsHinweise.length ? { hinweise: stationsHinweise } : {}),
     };
     reply.header("cache-control", "public, max-age=15");
     return antwort;

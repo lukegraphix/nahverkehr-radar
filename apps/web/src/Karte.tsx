@@ -48,7 +48,23 @@ function kartenRand(): { top: number; bottom: number; left: number; right: numbe
   if (!panel || panel.height === 0) return r;
   if (innerWidth < 768) r.bottom = Math.max(40, innerHeight - panel.top + 16);
   else r.left = Math.max(40, panel.right + 16);
+  // Mindestens 160 px freie Kartenfläche lassen – sonst verwirft MapLibre fitBounds still
+  // („Map cannot fit within canvas“) und „Gesamte Strecke“ bewirkt nichts (großes Panel in der Begleitung).
+  const MIN = 160;
+  const zuViel = r.top + r.bottom + MIN - innerHeight;
+  if (zuViel > 0) { const bAnteil = Math.min(zuViel, r.bottom - 20); r.bottom -= bAnteil; r.top = Math.max(10, r.top - (zuViel - bAnteil)); }
+  const zuBreit = r.left + r.right + MIN - innerWidth;
+  if (zuBreit > 0) r.left = Math.max(10, r.left - zuBreit);
   return r;
+}
+
+/**
+ * fitBounds ohne Doppelrand: easeTo(…, padding) hinterlässt den Rand dauerhaft in der Karte, fitBounds rechnet seinen
+ * eigenen dazu – dann passt nichts mehr und MapLibre verwirft den Aufruf still („Gesamte Strecke“ tat nichts).
+ */
+function einpassen(m: MlMap, b: Parameters<MlMap["fitBounds"]>[0], o: Parameters<MlMap["fitBounds"]>[1]) {
+  m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  m.fitBounds(b, o);
 }
 
 function kreis(lat: number, lon: number, r: number): Feature {
@@ -175,7 +191,7 @@ export function Karte(p: Props) {
       (m.getSource("radius") as GeoJSONSource).setData(punkt && radiusM ? { type: "FeatureCollection", features: [kreis(punkt.lat, punkt.lon, radiusM)] } : LEER);
       if (punkt && radiusM && !rueck.current.reise && !rueck.current.fahrt) {
         const d = radiusM / 111_000;
-        m.fitBounds([[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
+        einpassen(m, [[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
       }
     });
   }, [p.punkt?.lat, p.punkt?.lon, p.radiusM]);
@@ -218,7 +234,7 @@ export function Karte(p: Props) {
       });
       const b = new LngLatBounds();
       linie.forEach((pt) => b.extend(pt));
-      if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 500, maxZoom: 15 });
+      if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 500, maxZoom: 15 });
     });
   }, [p.fahrt]);
 
@@ -238,7 +254,7 @@ export function Karte(p: Props) {
         return { type: "Feature", properties: { art: a.art, farbe: a.art === "fahrt" ? VM_FARBE[a.verkehrsmittel] : "#475569" }, geometry: { type: "LineString", coordinates: coords } };
       });
       (m.getSource("reise") as GeoJSONSource).setData({ type: "FeatureCollection", features });
-      if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
+      if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
     });
   }, [p.reise]);
 
@@ -293,7 +309,7 @@ export function Karte(p: Props) {
       else if (f) f.halte.forEach((h) => b.extend([h.halt.lon, h.halt.lat]));
       const e = rueck.current.eigenePosition;
       if (e) b.extend([e.lon, e.lat]);
-      if (!b.isEmpty()) m.fitBounds(b, { padding: kartenRand(), duration: 600, maxZoom: 16 });
+      if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 600, maxZoom: 16 });
     });
   }, [p.kamera?.n]);
 

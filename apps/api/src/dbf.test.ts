@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Ereignis } from "@radar/contracts";
-import { abgleichen, DbfClient, dbfLinie, eigeneLinie, hhmmZuDatum, type DbfAbfahrt } from "./dbf.ts";
+import { abgleichen, DbfClient, dbfHinweise, dbfStationsName, dbfLinie, ersatzverkehrHinweise, eigeneLinie, hhmmZuDatum, type DbfAbfahrt } from "./dbf.ts";
 
 function ereignis(linie: string, geplantUtc: string, vm: Ereignis["verkehrsmittel"] = "regionalzug"): Ereignis {
   return {
@@ -90,6 +90,59 @@ describe("abgleichen", () => {
   it("Busse und Trams werden nie mit DBF abgeglichen", () => {
     const r = abgleichen([ereignis("RE10", "2026-12-07T07:00:00Z", "bus")], [dbf("RE RE10", "08:00", { delayDeparture: 5 })], abruf);
     expect(r.zugeordnet).toBe(0);
+  });
+});
+
+describe("Abgleich mit 1 min Abweichung und Stationsnamen", () => {
+  it("±1 min wird nur bei eindeutigen Kandidaten übernommen", () => {
+    const r = abgleichen([ereignis("S5", "2026-12-07T08:14:00Z", "s_bahn")], [dbf("S S5", "09:13", { delayDeparture: 2 })], abruf);
+    expect(r.zugeordnet).toBe(1);
+    expect(r.ereignisse[0]!.zeit.erwartet).toBe("2026-12-07T08:16:00.000Z");
+    // zwei DBF-Kandidaten (09:13 und 09:15) -> keine Zuordnung
+    const z = abgleichen([ereignis("S5", "2026-12-07T08:14:00Z", "s_bahn")], [dbf("S S5", "09:13"), dbf("S S5", "09:15")], abruf);
+    expect(z.zugeordnet).toBe(0);
+    // 2 min Abstand -> keine Zuordnung
+    expect(abgleichen([ereignis("S5", "2026-12-07T08:14:00Z", "s_bahn")], [dbf("S S5", "09:12")], abruf).zugeordnet).toBe(0);
+    // exakter Treffer hat Vorrang und wird nicht doppelt vergeben
+    const ex = abgleichen([ereignis("S5", "2026-12-07T08:14:00Z", "s_bahn"), ereignis("S5", "2026-12-07T08:15:00Z", "s_bahn")], [dbf("S S5", "09:14")], abruf);
+    expect(ex.zugeordnet).toBe(1);
+    expect(ex.ereignisse[1]!.quellen).toEqual(["fahrplan"]);
+  });
+  it.each([
+    ["Leipzig Central Station (FlixTrain)", "Leipzig Hbf"],
+    ["S+U Berlin Hauptbahnhof", "Berlin Hbf"],
+    ["S Spandau Bhf", "Spandau"],
+    ["Halle (Saale) Hbf", "Halle (Saale) Hbf"],
+    ["Weißenfels", "Weißenfels"],
+  ])("%s -> %s", (a, b) => { expect(dbfStationsName(a)).toBe(b); });
+});
+
+describe("offizielle Hinweise (DBF/IRIS)", () => {
+  it("Gründe und Qualitätsmeldungen ohne Dubletten, neueste zuerst, Zeit in UTC (MEZ)", () => {
+    const h = dbfHinweise(dbf("S S1", "08:00", { messages: {
+      delay: [{ text: "Verspätetes Personal aus vorheriger Fahrt", timestamp: "2026-12-05T08:16:00" }, { text: "Verspätetes Personal aus vorheriger Fahrt", timestamp: "2026-12-05T08:16:00" }],
+      qos: [{ text: "Ersatzzug mit eingeschränktem Platzangebot", timestamp: "2026-12-05T07:10:00" }, { text: " ", timestamp: null }],
+    } }));
+    expect(h).toEqual([
+      { text: "Verspätetes Personal aus vorheriger Fahrt", art: "grund", quelle: "dbf", um: "2026-12-05T07:16:00.000Z" },
+      { text: "Ersatzzug mit eingeschränktem Platzangebot", art: "qualitaet", quelle: "dbf", um: "2026-12-05T06:10:00.000Z" },
+    ]);
+  });
+  it("abgleichen übernimmt Hinweise nur bei sicherer Zuordnung", () => {
+    const m = { delay: [{ text: "Bauarbeiten", timestamp: "2026-12-07T06:41:00" }] };
+    const ok = abgleichen([ereignis("RE10", "2026-12-07T07:00:00Z")], [dbf("RE RE10", "08:00", { messages: m })], abruf);
+    expect(ok.ereignisse[0]!.hinweise?.[0]).toMatchObject({ text: "Bauarbeiten", art: "grund" });
+    const zweideutig = abgleichen([ereignis("RE10", "2026-12-07T07:00:00Z")], [dbf("RE RE10", "08:00", { messages: m }), dbf("RE RE10", "08:00", { messages: m })], abruf);
+    expect(zweideutig.ereignisse[0]!.hinweise).toBeUndefined();
+  });
+  it("Ersatzverkehr: Bus mit Zuglinie wird Bahnhofshinweis, normale Busse nicht", () => {
+    const h = ersatzverkehrHinweise([
+      dbf("Bus RE10", "08:00", { destination: "Cottbus Hbf", messages: { delay: [{ text: "Bauarbeiten" }] } }),
+      dbf("Bus RE10", "09:00", { destination: "Cottbus Hbf" }),
+      dbf("Bus 89", "08:05"),
+      dbf("RE RE13", "08:10"),
+    ]);
+    expect(h).toEqual([{ text: "RE10: Ersatzverkehr mit Bus (Richtung Cottbus Hbf) – Bauarbeiten", art: "ersatzverkehr", quelle: "dbf", um: null }]);
   });
 });
 

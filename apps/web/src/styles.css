@@ -428,3 +428,26 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .gps-knopf:disabled { opacity: 0.5; }
 .ortfeld-hinweis { grid-column: 2; margin: 0.2rem 0 0; }
 .ortfeld-hinweis.warn { color: var(--warn); }
+
+/* ---- Störungen und Hinweise: Bahn (blau) getrennt von Fahrgästen (gelb) ---- */
+.hinweis-marken { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.15rem; }
+.hm { display: inline-flex; align-items: center; gap: 0.2rem; max-width: 100%; font-size: 0.74rem; font-weight: 700; line-height: 1.2;
+  padding: 0.12rem 0.45rem; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-bahn { background: var(--info-hg); color: var(--akzent-tief); }
+.hm-fahrgast { background: var(--gelb-hg); color: #92400e; }
+.hm-fahrgast.bew-mehrfach_gemeldet { background: #fed7aa; color: #9a3412; }
+:root[data-thema="dunkel"] .hm-fahrgast, :root[data-thema="dunkel"] .hm-fahrgast.bew-mehrfach_gemeldet { color: #fcd34d; background: var(--gelb-hg); }
+@media (prefers-color-scheme: dark) { :root:not([data-thema="hell"]) .hm-fahrgast, :root:not([data-thema="hell"]) .hm-fahrgast.bew-mehrfach_gemeldet { color: #fcd34d; background: var(--gelb-hg); } }
+.hinweis-box { display: grid; gap: 0.4rem; margin: 0.4rem 0; }
+.hb-bahn, .hb-fahrgast { display: grid; gap: 0.15rem; padding: 0.55rem 0.75rem; border-radius: 12px; font-size: 0.9rem; }
+.hb-bahn { background: var(--info-hg); border-left: 5px solid var(--akzent); }
+.hb-bahn ul { margin: 0; padding-left: 1.1rem; }
+.hb-fahrgast { background: var(--gelb-hg); border-left: 5px solid #f59e0b; }
+.hb-fahrgast.bew-mehrfach_gemeldet { border-left-color: #ea580c; }
+.hb-etikett { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--leise); }
+.stations-hinweise { margin-bottom: 0.5rem; }
+.mk-antwort { display: grid; gap: 0.1rem; margin-top: 0.3rem; padding: 0.5rem 0.65rem; border-radius: 10px; background: var(--hg); border-left: 4px solid var(--akzent); }
+.mod-liste li { flex-wrap: wrap; }
+.mod-knoepfe { display: flex; gap: 0.4rem; flex: none; }
+.antwort-feld { flex-basis: 100%; display: grid; gap: 0.35rem; }
+.antwort-feld textarea { font: inherit; padding: 0.6rem; border-radius: 12px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); resize: vertical; }

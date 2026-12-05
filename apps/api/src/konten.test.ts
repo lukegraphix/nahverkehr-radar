@@ -38,7 +38,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -122,6 +122,40 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect((await db.query("SELECT count(*)::int n FROM konto_fahrt")).rows[0].n).toBe(0);
   });
 
+  it("Missbrauch und Betreiberantwort: Personendaten abgelehnt, Flut begrenzt, Widerspruch -> umstritten, Antwort nur Betreiber", async () => {
+    const a = await app("offen");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 4 });
+    const bc = await k.einladungErstellen({ rolle: "betreiber", betreiberName: "Testbahn GmbH" });
+    const p1 = await anmelden(a, "m1@example.org", code);
+    const p2 = await anmelden(a, "m2@example.org", code);
+    const p3 = await anmelden(a, "m3@example.org", code);
+    const be = await anmelden(a, "presse@testbahn.example", bc);
+    expect((await a.inject({ url: "/api/auth/ich", headers: { cookie: be.cookie } })).json().konto).toMatchObject({ rolle: "betreiber", betreiberName: "Testbahn GmbH" });
+    const basis = { fahrtId: "f9", haltId: "de_S9", haltName: "Testplatz", linie: "15", kategorie: "ausfall_anzeige" };
+    const melde = (c: string, id: string, extra = {}) => a.inject({ method: "POST", url: "/api/meldungen", headers: { cookie: c, origin: ORIGIN }, payload: { ...basis, idempotenz: id, ...extra } });
+    // Personendaten im Grund
+    const r = await melde(p1.cookie, "m1-pers-01", { grund: "Fahrer Tel. 0341 1234567" });
+    expect(r.statusCode).toBe(400); expect(r.json().fehler).toMatch(/Telefon/);
+    // Flut: höchstens 10 Meldungen je Konto und Stunde
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await melde(p1.cookie, `m1-flut-${String(i).padStart(2, "0")}`, { haltId: `de_X${i}` })).statusCode);
+    expect(codes.filter((c) => c === 429)).toHaveLength(2);
+    // Widerspruch: zwei Gegenstimmen -> umstritten
+    const id = (await db.query("SELECT m.id FROM meldung m JOIN konto k ON k.id = m.konto_id WHERE k.email = 'm1@example.org' AND halt_id = 'de_X0'")).rows[0].id;
+    for (const c of [p2.cookie, p3.cookie]) await a.inject({ method: "POST", url: `/api/meldungen/${id}/stimme`, headers: { cookie: c, origin: ORIGIN }, payload: { wert: -1 } });
+    let g = (await a.inject({ url: "/api/meldungen?haltId=de_X0" })).json().gruppen;
+    expect(g[0].bewertung).toBe("umstritten");
+    // Antwort: Nutzer 403, Betreiber 201 mit Absendername
+    expect((await a.inject({ method: "POST", url: `/api/meldungen/${id}/antwort`, headers: { cookie: p2.cookie, origin: ORIGIN }, payload: { text: "Stimmt nicht" } })).statusCode).toBe(403);
+    expect((await a.inject({ method: "POST", url: `/api/meldungen/${id}/antwort`, headers: { cookie: be.cookie, origin: ORIGIN }, payload: { text: "Fahrt verkehrt planmäßig, Anzeige gestört." } })).statusCode).toBe(201);
+    g = (await a.inject({ url: "/api/meldungen?haltId=de_X0" })).json().gruppen;
+    expect(g[0].antworten).toEqual([{ absender: "Testbahn GmbH", text: "Fahrt verkehrt planmäßig, Anzeige gestört.", um: expect.any(String) }]);
+    // Betreiber darf nicht moderieren und nicht einladen
+    expect((await a.inject({ method: "POST", url: `/api/moderation/meldungen/${id}`, headers: { cookie: be.cookie, origin: ORIGIN }, payload: { aktion: "ausblenden" } })).statusCode).toBe(403);
+    expect((await a.inject({ method: "POST", url: "/api/einladungen", headers: { cookie: be.cookie, origin: ORIGIN }, payload: {} })).statusCode).toBe(403);
+  });
+
   it("Einladungsmodus sperrt Daten-APIs ohne Sitzung; mit Sitzung erlaubt; fremder Origin 403", async () => {
     const a = await app("invite");
     expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12" })).statusCode).toBe(401);
@@ -160,6 +194,9 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     await melde(p2.cookie, "p2-aaaaaa", { minuten: 6 });
     g = (await a.inject({ url: "/api/meldungen?fahrtId=f1" })).json().gruppen;
     expect(g[0]).toMatchObject({ personen: 2, minutenMedian: 8, bewertung: "mehrfach_gemeldet" });
+    // Kurzübersicht für Listen: ohne Autor, mit Bewertung
+    const ue = (await a.inject({ method: "POST", url: "/api/meldungen/uebersicht", headers: { origin: ORIGIN }, payload: { fahrtIds: ["f1", "f2"] } })).json().fahrten;
+    expect(ue).toEqual({ f1: { kategorie: "wartezeit", text: expect.any(String), personen: 2, minutenMedian: 8, bewertung: "mehrfach_gemeldet", weitere: 0 } });
     // Stimmen: eigene verboten, fremde einmal (Änderung überschreibt)
     const ids: string[] = g[0].meldungIds;
     const eigene = (await db.query("SELECT m.id FROM meldung m JOIN konto k ON k.id = m.konto_id WHERE k.email = 'p1@example.org'")).rows[0].id;

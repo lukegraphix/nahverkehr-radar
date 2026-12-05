@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ALLE_VERKEHRSMITTEL, type BoardAntwort, type Ereignis, type FahrtDetail, type NearbyAntwort, type Reise, type ReiseAntwort, type Verkehrsmittel } from "@radar/contracts";
-import { ApiFehler, mitFahrt } from "./api.ts";
+import { ApiFehler, mitFahrt, type MeldungKurz } from "./api.ts";
+import { HinweisBox, HinweisMarken, useMeldungen } from "./Hinweise.tsx";
 import { OrtFeld, ReiseDetail, wegpunkt, type Ziel } from "./RouteAnsicht.tsx";
 import { Aktionsleiste } from "./Aktionen.tsx";
 import { ereignisText, herkunft, minutenBis, uhrzeit, verspaetungMin, VM_NAME } from "./format.ts";
@@ -28,7 +29,7 @@ function Zeit({ e, jetzt }: { e: Ereignis; jetzt: number }) {
   );
 }
 
-export function EreignisZeile({ e, jetzt, onWahl }: { e: Ereignis; jetzt: number; onWahl: () => void }) {
+export function EreignisZeile({ e, jetzt, onWahl, fahrgast }: { e: Ereignis; jetzt: number; onWahl: () => void; fahrgast?: MeldungKurz }) {
   return (
     <li>
       <button className={`zeile${e.ausfall ? " ausfall" : ""}`} onClick={onWahl} aria-label={ereignisText(e, jetzt)}>
@@ -45,6 +46,7 @@ export function EreignisZeile({ e, jetzt, onWahl }: { e: Ereignis; jetzt: number
             {e.haltEntfaellt && <strong className="warn">Halt entfällt · </strong>}
             {herkunft(e.zeit, jetzt)}
           </span>
+          <HinweisMarken offiziell={e.hinweise} fahrgast={fahrgast} />
         </span>
         <Zeit e={e} jetzt={jetzt} />
       </button>
@@ -156,6 +158,7 @@ export interface RadarProps {
 
 export function RadarAnsicht(p: RadarProps) {
   const ereignisse = p.haltAuswahl ? p.tafel?.ereignisse ?? [] : p.daten?.ereignisse ?? [];
+  const meldungen = useMeldungen(ereignisse.map((e) => e.fahrtId));
   const haltName = p.haltAuswahl ? (p.tafel?.halt.name ?? p.daten?.halte.find((h) => h.id === p.haltAuswahl)?.name) : null;
   return (
     <>
@@ -200,9 +203,10 @@ export function RadarAnsicht(p: RadarProps) {
               : null}
             {p.laedt && <span className="klein" aria-live="polite">lädt …</span>}
           </div>
+          {p.haltAuswahl && p.tafel?.hinweise && <div className="stations-hinweise"><HinweisBox offiziell={p.tafel.hinweise} titel="Bahnhof" /></div>}
           {ereignisse.length === 0 && !p.laedt && <p className="leer">Keine Abfahrten im gewählten Zeitraum.</p>}
           <ul className="liste">
-            {ereignisse.map((e) => <EreignisZeile key={`${e.fahrtId}|${e.halt.id}`} e={e} jetzt={p.jetzt} onWahl={() => p.onFahrt(e.fahrtId, e.halt.id)} />)}
+            {ereignisse.map((e) => <EreignisZeile key={`${e.fahrtId}|${e.halt.id}`} e={e} jetzt={p.jetzt} fahrgast={meldungen[e.fahrtId]} onWahl={() => p.onFahrt(e.fahrtId, e.halt.id)} />)}
           </ul>
         </section>
       )}

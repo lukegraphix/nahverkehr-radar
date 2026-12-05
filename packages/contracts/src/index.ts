@@ -71,6 +71,18 @@ export interface Steig {
   lon: number;
 }
 
+/**
+ * Offizieller Hinweis eines Verkehrsunternehmens (derzeit: DB IRIS über die eigene DBF-Instanz).
+ * Getrennt von Fahrgastmeldungen (CLAUDE.md: offizielle Störung und Fahrgastmeldung sind getrennte Entscheidungen).
+ */
+export interface OffiziellerHinweis {
+  text: string;
+  art: "grund" | "qualitaet" | "ersatzverkehr";
+  quelle: "dbf";
+  /** Zeitpunkt der Meldung laut Quelle (ISO), falls bekannt. */
+  um: string | null;
+}
+
 export interface Ereignis {
   /** Fahrt-ID im aktiven Datenstand inkl. Betriebstag. */
   fahrtId: string;
@@ -86,6 +98,8 @@ export interface Ereignis {
   /** Nur dieser Halt entfällt (kein Gesamtausfall, DATEN.md). */
   haltEntfaellt: boolean;
   quellen: QuellenId[];
+  /** Offizielle Hinweise zu dieser Fahrt (z. B. „Bauarbeiten“), nur bei sicherer Zuordnung. */
+  hinweise?: OffiziellerHinweis[];
 }
 
 export interface NearbyAntwort {
@@ -106,6 +120,8 @@ export interface BoardAntwort {
   datenstand: string;
   ereignisse: Ereignis[];
   quellen: Quellenstatus[];
+  /** Bahnhofsweite offizielle Hinweise, z. B. Ersatzverkehr mit Bus. */
+  hinweise?: OffiziellerHinweis[];
 }
 
 export interface FahrtHalt {
@@ -211,6 +227,8 @@ export interface Fahrtabschnitt {
   zwischenhalte: { name: string; lat: number; lon: number; zeit: string | null }[];
   ausfall: boolean;
   verlauf: { polyline: string; praezision: number; herkunft: "geroutet" | "schematisch" };
+  /** Offizielle Hinweise zum Zug am Einstieg (DBF, ≤ 3 h vor Abfahrt). */
+  hinweise?: OffiziellerHinweis[];
 }
 
 export type Abschnitt = Fussabschnitt | Fahrtabschnitt;

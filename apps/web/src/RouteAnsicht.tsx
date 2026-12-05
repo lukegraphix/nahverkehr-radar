@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
-import { ApiFehler, orte, reisen } from "./api.ts";
+import { ApiFehler, orte, reisen, type MeldungKurz } from "./api.ts";
+import { HinweisBox, HinweisMarken, useMeldungen } from "./Hinweise.tsx";
 import { merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { einstellungen } from "./einstellungen.ts";
 import { herkunft, uhrzeit, VM_NAME } from "./format.ts";
@@ -95,8 +96,10 @@ const BEWERTUNG: Record<Reise["bewertung"], { text: string; klasse: string }> = 
   nicht_erreichbar: { text: "Anschluss nicht erreichbar", klasse: "gefahr" },
 };
 
-function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: () => void }) {
+function ReiseKarte({ r, aktiv, onWahl, meldungen }: { r: Reise; aktiv: boolean; onWahl: () => void; meldungen: Record<string, MeldungKurz> }) {
   const fahrten = r.abschnitte.filter((a) => a.art === "fahrt");
+  const offiziell = fahrten.flatMap((a) => a.hinweise ?? []);
+  const fahrgast = fahrten.map((a) => meldungen[a.fahrtId]).find(Boolean);
   const b = BEWERTUNG[r.bewertung];
   return (
     <li>
@@ -115,6 +118,7 @@ function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: ()
             : <LinienMarke key={i} vm={a.verkehrsmittel} linie={a.linie} />)}
         </span>
         {fahrten.length > 1 && <span className={`bewertung ${b.klasse}`}>{b.text}</span>}
+        <HinweisMarken offiziell={offiziell} fahrgast={fahrgast} />
       </button>
     </li>
   );
@@ -122,6 +126,7 @@ function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: ()
 
 export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, onMerken }: { r: Reise; jetzt: number; onFahrt: (id: string) => void; onAlternativen: (abschnitt: number) => void; onBegleiten: () => void; onMerken?: () => void }) {
   const [gemerkt, setGemerkt] = useState(false);
+  const meldungen = useMeldungen(r.abschnitte.flatMap((a) => (a.art === "fahrt" ? [a.fahrtId] : [])));
   return (
     <>
     <Aktionsleiste>
@@ -150,6 +155,7 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, on
               <button className="link" onClick={() => onFahrt(a.fahrtId)}>Verlauf</button></div>
             <div className="ab-zeile"><strong>{uhrzeit(a.einstieg.zeit.geplant)}</strong> {a.einstieg.name}{a.einstieg.steig && <span className="steig"> · Gl./Steig {a.einstieg.steig}</span>}</div>
             <div className="klein">{a.zwischenhalte.length ? `${a.zwischenhalte.length} Zwischenhalte · ` : ""}{herkunft(a.einstieg.zeit, jetzt)}{a.ausfall && <strong className="warn"> · fällt aus</strong>}</div>
+            <HinweisBox offiziell={a.hinweise} fahrgast={meldungen[a.fahrtId]} titel={a.linie} />
             <div className="ab-zeile"><strong>{uhrzeit(a.ausstieg.zeit.geplant)}</strong> {a.ausstieg.name}{a.ausstieg.steig && <span className="steig"> · Gl./Steig {a.ausstieg.steig}</span>}</div>
             {umstieg && (
               <div className={`umstieg ${BEWERTUNG[umstieg.bewertung].klasse}`}>
@@ -190,6 +196,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
   useEffect(() => { if (vorlage?.zeit && vorlage.modus !== "jetzt") { const d = new Date(vorlage.zeit); setZeit(new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)); } }, []);
   const suche = (): FahrtSuche | null => von && nach ? { von: wegpunkt(von), vonName: zielName(von), nach: wegpunkt(nach), nachName: zielName(nach), modus, zeit: modus === "jetzt" ? null : new Date(zeit).toISOString(), reserve } : null;
   const [antwort, setAntwort] = useState<ReiseAntwort | null>(null);
+  const meldungen = useMeldungen(antwort?.reisen.flatMap((r) => r.abschnitte.flatMap((a) => (a.art === "fahrt" ? [a.fahrtId] : []))) ?? []);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -262,7 +269,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
           {antwort.fussweg && <p className="hinweis info"><VmSymbol vm="fuss" groesse={18} /> Zu Fuß: {antwort.fussweg.dauerMin} min ({(antwort.fussweg.distanzM / 1000).toFixed(1)} km)</p>}
           {antwort.reisen.length === 0 && <p className="leer">Keine Verbindung gefunden.</p>}
           <ul className="reisen">
-            {antwort.reisen.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} onWahl={() => { setGewaehlt(r.id); onReise(r); }} />)}
+            {antwort.reisen.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} meldungen={meldungen} onWahl={() => { setGewaehlt(r.id); onReise(r); }} />)}
           </ul>
           {gemerkt && (
             <div className="hinweis warnung">

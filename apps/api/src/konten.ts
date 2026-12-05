@@ -8,8 +8,8 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 
-export type Rolle = "nutzer" | "moderator" | "admin";
-export interface Konto { id: string; email: string; rolle: Rolle }
+export type Rolle = "nutzer" | "moderator" | "admin" | "betreiber";
+export interface Konto { id: string; email: string; rolle: Rolle; betreiberName?: string | null }
 
 export const h = (s: string) => createHash("sha256").update(s).digest("hex");
 export const zufall = (bytes = 32) => randomBytes(bytes).toString("base64url");
@@ -39,11 +39,11 @@ export class Begrenzer {
 export class Konten {
   constructor(private readonly db: pg.Pool) {}
 
-  async einladungErstellen(o: { email?: string | null; rolle?: Rolle; tage?: number; maxNutzungen?: number; von?: string | null }): Promise<string> {
+  async einladungErstellen(o: { email?: string | null; rolle?: Rolle; tage?: number; maxNutzungen?: number; von?: string | null; betreiberName?: string | null }): Promise<string> {
     const code = zufall(12);
     await this.db.query(
-      `INSERT INTO einladung (code_hash, email, rolle, erstellt_von, max_nutzungen, ablauf) VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6))`,
-      [h(code), o.email ? emailNormal(o.email) : null, o.rolle ?? "nutzer", o.von ?? null, o.maxNutzungen ?? 1, o.tage ?? 14]);
+      `INSERT INTO einladung (code_hash, email, rolle, erstellt_von, max_nutzungen, ablauf, betreiber_name) VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7)`,
+      [h(code), o.email ? emailNormal(o.email) : null, o.rolle ?? "nutzer", o.von ?? null, o.maxNutzungen ?? 1, o.tage ?? 14, o.betreiberName ?? null]);
     return code;
   }
 
@@ -104,13 +104,14 @@ export class Konten {
       const t = (await c.query<{ email: string; einladung: string | null }>(
         "UPDATE login_token SET verbraucht_um = now() WHERE token_hash = $1 AND verbraucht_um IS NULL AND ablauf > now() RETURNING email, einladung", [tokenHash])).rows[0];
       if (!t) { await c.query("ROLLBACK"); return null; }
-      let konto = (await c.query<Konto>("SELECT id, email, rolle FROM konto WHERE email = $1", [t.email])).rows[0];
+      let konto = (await c.query<Konto>(`SELECT id, email, rolle, betreiber_name AS "betreiberName" FROM konto WHERE email = $1`, [t.email])).rows[0];
       if (!konto) {
         if (!t.einladung) { await c.query("ROLLBACK"); return null; }
-        const e = (await c.query<{ rolle: Rolle }>(
-          "UPDATE einladung SET nutzungen = nutzungen + 1 WHERE code_hash = $1 AND ablauf > now() AND nutzungen < max_nutzungen RETURNING rolle", [t.einladung])).rows[0];
+        const e = (await c.query<{ rolle: Rolle; betreiber_name: string | null }>(
+          "UPDATE einladung SET nutzungen = nutzungen + 1 WHERE code_hash = $1 AND ablauf > now() AND nutzungen < max_nutzungen RETURNING rolle, betreiber_name", [t.einladung])).rows[0];
         if (!e) { await c.query("ROLLBACK"); return null; }
-        konto = (await c.query<Konto>("INSERT INTO konto (id, email, rolle) VALUES ($1, $2, $3) RETURNING id, email, rolle", [randomUUID(), t.email, e.rolle])).rows[0]!;
+        konto = (await c.query<Konto>(`INSERT INTO konto (id, email, rolle, betreiber_name) VALUES ($1, $2, $3, $4) RETURNING id, email, rolle, betreiber_name AS "betreiberName"`,
+          [randomUUID(), t.email, e.rolle, e.betreiber_name])).rows[0]!;
       }
       const sitzung = zufall(32);
       await c.query("INSERT INTO sitzung (id_hash, konto_id, ablauf) VALUES ($1, $2, now() + make_interval(days => $3))", [h(sitzung), konto.id, SITZUNG_TAGE]);
@@ -128,7 +129,7 @@ export class Konten {
   async ausSitzung(sitzung: string | undefined): Promise<Konto | null> {
     if (!sitzung || sitzung.length > 100) return null;
     const r = await this.db.query<Konto>(
-      "SELECT k.id, k.email, k.rolle FROM sitzung s JOIN konto k ON k.id = s.konto_id WHERE s.id_hash = $1 AND s.ablauf > now()", [h(sitzung)]);
+      `SELECT k.id, k.email, k.rolle, k.betreiber_name AS "betreiberName" FROM sitzung s JOIN konto k ON k.id = s.konto_id WHERE s.id_hash = $1 AND s.ablauf > now()`, [h(sitzung)]);
     return r.rows[0] ?? null;
   }
 

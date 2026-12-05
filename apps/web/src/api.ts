@@ -86,13 +86,14 @@ export const mitFahrt = (b: { fahrtId: string; einstiegHaltId?: string; ausstieg
   hole<ReiseAntwort>("/api/reisen/mit-fahrt", undefined, { method: "POST", body: JSON.stringify(b) });
 
 // ---- Paket 5: Konto, Einladung, Meldungen, Moderation ----
-export type Rolle = "nutzer" | "moderator" | "admin";
-export interface KontoStatus { angemeldet: boolean; zugang: "invite" | "offen"; mailBereit: boolean; konto: { email: string; rolle: Rolle } | null }
+export type Rolle = "nutzer" | "moderator" | "admin" | "betreiber";
+export interface KontoStatus { angemeldet: boolean; zugang: "invite" | "offen"; mailBereit: boolean; konto: { email: string; rolle: Rolle; betreiberName?: string | null } | null }
 export type MeldeKategorie = "wartezeit" | "abweichung" | "ausfall_anzeige" | "halt_entfaellt" | "umleitung" | "ueberfuellung";
 export interface MeldungsGruppe {
   kategorie: MeldeKategorie; text: string; personen: number; minutenMedian: number | null; letzteUm: string;
   zustimmung: number; widerspruch: number; bewertung: "unbestaetigt" | "mehrfach_gemeldet" | "umstritten";
   meldungIds: string[]; eigene: boolean; eigeneStimme: -1 | 0 | 1;
+  antworten: { absender: string; text: string; um: string }[];
 }
 export interface ModerationsEintrag { id: string; kategorie: string; linie: string; haltName: string; minuten: number | null; grund: string | null; status: string; beobachtetUm: string; autor: string; stimmen: string }
 const post = <T,>(pfad: string, body: unknown, method = "POST") => hole<T>(pfad, undefined, { method, body: JSON.stringify(body) });
@@ -108,6 +109,7 @@ export const meldungenLesen = (q: { fahrtId?: string; haltId?: string }, signal?
 export const melden = (b: { idempotenz: string; fahrtId: string; haltId: string; haltName: string; linie: string; richtung?: string | null; kategorie: MeldeKategorie; minuten?: number | null; grund?: string | null }) =>
   post<{ id: string; neu: boolean }>("/api/meldungen", b);
 export const stimmen = (id: string, wert: 1 | -1) => post<{ ok: true }>(`/api/meldungen/${id}/stimme`, { wert });
+export const antworten = (id: string, text: string) => post<{ ok: true }>(`/api/meldungen/${id}/antwort`, { text });
 export const moderationListe = () => hole<{ meldungen: ModerationsEintrag[] }>("/api/moderation/meldungen");
 export const moderieren = (id: string, aktion: "ausblenden" | "einblenden", grund?: string) => post<{ ok: true }>(`/api/moderation/meldungen/${id}`, { aktion, grund: grund ?? null });
 
@@ -119,3 +121,6 @@ export const kontoFahrtSpeichern = (id: string, daten: unknown, ende: string, ge
 export const kontoFahrtEntfernen = (id: string, ende: string, geaendert: number) =>
   hole<{ ok: true }>(`/api/konto/fahrten/${encodeURIComponent(id)}?${new URLSearchParams({ ende, geaendert: String(geaendert) })}`, undefined, { method: "DELETE" });
 export const kontoFahrtenEntfernen = () => hole<{ entfernt: number }>("/api/konto/fahrten", undefined, { method: "DELETE" });
+
+export interface MeldungKurz { kategorie: MeldeKategorie; text: string; personen: number; minutenMedian: number | null; bewertung: MeldungsGruppe["bewertung"]; weitere: number }
+export const meldungenUebersicht = (fahrtIds: string[]) => post<{ fahrten: Record<string, MeldungKurz> }>("/api/meldungen/uebersicht", { fahrtIds });

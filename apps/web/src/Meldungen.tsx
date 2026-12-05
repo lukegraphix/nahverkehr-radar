@@ -51,6 +51,9 @@ export function MeldungenAnzeige({ fahrtId, neu }: { fahrtId: string; neu?: numb
             </div>
           )}
           {g.eigene && <span className="klein">Enthält deine Meldung</span>}
+          {g.antworten.map((a, i) => (
+            <div key={i} className="mk-antwort"><span className="mk-etikett">Antwort · {a.absender}</span><span>{a.text}</span></div>
+          ))}
         </div>
       ))}
       <p className="klein mk-hinweis">Beobachtungen anderer Fahrgäste, nicht vom Verkehrsunternehmen geprüft.</p>

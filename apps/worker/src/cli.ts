@@ -9,7 +9,7 @@
  *   radar-worker aufraeumen
  *   radar-worker wecker            (Dauerbetrieb: Losgeh-Erinnerungen versenden)
  *   radar-worker vapid-schluessel  (einmalig: Schlüsselpaar für .env erzeugen)
- *   radar-worker einladung [--email a@b.de] [--rolle admin|moderator|nutzer] [--tage 14] [--nutzungen 1]
+ *   radar-worker einladung [--email a@b.de] [--rolle admin|moderator|nutzer|betreiber] [--betreiber "LVB"] [--tage 14] [--nutzungen 1]
  */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -38,7 +38,7 @@ async function routerPrognose(fahrtId: string, haltId: string): Promise<string |
 async function main(): Promise<void> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { profil: { type: "string" }, quelle: { type: "string" }, lizenz: { type: "string" }, email: { type: "string" }, rolle: { type: "string" }, tage: { type: "string" }, nutzungen: { type: "string" } },
+    options: { profil: { type: "string" }, quelle: { type: "string" }, lizenz: { type: "string" }, email: { type: "string" }, rolle: { type: "string" }, betreiber: { type: "string" }, tage: { type: "string" }, nutzungen: { type: "string" } },
   });
   const [cmd, ...args] = positionals;
   const db = pool();
@@ -81,9 +81,10 @@ async function main(): Promise<void> {
       }
       case "einladung": {
         await migrieren(db);
-        const rolle = (values.rolle ?? "nutzer") as "nutzer" | "moderator" | "admin";
-        if (!["nutzer", "moderator", "admin"].includes(rolle)) throw new Error("--rolle nutzer|moderator|admin");
-        const code = await new Konten(db).einladungErstellen({ email: values.email ?? null, rolle, tage: Number(values.tage ?? 14), maxNutzungen: Number(values.nutzungen ?? 1) });
+        const rolle = (values.rolle ?? "nutzer") as "nutzer" | "moderator" | "admin" | "betreiber";
+        if (!["nutzer", "moderator", "admin", "betreiber"].includes(rolle)) throw new Error("--rolle nutzer|moderator|admin|betreiber");
+        if (rolle === "betreiber" && !values.betreiber) throw new Error("--betreiber \"Name des Verkehrsunternehmens\" angeben");
+        const code = await new Konten(db).einladungErstellen({ email: values.email ?? null, rolle, tage: Number(values.tage ?? 14), maxNutzungen: Number(values.nutzungen ?? 1), betreiberName: values.betreiber ?? null });
         const origin = process.env.APP_ORIGIN;
         console.log(`Einladung (${rolle}${values.email ? `, nur für ${values.email}` : ""}): ${code}`);
         if (origin) console.log(`Link: ${origin}/?einladung=${code}`);

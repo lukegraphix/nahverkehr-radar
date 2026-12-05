@@ -3,7 +3,7 @@
  * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { abmelden, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
+import { abmelden, antworten, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
 import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
 import { KAT_NAME } from "./Meldungen.tsx";
 import { Logo } from "./Logo.tsx";
@@ -41,7 +41,7 @@ function FahrtenSichern() {
   );
 }
 
-const ROLLE = { nutzer: "Fahrgast", moderator: "Moderation", admin: "Verwaltung" } as const;
+const ROLLE = { nutzer: "Fahrgast", moderator: "Moderation", admin: "Verwaltung", betreiber: "Verkehrsunternehmen" } as const;
 
 function AnmeldeFormular({ gross }: { gross?: boolean }) {
   const { stand } = useKonto();
@@ -164,7 +164,25 @@ function EinladungErstellen() {
   );
 }
 
+function AntwortFeld({ id, onFertig }: { id: string; onFertig: () => void }) {
+  const [text, setText] = useState("");
+  const [fehler, setFehler] = useState<string | null>(null);
+  return (
+    <div className="antwort-feld">
+      <textarea value={text} maxLength={280} rows={3} onChange={(e) => setText(e.target.value)} placeholder="z. B. Fahrt fällt wegen Fahrzeugstörung aus, nächste Fahrt 10:20." aria-label="Antwort" />
+      <span className="klein">{280 - text.length} Zeichen · erscheint öffentlich mit eurem Namen</span>
+      {fehler && <p className="hinweis fehler">{fehler}</p>}
+      <button className="knopf haupt" disabled={text.trim().length < 2} onClick={async () => { try { await antworten(id, text.trim()); onFertig(); } catch (e) { setFehler((e as Error).message); } }}>Antwort veröffentlichen</button>
+    </div>
+  );
+}
+
 export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
+  const { stand } = useKonto();
+  const rolle = stand?.konto?.rolle ?? "nutzer";
+  const darfModerieren = rolle === "moderator" || rolle === "admin";
+  const darfAntworten = rolle === "betreiber" || rolle === "admin";
+  const [antwortAuf, setAntwortAuf] = useState<string | null>(null);
   const [liste, setListe] = useState<ModerationsEintrag[] | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const laden = () => moderationListe().then((r) => setListe(r.meldungen)).catch((e: Error) => setFehler(e.message));
@@ -173,7 +191,7 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
     <section aria-label="Moderation" className="moderation">
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Einstellungen</button>
       <h2>Meldungen der letzten 7 Tage</h2>
-      <p className="klein">Autor nur als Kürzel. Ausblenden entfernt eine Meldung sofort aus allen Ansichten; jede Aktion wird 30 Tage protokolliert.</p>
+      <p className="klein">{darfModerieren ? "Autor nur als Kürzel. Ausblenden entfernt eine Meldung sofort aus allen Ansichten; jede Aktion wird 30 Tage protokolliert." : "Antworten erscheinen öffentlich als „Antwort · " + (stand?.konto?.betreiberName ?? "Verkehrsunternehmen") + "“ bei der Meldung."}</p>
       {fehler && <p className="hinweis fehler">{fehler}</p>}
       {liste?.length === 0 && <p className="leer">Keine Meldungen.</p>}
       <ul className="mod-liste">
@@ -182,8 +200,12 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
             <div><strong>{m.linie} · {KAT_NAME[m.kategorie as keyof typeof KAT_NAME] ?? m.kategorie}{m.minuten !== null && ` · ${m.minuten} min`}</strong>
               <span className="klein">{m.haltName} · {uhrzeit(m.beobachtetUm)} · Autor {m.autor} · Stimmen {m.stimmen}</span>
               {m.grund && <span className="mod-grund">„{m.grund}“</span>}</div>
-            <button className={`knopf${m.status === "aktiv" ? " warn" : ""}`} onClick={async () => { await moderieren(m.id, m.status === "aktiv" ? "ausblenden" : "einblenden").catch(() => {}); void laden(); }}>
-              {m.status === "aktiv" ? "Ausblenden" : "Einblenden"}</button>
+            <span className="mod-knoepfe">
+              {darfAntworten && m.status === "aktiv" && <button className="knopf" aria-expanded={antwortAuf === m.id} onClick={() => setAntwortAuf(antwortAuf === m.id ? null : m.id)}>Antworten</button>}
+              {darfModerieren && <button className={`knopf${m.status === "aktiv" ? " warn" : ""}`} onClick={async () => { await moderieren(m.id, m.status === "aktiv" ? "ausblenden" : "einblenden").catch(() => {}); void laden(); }}>
+                {m.status === "aktiv" ? "Ausblenden" : "Einblenden"}</button>}
+            </span>
+            {antwortAuf === m.id && <AntwortFeld id={m.id} onFertig={() => { setAntwortAuf(null); void laden(); }} />}
           </li>
         ))}
       </ul>
@@ -206,14 +228,16 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
     );
   }
   const k = stand.konto;
-  const mod = k.rolle !== "nutzer";
+  const mod = k.rolle === "moderator" || k.rolle === "admin";
+  const betreiber = k.rolle === "betreiber";
   return (
     <>
       <div className="einst-zeile">
-        <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}</span></div>
+        <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}{k.betreiberName ? ` · ${k.betreiberName}` : ""}</span></div>
         <div className="einst-wert"><button className="knopf" onClick={async () => { await abmelden().catch(() => {}); await kontoAktualisieren(); }}>Abmelden</button></div>
       </div>
       <FahrtenSichern />
+      {betreiber && <button className="einst-link" onClick={onModeration}><UiSymbol name="melden" groesse={18} /> Fahrgastmeldungen beantworten <UiSymbol name="rechts" groesse={16} /></button>}
       {mod && (
         <>
           <div className="einst-zeile">

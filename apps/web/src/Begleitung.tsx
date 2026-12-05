@@ -3,7 +3,7 @@
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
+import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { einstellungen } from "./einstellungen.ts";
@@ -12,6 +12,7 @@ import { dekodiere } from "./polyline.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 import { MeldenBereich } from "./Meldungen.tsx";
+import { HinweisBox } from "./Hinweise.tsx";
 
 type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
 
@@ -50,7 +51,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [meldenOffen, setMeldenOffen] = useState(false);
   const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
   /** Aktuelles Gleis/Prognose des Einstiegs von der Bahnhofstafel (DBF), kurz vor der Abfahrt nachgeladen. */
-  const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number } | null>(null);
+  const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number; hinweise?: OffiziellerHinweis[] } | null>(null);
   const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => {
     const alt = lesen<{ id: string; token: string; daten: WacheAntwort }>(`radar.wache.${reise.id}`);
     if (alt) return alt;
@@ -112,7 +113,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       if (t < ab - 60 * 60_000 || t > ab + 10 * 60_000 || document.visibilityState !== "visible") return;
       board(f.einstieg.haltId).then((b) => {
         const e = b.ereignisse.find((x) => x.fahrtId === f.fahrtId);
-        if (e && e.quellen.includes("dbf")) setTafelInfo({ steig: e.halt.steig, steigGeplant: e.halt.steigGeplant, erwartet: e.zeit.erwartet, quelle: "Bahnhofstafel", um: Date.now() });
+        if (e && e.quellen.includes("dbf")) setTafelInfo({ steig: e.halt.steig, steigGeplant: e.halt.steigGeplant, erwartet: e.zeit.erwartet, quelle: "Bahnhofstafel", um: Date.now(), hinweise: [...(e.hinweise ?? []), ...(b.hinweise ?? [])] });
       }).catch(() => {});
     };
     holen();
@@ -300,6 +301,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       {einstieg.status === "unsicher" && !einstiegManuell && phase !== "fussweg" && (
         <p className="hinweis info klein">Einstieg nicht sicher erkannt (GPS ungenau oder pausiert). <button className="link" onClick={() => setEinstiegManuell("drin")}>Ich bin drin</button></p>
       )}
+      {meldeFahrt && phase !== "beendet" && <HinweisBox offiziell={(meldeFahrt === erste ? tafelInfo?.hinweise : undefined) ?? meldeFahrt.hinweise} titel={meldeFahrt.linie} />}
       {meldeFahrt && phase !== "beendet" && (
         <MeldenBereich offen={meldenOffen} setOffen={setMeldenOffen} k={{
           fahrtId: meldeFahrt.fahrtId, linie: meldeFahrt.linie, richtung: meldeFahrt.richtung,

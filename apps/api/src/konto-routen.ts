@@ -9,7 +9,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
 import { anmeldeText, type MailSender } from "./mail.ts";
-import { KATEGORIEN, type Meldungen } from "./meldungen.ts";
+import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 
 export interface KontoDeps {
@@ -59,7 +59,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
   // ---- Anmeldung ----
   app.get("/api/auth/ich", async (req) => ({
     angemeldet: Boolean(req.konto), zugang: d.zugang, mailBereit: Boolean(d.mail),
-    konto: req.konto ? { email: req.konto.email, rolle: req.konto.rolle } : null,
+    konto: req.konto ? { email: req.konto.email, rolle: req.konto.rolle, betreiberName: req.konto.betreiberName ?? null } : null,
   }));
 
   // Gleiche Antwort, egal ob die Adresse bekannt ist (MODELL.md); Begrenzung je Adresse und je IP
@@ -148,7 +148,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
   // Einladungen erstellen (Admin/Moderator)
   app.post("/api/einladungen", async (req, reply) => {
     const k = brauchtKonto(req, reply); if (!k) return reply;
-    if (k.rolle === "nutzer") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+    if (k.rolle !== "moderator" && k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
     const p = z.object({ email: z.string().max(254).optional(), tage: z.number().int().min(1).max(60).optional(), maxNutzungen: z.number().int().min(1).max(50).optional() }).strict().safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
     const code = await d.konten.einladungErstellen({ ...p.data, rolle: "nutzer", von: k.id });
@@ -166,6 +166,8 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     const k = brauchtKonto(req, reply); if (!k) return reply;
     const p = MeldungBody.safeParse(req.body);
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const grundFehler = grundPruefen(p.data.grund);
+    if (grundFehler) return reply.code(400).send(fehler("ungueltige_anfrage", grundFehler));
     if (!meldeBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Meldungen – bitte später erneut"));
     const r = await d.meldungen.melden(k.id, p.data, d.jetzt());
     return reply.code(r.neu ? 201 : 200).send(r);
@@ -176,6 +178,14 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     reply.header("cache-control", "private, no-store");
     return { gruppen: await d.meldungen.zusammenfassung(p.data, req.konto?.id ?? null, d.jetzt()), hinweis: "Fahrgastmeldungen, nicht amtlich" };
   });
+  // Kurzübersicht für Abfahrtslisten und Verbindungen (POST wegen vieler IDs; liest nur)
+  app.post("/api/meldungen/uebersicht", async (req, reply) => {
+    const p = z.object({ fahrtIds: z.array(z.string().min(1).max(128)).max(100) }).strict().safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "fahrtIds (höchstens 100)"));
+    reply.header("cache-control", "private, no-store");
+    return { fahrten: await d.meldungen.uebersicht([...new Set(p.data.fahrtIds)], d.jetzt()) };
+  });
+
   app.post<{ Params: { id: string } }>("/api/meldungen/:id/stimme", async (req, reply) => {
     const k = brauchtKonto(req, reply); if (!k) return reply;
     const p = z.object({ wert: z.union([z.literal(1), z.literal(-1)]) }).strict().safeParse(req.body);
@@ -186,6 +196,18 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     return { ok: true };
   });
 
+  // ---- Antwort des Verkehrsunternehmens ----
+  const antwortBegrenzer = new Begrenzer(30, 60 * 60_000);
+  app.post<{ Params: { id: string } }>("/api/meldungen/:id/antwort", async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    if (k.rolle !== "betreiber" && k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Verkehrsunternehmen"));
+    const p = z.object({ text: z.string().trim().min(2).max(280) }).strict().safeParse(req.body);
+    if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Antwort 2–280 Zeichen"));
+    if (!antwortBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Antworten – bitte später erneut"));
+    const absender = k.rolle === "betreiber" ? (k.betreiberName || "Verkehrsunternehmen") : "Nahverkehr-Radar (Verwaltung)";
+    return (await d.meldungen.antworten(k.id, absender, req.params.id, p.data.text)) ? reply.code(201).send({ ok: true }) : reply.code(404).send(fehler("nicht_gefunden", "Meldung nicht gefunden"));
+  });
+
   // ---- Moderation ----
   app.get("/api/moderation/meldungen", async (req, reply) => {
     const k = brauchtKonto(req, reply); if (!k) return reply;
@@ -194,7 +216,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
   });
   app.post<{ Params: { id: string } }>("/api/moderation/meldungen/:id", async (req, reply) => {
     const k = brauchtKonto(req, reply); if (!k) return reply;
-    if (k.rolle === "nutzer") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+    if (k.rolle !== "moderator" && k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
     const p = z.object({ aktion: z.enum(["ausblenden", "einblenden"]), grund: z.string().max(200).nullable().optional() }).strict().safeParse(req.body);
     if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "aktion ausblenden/einblenden"));
     return (await d.meldungen.moderieren(k.id, req.params.id, p.data.aktion, p.data.grund ?? null)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Meldung nicht gefunden"));
