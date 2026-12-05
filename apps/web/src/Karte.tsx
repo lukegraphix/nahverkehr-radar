@@ -100,7 +100,7 @@ async function bilderLaden(m: MlMap) {
   await Promise.all([
     ...ALLE_VERKEHRSMITTEL.map((vm) => laden(`halt-${vm}`, kartenbildSvg(vm, "kreis", 64), 64)),
     // Fahrzeuge als Seitenansicht je Typ (ICE, IC, RE, RB, S, U, Tram, Bus, SEV, Fähre …)
-    ...ALLE_FAHRZEUGTYPEN.map((t) => laden2(`fz-${t}`, fahrzeugSvg(t, 160), 160, 80)),
+    ...ALLE_FAHRZEUGTYPEN.flatMap((t) => [laden2(`fz-${t}`, fahrzeugSvg(t, 160), 160, 80), laden2(`fz-${t}-w`, fahrzeugSvg(t, 160, true), 160, 80)]),
   ]);
 }
 
@@ -112,6 +112,7 @@ export function Karte(p: Props) {
   const fz = useRef<VorbereiteterAbschnitt[]>([]);
   const rueck = useRef(p);
   const folgen = useRef(false);
+  const richtung = useRef(new Map<string, boolean>());
   rueck.current = p;
   const wennBereit = (f: () => void) => { if (bereit.current) f(); else warteschlange.current.push(f); };
 
@@ -385,10 +386,13 @@ export function Karte(p: Props) {
       if (!src) return;
       if (!rueck.current.fahrzeugeAn) { src.setData(LEER); return; }
       const jetzt = aktuellePositionen(fz.current, Date.now());
+      // Blickrichtung je Fahrt merken: Nord/Süd-Abschnitte behalten die letzte Richtung
+      if (richtung.current.size > 5000) richtung.current.clear();
+      for (const { v, ost } of jetzt) if (ost !== null) richtung.current.set(v.a.fahrtId, ost);
       src.setData({
         type: "FeatureCollection",
         features: jetzt.map(({ v, pos }) => ({
-          type: "Feature", properties: { fahrtId: v.a.fahrtId, linie: v.a.linie, vm: v.a.verkehrsmittel, typ: fahrzeugTyp(v.a.verkehrsmittel, v.a.linie), farbe: VM_FARBE[v.a.verkehrsmittel] },
+          type: "Feature", properties: { fahrtId: v.a.fahrtId, linie: v.a.linie, vm: v.a.verkehrsmittel, typ: `${fahrzeugTyp(v.a.verkehrsmittel, v.a.linie)}${richtung.current.get(v.a.fahrtId) === false ? "-w" : ""}`, farbe: VM_FARBE[v.a.verkehrsmittel] },
           geometry: { type: "Point", coordinates: pos },
         })),
       });

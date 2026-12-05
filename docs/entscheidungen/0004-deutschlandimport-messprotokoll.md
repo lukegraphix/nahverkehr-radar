@@ -184,7 +184,7 @@ Termin aus Paket 1: Ist ein neuer gtfs.de-Stand da, wird der echte Update-Pfad g
 - **Fehler beim ersten Start und Behebung:** MOTIS hat den `server:`-Block diesmal an den **Anfang** von `data/config.yml` geschrieben. Das Startskript des Containers löschte „ab `server:` bis Dateiende“ und damit die ganze Konfiguration. Der Router lief dann mit 72 MB ohne Daten (alle API-Pfade 404, Healthcheck trotzdem grün). Behebung: Nur der `server:`-Block wird entfernt, egal an welcher Stelle (`awk`), und ohne `timetable:` bricht der Start ab (`infra/router/container/entrypoint.sh`).
 - **Ausfallzeit für Nutzer:** Router aus von 10:04 bis 10:28 (Import 14:31 min, Haltindex 4:48 min, Fehlersuche). Ohne den Startfehler etwa 21 min. Auf dem Live-Server (Paket 6) läuft der Import auf dem Entwicklungsrechner, der fertige Stand kommt per rsync. Dort entfällt die Ausfallzeit bis auf den Neustart (≈ 10 s).
 - **Platz:** zwei Stände (aktiv + vorher) 48 GB, danach 83 GB frei. Rücksprung bleibt `infra/router/aktivieren.sh --zurueck` + `radar-worker aktivieren 20261204-gtfsde` + `docker compose restart router`.
-- **Offen:** Router- und Haltindex-Umschaltung zu einem Befehl zusammenfassen. Den Healthcheck des Routers um eine echte API-Abfrage ergänzen, damit „gesund ohne Daten“ auffällt.
+- ~~Offen: Umschaltung zusammenfassen, Healthcheck mit echter Abfrage~~ – erledigt in 0016 (`infra/router/stand-umschalten.sh`).
 
 ### Befehle Update
 ```bash
@@ -197,6 +197,5 @@ systemd-run --user --unit=radar-import-<stand> --working-directory=$PWD --collec
 docker run --rm --network host --user 1000:1000 --env-file <(grep ^DATABASE_URL= .env) -e HOME=/tmp -v $PWD:/w -v $S:$S:ro -w /w node:24-bookworm-slim \
   node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import <stand> $S/gtfs.zip --profil $S/gtfs-profil.json
 docker compose exec -T db psql -U radar -d radar -c "INSERT INTO bahnsteig (snapshot, osm_id, ref, name, geom) SELECT '<stand>', osm_id, ref, name, geom FROM bahnsteig WHERE snapshot = '<vorstand>'"
-infra/router/aktivieren.sh <stand> && docker compose run --rm worker node_modules/.bin/tsx apps/worker/src/cli.ts aktivieren <stand>
-docker compose up -d router && python3 -I infra/router/smoke.py
+infra/router/stand-umschalten.sh <stand>      # Router + Haltindex, Prüfung, automatischer Rücksprung (0016)
 ```

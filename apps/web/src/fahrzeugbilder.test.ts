@@ -11,11 +11,14 @@ describe("fahrzeugTyp", () => {
   ] as const)("%s %s -> %s", (vm, l, t) => { expect(fahrzeugTyp(vm, l)).toBe(t); });
   it("alle Bilder sind gültiges SVG ohne doppelte Attribute", () => {
     for (const t of ALLE_FAHRZEUGTYPEN) {
-      const svg = fahrzeugSvg(t);
+      for (const svg of [fahrzeugSvg(t), fahrzeugSvg(t, 120, true)]) {
       expect(svg).toMatch(/^<svg [^>]+viewBox="0 0 120 60">/);
+      // Aufschriften bleiben lesbar: im gespiegelten Bild hat jede Schrift ihre eigene Rückspiegelung
+      if (svg.includes('<svg') && svg.indexOf('matrix(-1 0 0 1 120 0)') > 0 && svg.indexOf('matrix(-1 0 0 1 120 0)') < svg.indexOf('<path')) expect((svg.match(/matrix\(-1 0 0 1 /g)?.length ?? 0) - 1).toBe(svg.match(/<text/g)?.length ?? 0);
       for (const tag of svg.match(/<[a-z]+ [^>]*>/g) ?? []) {
         const namen = [...tag.matchAll(/\s([a-z-]+)=/g)].map((m) => m[1]);
         expect(new Set(namen).size, `${t}: ${tag.slice(0, 60)}`).toBe(namen.length);
+      }
       }
     }
   });

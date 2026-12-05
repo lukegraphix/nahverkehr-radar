@@ -31,8 +31,10 @@ const RAND = `stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-or
 const KONTUR = `stroke="#1f2937" stroke-width="1.6" stroke-linejoin="round"`;
 const schatten = (x1: number, x2: number) => `<ellipse cx="${(x1 + x2) / 2}" cy="53" rx="${(x2 - x1) / 2}" ry="3" fill="#000" opacity=".18"/>`;
 const rad = (x: number, y = 47, r = 3.4) => `<circle cx="${x}" cy="${y}" r="${r + 1.6}" fill="#fff"/><circle cx="${x}" cy="${y}" r="${r}" fill="#1f2937"/>`;
+/** Beim gespiegelten Bild (Fahrt nach Westen) wird jede Aufschrift um ihre eigene Achse zurückgespiegelt – lesbar. */
+let gespiegelt = false;
 const schrift = (x: number, y: number, t: string, farbe = "#fff", groesse = 10) =>
-  `<text x="${x}" y="${y}" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="${groesse}" fill="${farbe}" text-anchor="middle">${t}</text>`;
+  `${gespiegelt ? `<g transform="matrix(-1 0 0 1 ${2 * x} 0)">` : "<g>"}<text x="${x}" y="${y}" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="${groesse}" fill="${farbe}" text-anchor="middle">${t}</text></g>`;
 const fensterreihe = (x0: number, x1: number, y: number, h: number, n: number, farbe = "#1e3a5f") => {
   const b = (x1 - x0 - (n - 1) * 2.5) / n;
   return Array.from({ length: n }, (_, i) => `<rect x="${(x0 + i * (b + 2.5)).toFixed(1)}" y="${y}" width="${b.toFixed(1)}" height="${h}" rx="1.5" fill="${farbe}"/>`).join("");
@@ -113,7 +115,11 @@ const ZEICHNUNG: Record<FahrzeugTyp, () => string> = {
 
 export const ALLE_FAHRZEUGTYPEN = Object.keys(ZEICHNUNG) as FahrzeugTyp[];
 
-/** SVG eines Fahrzeugs; breite = Pixelbreite (Höhe = halbe Breite). */
-export function fahrzeugSvg(typ: FahrzeugTyp, breite = 120): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${breite / 2}" viewBox="0 0 120 60">${ZEICHNUNG[typ]()}</svg>`;
+/** SVG eines Fahrzeugs; breite = Pixelbreite (Höhe = halbe Breite). nachWesten = gespiegelt (Front links). */
+export function fahrzeugSvg(typ: FahrzeugTyp, breite = 120, nachWesten = false): string {
+  gespiegelt = nachWesten;
+  const inhalt = ZEICHNUNG[typ]();
+  gespiegelt = false;
+  const g = nachWesten ? `<g transform="matrix(-1 0 0 1 120 0)">${inhalt}</g>` : inhalt;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${breite / 2}" viewBox="0 0 120 60">${g}</svg>`;
 }

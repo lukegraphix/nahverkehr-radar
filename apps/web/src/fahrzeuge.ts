@@ -40,13 +40,28 @@ export function position(v: VorbereiteterAbschnitt, t: number): [number, number]
   return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
 }
 
+/**
+ * Blickrichtung für das Seitenbild: true = nach Osten (Bild nach rechts), false = nach Westen,
+ * null = überwiegend Nord/Süd oder Stillstand (dann behält die Karte die letzte Richtung, kein Flackern).
+ * Gemessen über ±45 s, damit kleine Kurven das Bild nicht umdrehen.
+ */
+export function ostwaerts(v: VorbereiteterAbschnitt, t: number): boolean | null {
+  const a = position(v, Math.max(v.ab, t - 45_000));
+  const b = position(v, Math.min(v.an, t + 45_000));
+  if (!a || !b) return null;
+  const dx = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180);
+  const dy = b[1] - a[1];
+  if (Math.hypot(dx, dy) < 2e-5 || Math.abs(dx) < 0.3 * Math.abs(dy)) return null;
+  return dx > 0;
+}
+
 /** Je Fahrt nur der aktuell befahrene Abschnitt. */
 export function aktuellePositionen(liste: VorbereiteterAbschnitt[], t: number) {
-  const proFahrt = new Map<string, { v: VorbereiteterAbschnitt; pos: [number, number] }>();
+  const proFahrt = new Map<string, { v: VorbereiteterAbschnitt; pos: [number, number]; ost: boolean | null }>();
   for (const v of liste) {
     if (proFahrt.has(v.a.fahrtId)) continue;
     const pos = position(v, t);
-    if (pos) proFahrt.set(v.a.fahrtId, { v, pos });
+    if (pos) proFahrt.set(v.a.fahrtId, { v, pos, ost: ostwaerts(v, t) });
   }
   return [...proFahrt.values()];
 }

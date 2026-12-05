@@ -15,5 +15,5 @@ COPY --chmod=755 entrypoint.sh /usr/local/bin/router-entrypoint
 RUN mkdir -p /run/motis && chmod 1777 /run/motis
 WORKDIR /opt/motis
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --start-period=60s CMD curl -fsS http://127.0.0.1:8080/api/v1/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD curl -fsS "http://127.0.0.1:8080/api/v1/geocode?text=Berlin" | grep -q "\"name\"" || exit 1
 ENTRYPOINT ["/usr/local/bin/router-entrypoint"]
