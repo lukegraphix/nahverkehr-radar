@@ -3,9 +3,24 @@ import nodemailer from "nodemailer";
 
 export type MailSender = (an: string, betreff: string, text: string) => Promise<void>;
 
-export function smtpSender(smtpUrl: string | undefined, von: string | undefined): MailSender | null {
-  if (!smtpUrl || !von) return null;
-  const t = nodemailer.createTransport(smtpUrl);
+export interface SmtpEnv { SMTP_URL?: string; SMTP_HOST?: string; SMTP_PORT?: string; SMTP_USER?: string; SMTP_PASS?: string; SMTP_SECURE?: string }
+
+/**
+ * SMTP-Einstellungen: bevorzugt Einzelwerte (Passwort roh, ohne URL-Kodierung, wie bei anderen Diensten),
+ * sonst SMTP_URL. Port 465 = TLS sofort, 587 = STARTTLS.
+ */
+export function smtpOptionen(e: SmtpEnv): string | { host: string; port: number; secure: boolean; auth?: { user: string; pass: string } } | null {
+  if (e.SMTP_HOST) {
+    const port = Number(e.SMTP_PORT || 587);
+    const secure = e.SMTP_SECURE ? e.SMTP_SECURE === "true" : port === 465;
+    return { host: e.SMTP_HOST, port, secure, ...(e.SMTP_USER ? { auth: { user: e.SMTP_USER, pass: e.SMTP_PASS ?? "" } } : {}) };
+  }
+  return e.SMTP_URL || null;
+}
+
+export function smtpSender(optionen: ReturnType<typeof smtpOptionen>, von: string | undefined): MailSender | null {
+  if (!optionen || !von) return null;
+  const t = nodemailer.createTransport(optionen as Parameters<typeof nodemailer.createTransport>[0]);
   return async (an, betreff, text) => { await t.sendMail({ from: von, to: an, subject: betreff, text }); };
 }
 

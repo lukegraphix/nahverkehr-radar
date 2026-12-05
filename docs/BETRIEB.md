@@ -45,13 +45,17 @@ COMPOSE_PROJECT_NAME=radar_route APP_DEV_PORT=4311 docker compose -f compose.yam
 Nach Abnahme im selben Projekt docker compose mit gleichem Projektnamen und gleichen Dateien mit down beenden. Ein privates Mail-Testpostfach und eigene Test-Push-Schlüssel verwenden.
 
 ### E-Mail und Zugang (Paket 5)
-1. In `.env` (nie in Git) eintragen, Sonderzeichen im Passwort URL-kodieren (`@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`):
+1. In `.env` (nie in Git) eintragen. Das Passwort steht roh in **einfachen** Anführungszeichen, Sonderzeichen sind erlaubt und werden nicht umkodiert (nur ein `'` im Passwort geht nicht):
    ```
-   SMTP_URL=smtps://BENUTZER:PASSWORT@SMTP-SERVER:465
+   SMTP_HOST=mail.example.org
+   SMTP_PORT=587
+   SMTP_USER=radar@example.org
+   SMTP_PASS='Passwort mit $onder:zeichen@'
+   SMTP_URL=
    MAIL_FROM="Nahverkehr-Radar <radar@example.org>"
    APP_ORIGIN=https://<öffentliche Adresse der App>
    ```
-   Für Port 587 mit STARTTLS: `smtp://BENUTZER:PASSWORT@SMTP-SERVER:587`.
+   Port 587 = STARTTLS, 465 = TLS sofort. Die Einzelwerte haben Vorrang vor `SMTP_URL`.
 2. `docker compose up -d api` – danach meldet `curl -s localhost:4300/api/auth/ich` `"mailBereit":true`.
 3. Erste Verwaltungs-Einladung: `docker compose run --rm worker node_modules/.bin/tsx apps/worker/src/cli.ts einladung --email <adresse> --rolle admin`. In der App unter Einstellungen → Konto die Adresse und den Code eingeben.
 4. Erst dann `ACCESS_MODE=invite` setzen und `docker compose up -d api`.

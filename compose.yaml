@@ -42,7 +42,12 @@ services:
       DBF_BASE_URL: ${DBF_BASE_URL:-}
       ACCESS_MODE: ${ACCESS_MODE:-invite}
       APP_ORIGIN: ${APP_ORIGIN:-}
-      # SMTP für Anmeldelinks, z. B. smtps://benutzer:passwort@mail.example.de:465 (nur in .env)
+      # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
       # Nur der öffentliche Schlüssel; leer = Push-Erinnerungen aus
