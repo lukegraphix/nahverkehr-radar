@@ -12,6 +12,23 @@ export class HalteIndex {
 
   constructor(private readonly db: pg.Pool) {}
 
+  /**
+   * Überwege (OSM) höchstens maxM Meter neben je einer Linie [lon, lat][] (0017). Fehlt die Tabelle
+   * (noch nicht importiert), gibt es leere Listen – der Fußweg bleibt nutzbar.
+   */
+  async ueberwegeEntlang(linien: [number, number][][], maxM = 12): Promise<{ lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }[][]> {
+    return Promise.all(linien.map(async (l) => {
+      if (l.length < 2) return [];
+      const wkt = `SRID=4326;LINESTRING(${l.map(([x, y]) => `${x} ${y}`).join(",")})`;
+      try {
+        const r = await this.db.query<{ lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }>(
+          `SELECT ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon, art, ton FROM ueberweg
+            WHERE ST_DWithin(geom, ST_GeogFromText($1), $2) LIMIT 60`, [wkt, maxM]);
+        return r.rows;
+      } catch { return []; }
+    }));
+  }
+
   /** Aktiver Datenstand, 15 s zwischengespeichert (Umschalten wirkt spätestens nach 15 s). */
   async aktiverStand(): Promise<AktiverStand | null> {
     if (Date.now() - this.standUm < 15_000) return this.stand;

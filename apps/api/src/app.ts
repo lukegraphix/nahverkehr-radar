@@ -6,6 +6,7 @@ import {
   type OffiziellerHinweis, type OrteAntwort, type Quellenstatus, type Reise, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
 } from "@radar/contracts";
 import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
+import { dekodieren } from "./geometrie.ts";
 import { abgleichen, dbfStationsName, ersatzverkehrHinweise, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
@@ -187,6 +188,18 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     return { ...r, abschnitte };
   }
 
+  /** Überwege an Fußwegen ergänzen (OSM, 0017). */
+  async function ueberwegeErgaenzen(r: Reise): Promise<Reise> {
+    const fuss = r.abschnitte.map((a, i) => ({ a, i })).filter((x) => x.a.art === "fuss" && x.a.verlauf.polyline);
+    if (!fuss.length) return r;
+    const linien = fuss.map(({ a }) => (a.art === "fuss" ? (dekodieren(a.verlauf.polyline, a.verlauf.praezision) as [number, number][]) : []));
+    const treffer = await d.halte.ueberwegeEntlang(linien);
+    const abschnitte = [...r.abschnitte];
+    fuss.forEach(({ a, i }, k) => { if (a.art === "fuss" && treffer[k]!.length) abschnitte[i] = { ...a, ueberwege: treffer[k] }; });
+    return { ...r, abschnitte };
+  }
+  const ergaenzen = async (r: Reise) => ueberwegeErgaenzen(await gleiseErgaenzen(r));
+
   async function ereignisseFuer(stand: AktiverStand, haltIds: string[], von: Date, minuten: number): Promise<{ ereignisse: Ereignis[]; routerOk: boolean }> {
     const t = jetzt();
     const roh: Parameters<typeof ereignisAus>[0][] = [];
@@ -335,7 +348,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     const t = jetzt();
     const name = (w: typeof b.von) => ("name" in w && w.name ? w.name : null);
     const reisen = await Promise.all(sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)))
-      .map((r) => gleiseErgaenzen(platzhalterErsetzen(r, name(b.von), name(b.nach)))));
+      .map((r) => ergaenzen(platzhalterErsetzen(r, name(b.von), name(b.nach)))));
     const direkt = roh.direct?.find((x) => x.legs.every((l) => l.mode === "WALK"));
     const antwort: ReiseAntwort = {
       vertrag: VERTRAGSVERSION,
@@ -380,7 +393,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       }
       await d.halte.steigeLaden(stand, it.legs.flatMap((l) => [l.from.stopId ?? "", l.to.stopId ?? ""]));
       const zielName = b.nach && "name" in b.nach && b.nach.name ? b.nach.name : null;
-      const antwort: ReiseAntwort = { vertrag: VERTRAGSVERSION, reisen: [await gleiseErgaenzen(platzhalterErsetzen(reiseAus(it, d.halte.steig, t, reserve), null, zielName))], fussweg: null, datenstand: stand.name, quellen: await quellen(stand, true) };
+      const antwort: ReiseAntwort = { vertrag: VERTRAGSVERSION, reisen: [await ergaenzen(platzhalterErsetzen(reiseAus(it, d.halte.steig, t, reserve), null, zielName))], fussweg: null, datenstand: stand.name, quellen: await quellen(stand, true) };
       reply.header("cache-control", "no-store");
       return antwort;
     } catch (e) {

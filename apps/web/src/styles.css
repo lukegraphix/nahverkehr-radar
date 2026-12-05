@@ -465,3 +465,4 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .legende-fahrzeuge { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.35rem 0.6rem; }
 .legende-fahrzeuge li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
 .legende-fahrzeuge img { flex: none; }
+.ueberweg-info { margin: 0.3rem 0; color: var(--text); }

@@ -5,6 +5,7 @@
  *   radar-worker migrieren
  *   radar-worker halte-import <stand> <gtfs.zip> --profil <gtfs-profil.json> [--quelle "gtfs.de de_full"] [--lizenz "CC BY 4.0"]
  *   radar-worker bahnsteige-import <stand> <bahnsteige.geojsonseq>
+ *   radar-worker ueberwege-import <ueberwege.geojsonseq>
  *   radar-worker aktivieren <stand>
  *   radar-worker aufraeumen
  *   radar-worker wecker            (Dauerbetrieb: Losgeh-Erinnerungen versenden)
@@ -19,6 +20,7 @@ import { bahnsteigeImportieren } from "./bahnsteige.ts";
 import { aufraeumen as wachenAufraeumen, faelligeVersenden, liveVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
 import * as webpush from "web-push";
 import { Konten } from "../../api/src/konten.ts";
+import { ueberwegeImportieren } from "./ueberwege.ts";
 import { KontoFahrten } from "../../api/src/kontofahrten.ts";
 import { Meldungen } from "../../api/src/meldungen.ts";
 
@@ -71,6 +73,14 @@ async function main(): Promise<void> {
         const t0 = performance.now();
         const e = await bahnsteigeImportieren(db, name, datei);
         console.log(JSON.stringify({ stand: name, ...e, sekunden: Math.round((performance.now() - t0) / 1000) }));
+        break;
+      }
+      case "ueberwege-import": {
+        if (!args[0]) throw new Error("Aufruf: ueberwege-import <ueberwege.geojsonseq>");
+        await migrieren(db);
+        const t0 = performance.now();
+        const e = await ueberwegeImportieren(db, args[0]);
+        console.log(JSON.stringify({ ...e, sekunden: Math.round((performance.now() - t0) / 1000) }));
         break;
       }
       case "aktivieren": {

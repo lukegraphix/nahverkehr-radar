@@ -198,4 +198,8 @@ docker run --rm --network host --user 1000:1000 --env-file <(grep ^DATABASE_URL=
   node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import <stand> $S/gtfs.zip --profil $S/gtfs-profil.json
 docker compose exec -T db psql -U radar -d radar -c "INSERT INTO bahnsteig (snapshot, osm_id, ref, name, geom) SELECT '<stand>', osm_id, ref, name, geom FROM bahnsteig WHERE snapshot = '<vorstand>'"
 infra/router/stand-umschalten.sh <stand>      # Router + Haltindex, Prüfung, automatischer Rücksprung (0016)
+# Nur bei neuem OSM-Auszug: Überwege neu (0017)
+#   osmium tags-filter -o ueberwege.osm.pbf germany-<datum>.osm.pbf n/highway=crossing n/railway=crossing
+#   osmium export -f geojsonseq -a type,id -o ueberwege.geojsonseq ueberwege.osm.pbf
+#   radar-worker ueberwege-import ~/radar-data/osm-extrakte/ueberwege.geojsonseq
 ```

@@ -10,7 +10,7 @@ import { aktuellePositionen, vorbereiten, type VorbereiteterAbschnitt } from "./
 import { kartenstil } from "./kartenstil.ts";
 import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
-import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
+import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
 import { dekodiere } from "./polyline.ts";
 import { kartenbildSvg, VM_FARBE } from "./symbole.tsx";
 
@@ -100,6 +100,7 @@ async function bilderLaden(m: MlMap) {
   await Promise.all([
     ...ALLE_VERKEHRSMITTEL.map((vm) => laden(`halt-${vm}`, kartenbildSvg(vm, "kreis", 64), 64)),
     // Fahrzeuge als Seitenansicht je Typ (ICE, IC, RE, RB, S, U, Tram, Bus, SEV, Fähre …)
+    ...(["ampel", "zebra", "markiert", "ungeregelt", "bahn"] as const).map((a) => laden(`uw-${a}`, ueberwegSvg(a), 56)),
     ...ALLE_FAHRZEUGTYPEN.flatMap((t) => [laden2(`fz-${t}`, fahrzeugSvg(t, 160), 160, 80), laden2(`fz-${t}-w`, fahrzeugSvg(t, 160, true), 160, 80)]),
   ]);
 }
@@ -123,7 +124,7 @@ export function Karte(p: Props) {
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("load", async () => {
       await bilderLaden(m);
-      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus"]) m.addSource(q, { type: "geojson", data: LEER });
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "ueberwege"]) m.addSource(q, { type: "geojson", data: LEER });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
       m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
@@ -170,6 +171,22 @@ export function Karte(p: Props) {
       m.addLayer({
         id: "ich-genauigkeit", type: "circle", source: "ich",
         paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 10, ["/", ["get", "genauigkeit"], 150], 20, ["*", ["get", "genauigkeit"], 6]], "circle-color": "#2563eb", "circle-opacity": 0.12 },
+      });
+      // Überwege (Ampel/Zebrastreifen) entlang der Fußwege einer Reise, ab Zoom 15
+      m.addLayer({
+        id: "ueberwege", type: "symbol", source: "ueberwege", minzoom: 15,
+        layout: { "icon-image": ["concat", "uw-", ["get", "art"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.55, 18, 0.9], "icon-allow-overlap": true },
+      });
+      // Ein-, Um- und Ausstiege der Reise am genauen Steig: Symbol + Name + Steig/Richtung, immer sichtbar
+      m.addLayer({
+        id: "reisehalte", type: "symbol", source: "reisehalte",
+        layout: {
+          "icon-image": ["concat", "halt-", ["get", "vm"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.55, 15, 0.85, 18, 1],
+          "icon-allow-overlap": true, "text-allow-overlap": false, "symbol-sort-key": ["get", "rang"],
+          "text-field": ["step", ["zoom"], ["get", "kurz"], 14, ["format", ["get", "name"], { "font-scale": 1 }, "\n", {}, ["get", "zusatz"], { "font-scale": 0.85 }]],
+          "text-font": ["Noto Sans Bold"], "text-size": 13, "text-offset": [0, 1.5], "text-anchor": "top", "text-max-width": 12,
+        },
+        paint: { "text-color": ["get", "farbe"], "text-halo-color": "#ffffff", "text-halo-width": 2.5 },
       });
       // Gewählte Haltestelle: großer Ring + Name, bis etwas anderes gewählt wird
       m.addLayer({ id: "fokus-ring", type: "circle", source: "fokus", paint: { "circle-radius": 18, "circle-color": "#f59e0b", "circle-opacity": 0.25, "circle-stroke-color": "#f59e0b", "circle-stroke-width": 3 } });
@@ -259,7 +276,7 @@ export function Karte(p: Props) {
     if (!m) return;
     wennBereit(() => {
       const r = rueck.current.reise;
-      if (!r) { (m.getSource("reise") as GeoJSONSource).setData(LEER); return; }
+      if (!r) { for (const q of ["reise", "reisehalte", "ueberwege"]) (m.getSource(q) as GeoJSONSource).setData(LEER); return; }
       const b = new LngLatBounds();
       const features: Feature<LineString>[] = r.abschnitte.map((a) => {
         const pts = a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [];
@@ -269,6 +286,29 @@ export function Karte(p: Props) {
         return { type: "Feature", properties: { art: a.art, farbe: a.art === "fahrt" ? VM_FARBE[a.verkehrsmittel] : "#475569" }, geometry: { type: "LineString", coordinates: coords } };
       });
       (m.getSource("reise") as GeoJSONSource).setData({ type: "FeatureCollection", features });
+      // Steige: Einstieg der ersten Fahrt, jeder Umstieg, Ausstieg der letzten Fahrt
+      const fahrten = r.abschnitte.filter((a) => a.art === "fahrt");
+      const haltPunkte: Feature[] = [];
+      fahrten.forEach((a, i) => {
+        const steig = (s: string | null) => (s ? `${/^\d/.test(s) && ["fernzug", "regionalzug", "s_bahn"].includes(a.verkehrsmittel) ? "Gleis" : "Steig"} ${s}` : null);
+        haltPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: [a.einstieg.lon, a.einstieg.lat] }, properties: {
+          vm: a.verkehrsmittel, farbe: VM_FARBE[a.verkehrsmittel], rang: 0, name: a.einstieg.name,
+          kurz: steig(a.einstieg.steig) ?? (i === 0 ? "Einstieg" : "Umstieg"),
+          zusatz: [i === 0 ? "Einstieg" : "Umstieg", `${a.linie} → ${a.richtung}`, steig(a.einstieg.steig)].filter(Boolean).join(" · "),
+        } });
+        const naechste = fahrten[i + 1];
+        const gleicherHalt = naechste && Math.abs(naechste.einstieg.lat - a.ausstieg.lat) < 1e-5 && Math.abs(naechste.einstieg.lon - a.ausstieg.lon) < 1e-5;
+        if (!gleicherHalt) haltPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: [a.ausstieg.lon, a.ausstieg.lat] }, properties: {
+          vm: a.verkehrsmittel, farbe: VM_FARBE[a.verkehrsmittel], rang: 1, name: a.ausstieg.name,
+          kurz: naechste ? "Umstieg" : "Ausstieg",
+          zusatz: [naechste ? "Ausstieg, Umstieg" : "Ausstieg", `${a.linie}`, steig(a.ausstieg.steig)].filter(Boolean).join(" · "),
+        } });
+      });
+      (m.getSource("reisehalte") as GeoJSONSource).setData({ type: "FeatureCollection", features: haltPunkte });
+      const uw: Feature[] = r.abschnitte.flatMap((a) => (a.art === "fuss" ? a.ueberwege ?? [] : []).map((u) => ({
+        type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [u.lon, u.lat] }, properties: { art: u.art },
+      })));
+      (m.getSource("ueberwege") as GeoJSONSource).setData({ type: "FeatureCollection", features: uw });
       if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
     });
   }, [p.reise]);
@@ -295,6 +335,7 @@ export function Karte(p: Props) {
       const haloHg = p.dunkel ? "#111827" : "#ffffff";
       const textHg = p.dunkel ? "#e5e7eb" : "#1e293b";
       if (m.getLayer("halte")) { m.setPaintProperty("halte", "text-color", textHg); m.setPaintProperty("halte", "text-halo-color", haloHg); }
+      if (m.getLayer("reisehalte")) m.setPaintProperty("reisehalte", "text-halo-color", haloHg);
     });
   }, [p.dunkel]);
 

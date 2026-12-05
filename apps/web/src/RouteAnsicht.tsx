@@ -91,6 +91,19 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
   );
 }
 
+/** „Auf dem Weg: 2 Ampeln (1 mit Ton), 1 Zebrastreifen“ – hilft beim Finden der richtigen Straßenseite. */
+export function ueberwegText(u: { art: string; ton: boolean }[]): string {
+  const n = (art: string) => u.filter((x) => x.art === art).length;
+  const ton = u.filter((x) => x.art === "ampel" && x.ton).length;
+  const teile = [
+    n("ampel") && `${n("ampel")} ${n("ampel") === 1 ? "Ampel" : "Ampeln"}${ton ? ` (${ton} mit Ton)` : ""}`,
+    n("zebra") && `${n("zebra")} ${n("zebra") === 1 ? "Zebrastreifen" : "Zebrastreifen"}`,
+    n("markiert") && `${n("markiert")} markierte ${n("markiert") === 1 ? "Querung" : "Querungen"}`,
+    n("bahn") && `${n("bahn")} Gleisübergang${n("bahn") === 1 ? "" : "e"}`,
+  ].filter(Boolean);
+  return teile.length ? `Überwege am Weg: ${teile.join(", ")} – auf der Karte markiert.` : "Am Weg nur ungeregelte Querungen – bitte aufmerksam queren.";
+}
+
 /** Ortsname als Knopf: zeigt den Ort auf der Karte (Ring + Name). */
 export function OrtKnopf({ name, lat, lon }: { name: string; lat: number; lon: number }) {
   return (
@@ -153,6 +166,7 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, on
             <li key={i} className="abschnitt fuss">
               <details>
                 <summary><VmSymbol vm="fuss" groesse={20} /><span><strong>{a.dauerMin} min zu Fuß</strong>{a.distanzM ? ` · ${a.distanzM} m` : ""} → {a.nach.name}</span></summary>
+                {a.ueberwege && a.ueberwege.length > 0 && <p className="klein ueberweg-info">{ueberwegText(a.ueberwege)}</p>}
                 <button className="knopf fussweg-karte" onClick={() => kartenBereich(a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [[a.von.lon, a.von.lat], [a.nach.lon, a.nach.lat]], `Fußweg zu ${a.nach.name}`)}>
                   <UiSymbol name="karte" groesse={18} /> Weg auf der Karte zeigen</button>
                 <ol className="anweisungen">

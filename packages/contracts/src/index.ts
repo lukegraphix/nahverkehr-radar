@@ -213,6 +213,8 @@ export interface Fussabschnitt {
   verlauf: { polyline: string; praezision: number };
   /** Abbiegehinweise aus dem Fußwegrouting (OSM), z. B. „Links in die Goethestraße“. */
   anweisungen: { text: string; distanzM: number }[];
+  /** Überwege (OSM) höchstens 12 m neben dem Weg – zeigt, wo man sicher die Straße quert (0017). */
+  ueberwege?: { lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }[];
 }
 
 export interface Fahrtabschnitt {

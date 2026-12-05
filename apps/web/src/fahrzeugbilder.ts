@@ -123,3 +123,16 @@ export function fahrzeugSvg(typ: FahrzeugTyp, breite = 120, nachWesten = false):
   const g = nachWesten ? `<g transform="matrix(-1 0 0 1 120 0)">${inhalt}</g>` : inhalt;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${breite / 2}" viewBox="0 0 120 60">${g}</svg>`;
 }
+
+/** Kartensymbol für Überwege entlang von Fußwegen (OSM highway=crossing / railway=crossing), 56×56 px. */
+export function ueberwegSvg(art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"): string {
+  const k = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5" fill="#fff" stroke="#1f2937" stroke-width="1.5"/>`;
+  const innen = {
+    ampel: `<rect x="10" y="5" width="8" height="18" rx="2.5" fill="#1f2937"/><circle cx="14" cy="9" r="2" fill="#ef4444"/><circle cx="14" cy="14" r="2" fill="#f59e0b"/><circle cx="14" cy="19" r="2" fill="#22c55e"/>`,
+    zebra: `<g fill="#1f2937">${[7, 11, 15, 19].map((x) => `<rect x="${x}" y="7" width="2.4" height="14"/>`).join("")}</g>`,
+    markiert: `<g fill="#475569">${[8, 13, 18].map((x) => `<rect x="${x}" y="8" width="2" height="12"/>`).join("")}</g>`,
+    ungeregelt: `<path d="M6 14h16M14 6v16" stroke="#64748b" stroke-width="2.4" stroke-linecap="round"/>`,
+    bahn: `<path d="M7 7l14 14M21 7L7 21" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>`,
+  }[art];
+  return `${k}${innen}</svg>`;
+}
