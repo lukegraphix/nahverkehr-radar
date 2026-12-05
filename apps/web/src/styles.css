@@ -2,12 +2,16 @@
   --hg: #ffffff; --hg2: #f1f5f9; --text: #0f172a; --leise: #64748b; --linie: #e2e8f0; --akzent: #2563eb; --akzent-tief: #1e3a8a;
   --warn: #dc2626; --warn-hg: #fee2e2; --info-hg: #e0f2fe; --gelb-hg: #fef3c7; --ok: #15803d; --ok-hg: #dcfce7;
   --schatten: 0 6px 24px rgb(15 23 42 / 0.16); --rund: 18px; --nav-h: 66px;
-  color-scheme: light dark;
+  color-scheme: light;
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+/* Farbschema: Einstellung (data-thema) vor System */
+:root[data-thema="hell"] { color-scheme: light; }
+:root[data-thema="dunkel"] { --hg: #111827; --hg2: #1f2937; --text: #f1f5f9; --leise: #94a3b8; --linie: #334155; --akzent: #60a5fa; --akzent-tief: #93c5fd;
+    --warn: #f87171; --warn-hg: #3f1d1d; --info-hg: #0c2a3f; --gelb-hg: #3a2e0b; --ok: #4ade80; --ok-hg: #14301f; --schatten: 0 6px 24px rgb(0 0 0 / 0.5); color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root { --hg: #111827; --hg2: #1f2937; --text: #f1f5f9; --leise: #94a3b8; --linie: #334155; --akzent: #60a5fa; --akzent-tief: #93c5fd;
-    --warn: #f87171; --warn-hg: #3f1d1d; --info-hg: #0c2a3f; --gelb-hg: #3a2e0b; --ok: #4ade80; --ok-hg: #14301f; --schatten: 0 6px 24px rgb(0 0 0 / 0.5); }
+  :root:not([data-thema="hell"]) { --hg: #111827; --hg2: #1f2937; --text: #f1f5f9; --leise: #94a3b8; --linie: #334155; --akzent: #60a5fa; --akzent-tief: #93c5fd;
+    --warn: #f87171; --warn-hg: #3f1d1d; --info-hg: #0c2a3f; --gelb-hg: #3a2e0b; --ok: #4ade80; --ok-hg: #14301f; --schatten: 0 6px 24px rgb(0 0 0 / 0.5); color-scheme: dark; }
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; background: var(--hg); color: var(--text); overscroll-behavior: none; }
@@ -42,7 +46,7 @@ button { cursor: pointer; }
 .nav-schalter { border: 0; background: var(--hg2); border-radius: 12px; height: 40px; margin-bottom: 6px; color: var(--leise); }
 
 /* ---------- Kopfbereich: Suche, Status-Chips, Live-Leiste ---------- */
-.oben { position: absolute; z-index: 6; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 58px; display: grid; gap: 8px; pointer-events: none; }
+.oben { position: absolute; z-index: 6; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 66px; display: grid; gap: 8px; pointer-events: none; }
 .oben > * { pointer-events: auto; }
 .suchzeile { display: flex; gap: 8px; align-items: center; }
 .suche-logo { display: grid; place-items: center; filter: drop-shadow(0 3px 8px rgb(15 23 42 / 0.3)); }
@@ -292,3 +296,125 @@ a { color: var(--akzent); }
 .leer-karte { display: grid; gap: 0.6rem; padding: 1rem; border-radius: 18px; background: var(--hg2); }
 .detail-aktionen { display: flex; gap: 0.5rem; align-items: stretch; }
 .detail-aktionen .primaer { flex: 1; }
+
+/* Feste Aktionsleiste unten im Panel */
+.panel-aktionen { flex: none; }
+.panel-aktionen:empty { display: none; }
+.panel-aktionen[hidden] { display: none; }
+.aktionsleiste { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem calc(0.6rem + 2px); border-top: 1px solid var(--linie);
+  background: color-mix(in srgb, var(--hg) 92%, transparent); backdrop-filter: blur(10px); }
+.aktionsleiste .primaer { width: auto; flex: 1 1 auto; min-height: 48px; padding: 0.6rem 1rem; }
+.aktionsleiste .knopf { min-height: 48px; }
+.al-info { display: grid; min-width: 0; flex: 0 1 auto; gap: 0.1rem; }
+.al-info strong { white-space: nowrap; }
+.al-info .klein { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Zeitleiste der Verbindung */
+.zeitleiste { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.zeitleiste > span { min-width: 4px; border-radius: 3px; }
+.zl-fuss { background: repeating-linear-gradient(90deg, #94a3b8 0 3px, transparent 3px 6px); }
+.vm-zl-fernzug { background: #e11d48; } .vm-zl-regionalzug { background: #64748b; } .vm-zl-s_bahn { background: #16a34a; } .vm-zl-u_bahn { background: #2563eb; }
+.vm-zl-tram { background: #ea580c; } .vm-zl-bus { background: #9333ea; } .vm-zl-faehre { background: #0891b2; } .vm-zl-seilbahn, .vm-zl-sonstiges { background: #a16207; }
+
+/* Einstellungen */
+.einstellungen { display: grid; gap: 0.4rem; }
+.einst-gruppe h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--leise); margin: 0.8rem 0.2rem 0.4rem; }
+.einst-karte { background: var(--hg2); border-radius: 18px; padding: 0.3rem 0.9rem; display: grid; }
+.einst-zeile { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 56px; padding: 0.5rem 0; border-bottom: 1px solid var(--linie); }
+.einst-zeile:last-child { border-bottom: 0; }
+.einst-text { display: grid; gap: 0.1rem; }
+.einst-wert select { min-height: 40px; }
+.einst-hinweis { margin: 0.4rem 0 0.6rem; }
+.schalter-knopf { flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; background: var(--linie); position: relative; transition: background 0.2s; padding: 0; }
+.schalter-knopf span { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); transition: transform 0.2s; }
+.schalter-knopf.an { background: #16a34a; } .schalter-knopf.an span { transform: translateX(20px); }
+.thema-wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; padding: 0.7rem 0; }
+.thema-knopf { display: grid; justify-items: center; gap: 0.4rem; border: 2px solid transparent; border-radius: 16px; padding: 0.6rem 0.3rem; background: var(--hg); font-weight: 700; }
+.thema-knopf[aria-checked="true"] { border-color: var(--akzent); }
+.thema-vorschau { width: 100%; height: 54px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem; border: 1px solid var(--linie); }
+.thema-system .thema-vorschau { background: linear-gradient(135deg, #f8fafc 50%, #111827 50%); color: #64748b; }
+.thema-hell .thema-vorschau { background: #f8fafc; color: #f59e0b; }
+.thema-dunkel .thema-vorschau { background: #111827; color: #93c5fd; }
+.ueber { display: flex; gap: 0.8rem; align-items: center; padding: 0.7rem 0; }
+.einst-link { display: flex; gap: 0.5rem; align-items: center; min-height: 48px; border-top: 1px solid var(--linie); text-decoration: none; font-weight: 600; }
+/* Große Bedienelemente */
+:root.grosse-ziele { font-size: 18px; }
+:root.grosse-ziele .zeile { min-height: 64px; }
+:root.grosse-ziele .status-chip { min-height: 40px; }
+
+/* Tippflächen ≥ 44 px (Geräte-QA 05.12.2026) */
+.maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+.maplibregl-ctrl-group { border-radius: 14px !important; overflow: hidden; box-shadow: var(--schatten) !important; }
+.segment button { min-height: 40px; padding: 0.45rem 0.9rem; }
+.abschnitt.fuss details summary { min-height: 44px; }
+:root[data-thema="dunkel"] .maplibregl-ctrl-group, :root[data-thema="dunkel"] .maplibregl-ctrl-group button { background-color: #1f2937; }
+:root[data-thema="dunkel"] .maplibregl-ctrl-icon { filter: invert(1); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-thema="hell"]) .maplibregl-ctrl-group, :root:not([data-thema="hell"]) .maplibregl-ctrl-group button { background-color: #1f2937; }
+  :root:not([data-thema="hell"]) .maplibregl-ctrl-icon { filter: invert(1); }
+}
+@media (max-width: 400px) { .aktionsleiste .al-info { display: none; } }
+
+/* ---- Paket 5: Fahrgastmeldungen ---- */
+.melden-bereich { display: grid; gap: 0.5rem; margin: 0.6rem 0; }
+.melden-knopf { justify-self: start; min-height: 44px; }
+.meldungen { display: grid; gap: 0.45rem; }
+.meldung-karte { display: grid; gap: 0.2rem; padding: 0.65rem 0.8rem; border-radius: 14px; background: var(--gelb-hg); border-left: 5px solid #f59e0b; }
+.meldung-karte.bew-mehrfach_gemeldet { border-left-color: #ea580c; }
+.meldung-karte.bew-umstritten { background: var(--hg2); border-left-color: var(--leise); }
+.mk-kopf { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.mk-etikett { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--leise); }
+.mk-bewertung { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--hg); }
+.mk-knoepfe { display: flex; gap: 0.4rem; margin-top: 0.2rem; }
+.mk-knoepfe .knopf { min-height: 44px; flex: 1; background: var(--hg); }
+.mk-knoepfe .knopf[aria-pressed="true"] { background: var(--akzent); color: var(--hg); }
+.mk-hinweis { margin: 0; }
+.melden-karte { display: grid; gap: 0.7rem; padding: 0.9rem; border-radius: 18px; background: var(--hg2); border: 2px solid var(--akzent); }
+.melden-karte .mk-kopf .knopf { min-width: 44px; min-height: 44px; justify-content: center; background: var(--hg); }
+.melde-kategorien { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+.melde-kat { display: flex; align-items: center; gap: 0.5rem; min-height: 52px; padding: 0.5rem 0.65rem; border-radius: 14px; border: 2px solid var(--linie);
+  background: var(--hg); color: var(--text); font-weight: 700; text-align: left; font-size: 0.9rem; }
+.melde-kat[aria-checked="true"] { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, var(--hg)); }
+.mk-zeichen { font-size: 1.25rem; width: 1.6rem; text-align: center; }
+.melde-feld { display: grid; gap: 0.3rem; font-weight: 600; }
+.melde-feld select, .melde-feld input { min-height: 44px; }
+.stepper { display: flex; align-items: center; gap: 0.6rem; }
+.stepper .knopf { min-width: 52px; min-height: 48px; justify-content: center; font-size: 1.3rem; background: var(--hg); }
+.stepper strong { min-width: 5.5rem; text-align: center; font-size: 1.15rem; }
+
+/* ---- Paket 5: Konto, Anmeldung, Moderation ---- */
+.anmelde-form { display: grid; gap: 0.7rem; padding: 0.5rem 0 0.8rem; }
+.anmelde-form label, .einladung-neu label { display: grid; gap: 0.3rem; font-weight: 600; }
+.anmelde-form input, .einladung-neu input { min-height: 48px; font-size: 1rem; }
+.anmelde-form .link { justify-self: start; min-height: 44px; }
+.anmelde-ok { display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem 0; color: var(--text); }
+.anmelde-ok .ui-symbol { color: var(--akzent); flex: none; }
+.anmelde-seite { min-height: 100dvh; display: grid; place-items: center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--akzent) 22%, var(--hg)) 0%, var(--hg) 60%); color: var(--text); }
+.anmelde-box { width: min(420px, 100%); display: grid; gap: 0.7rem; justify-items: center; text-align: center; background: var(--hg); border-radius: 24px; padding: 1.6rem 1.2rem; box-shadow: var(--schatten); }
+.anmelde-box h1 { margin: 0; font-size: 1.5rem; }
+.anmelde-unter { margin: 0; color: var(--leise); }
+.anmelde-box .anmelde-form, .anmelde-box .anmelde-ok { width: 100%; text-align: left; }
+.konto-mail { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; word-break: break-all; }
+.einladung-neu { display: grid; gap: 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid var(--linie); }
+.einladung-link { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: center; }
+.einladung-link code { font-size: 0.75rem; word-break: break-all; background: var(--hg); padding: 0.4rem; border-radius: 8px; }
+.einladung-link .klein { grid-column: 1 / -1; }
+button.einst-link { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: var(--text); font-size: 1rem; padding: 0; text-align: left; }
+button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise); }
+.mod-liste { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; }
+.mod-liste li { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; padding: 0.7rem; background: var(--hg2); border-radius: 14px; }
+.mod-liste li > div { display: grid; gap: 0.15rem; min-width: 0; }
+.mod-liste li.ausgeblendet { opacity: 0.55; }
+.mod-liste .knopf { min-height: 44px; flex: none; background: var(--hg); }
+.mod-grund { font-style: italic; overflow-wrap: anywhere; }
+.einst-karte .knopf { background: var(--hg); min-height: 44px; }
+.anmelde-form input, .einladung-neu input, .melde-feld input, .melde-feld select { background: var(--hg2); color: var(--text); border: 1.5px solid var(--linie);
+  border-radius: 12px; padding: 0 0.8rem; font: inherit; }
+.anmelde-form input:focus, .einladung-neu input:focus, .melde-feld input:focus { border-color: var(--akzent); }
+.anmelde-box h1 { font-weight: 800; letter-spacing: -0.01em; }
+
+/* Tippflächen ≥ 44 px (Apple HIG) – auch für MapLibre-Bedienelemente */
+.maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon { background-size: 30px; }
+.segment button { min-height: 40px; }
+.filter-klappe summary, .abschnitt.fuss details summary { min-height: 44px; }

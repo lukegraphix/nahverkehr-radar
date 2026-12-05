@@ -44,6 +44,19 @@ COMPOSE_PROJECT_NAME=radar_route APP_DEV_PORT=4311 docker compose -f compose.yam
 ```
 Nach Abnahme im selben Projekt docker compose mit gleichem Projektnamen und gleichen Dateien mit down beenden. Ein privates Mail-Testpostfach und eigene Test-Push-Schlüssel verwenden.
 
+### E-Mail und Zugang (Paket 5)
+1. In `.env` (nie in Git) eintragen, Sonderzeichen im Passwort URL-kodieren (`@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`):
+   ```
+   SMTP_URL=smtps://BENUTZER:PASSWORT@SMTP-SERVER:465
+   MAIL_FROM="Nahverkehr-Radar <radar@example.org>"
+   APP_ORIGIN=https://<öffentliche Adresse der App>
+   ```
+   Für Port 587 mit STARTTLS: `smtp://BENUTZER:PASSWORT@SMTP-SERVER:587`.
+2. `docker compose up -d api` – danach meldet `curl -s localhost:4300/api/auth/ich` `"mailBereit":true`.
+3. Erste Verwaltungs-Einladung: `docker compose run --rm worker node_modules/.bin/tsx apps/worker/src/cli.ts einladung --email <adresse> --rolle admin`. In der App unter Einstellungen → Konto die Adresse und den Code eingeben.
+4. Erst dann `ACCESS_MODE=invite` setzen und `docker compose up -d api`.
+5. Entwicklung ohne echtes Postfach: Mailpit aus `compose.dev.yaml` (`SMTP_URL=smtp://mailpit:1025`, Oberfläche http://127.0.0.1:8026).
+
 ## 4. Live auf Live-Server
 1. Gemessene Ressourcen aus Deutschlandimport mit freiem RAM, Speicher, I/O und Backupplatz auf dem Ziel vergleichen. DNS für radar.example.org auf den Live-Server-Proxy legen; TLS-Erreichbarkeit prüfen.
 2. In https://radar.example.org neue Git-basierte Application aus lukegraphix/nahverkehr-radar, Branch main, Ziel Live-Server, Build-Strategie Docker Compose. Compose-Datei aus dem Repo auswählen. Nur Webdienst (geplant intern 3000) mit der Produktdomain verbinden. DB und Router intern. Feature-Previews bleiben auf dem Entwicklungsrechner.

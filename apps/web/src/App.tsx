@@ -8,10 +8,14 @@ import { RouteAnsicht } from "./RouteAnsicht.tsx";
 import { Begleitung } from "./Begleitung.tsx";
 import { Logo } from "./Logo.tsx";
 import { FahrtenAnsicht } from "./FahrtenAnsicht.tsx";
+import { EinstellungenAnsicht } from "./EinstellungenAnsicht.tsx";
+import { setzen as einstellungSetzen, useDunkel, useEinstellungen } from "./einstellungen.ts";
 import { altbestandUebernehmen, begleitungBeenden, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
+import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
+import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
 
-type Tab = "radar" | "route" | "fahrten" | "info";
+type Tab = "radar" | "route" | "fahrten" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
 type Panel = "zu" | "auf" | "gross";
 type Punkt = { lat: number; lon: number; quelle: "gps" | "karte"; genauigkeitM?: number };
@@ -21,7 +25,7 @@ const TABS: { id: Tab; name: string; symbol: string }[] = [
   { id: "radar", name: "In der Nähe", symbol: "radar" },
   { id: "route", name: "Route", symbol: "route" },
   { id: "fahrten", name: "Fahrten", symbol: "liste" },
-  { id: "info", name: "Info", symbol: "info" },
+  { id: "einstellungen", name: "Einstellungen", symbol: "zahnrad" },
 ];
 
 function useJetzt(intervall = 15_000): number {
@@ -66,7 +70,10 @@ export function App() {
   const [tab, setTab] = useState<Tab>("radar");
   const [navOffen, setNavOffen] = useState(() => lesen("radar.nav", true));
   const [panel, setPanel] = useState<Panel>("auf");
-  const [fahrzeugeAn, setFahrzeugeAn] = useState(() => lesen("radar.fahrzeuge", true));
+  const einst = useEinstellungen();
+  const dunkel = useDunkel();
+  const fahrzeugeAn = einst.fahrzeuge;
+  const setFahrzeugeAn = (b: boolean) => einstellungSetzen({ fahrzeuge: b });
   const [fzStatus, setFzStatus] = useState<{ anzahl: number; hinweis: string | null }>({ anzahl: 0, hinweis: null });
 
   const [punkt, setPunkt] = useState<Punkt | null>(null);
@@ -92,6 +99,18 @@ export function App() {
   const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
   const [folgt, setFolgt] = useState(false);
   useEffect(() => { altbestandUebernehmen(begleitung); }, []);
+  const konto = useKonto();
+  const [moderation, setModeration] = useState(false);
+  const [kontoMeldung, setKontoMeldung] = useState<{ art: "angemeldet" | "einladung" | "fehler"; text: string } | null>(null);
+  // Anmelde-/Einladungslink aus der E-Mail auswerten, sonst nur Status holen
+  useEffect(() => {
+    void (async () => {
+      const m = await linkParameterAuswerten();
+      if (!m) { await kontoAktualisieren(); return; }
+      setKontoMeldung(m); setTab("einstellungen");
+      if (m.art === "angemeldet") setTimeout(() => setKontoMeldung(null), 8000);
+    })();
+  }, []);
   /** Neue Begleitung starten: eine laufende wird vorher sauber beendet (Erinnerung und Live-Updates stoppen). */
   const begleiten = (r: Reise) => {
     if (begleitung && begleitung.id !== r.id) void begleitungBeenden(begleitung.id);
@@ -105,7 +124,6 @@ export function App() {
   const abbruch = useRef<AbortController | null>(null);
 
   useEffect(() => merken("radar.nav", navOffen), [navOffen]);
-  useEffect(() => merken("radar.fahrzeuge", fahrzeugeAn), [fahrzeugeAn]);
   useEffect(() => {
     merken("radar.begleitung", begleitung);
     if (begleitung) { setTab("route"); setBegleitungSicht(true); } else setLive({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
@@ -181,7 +199,8 @@ export function App() {
       : { titel: "In der Nähe", info: punkt ? `${daten?.halte.length ?? 0} Halte · ${minuten} min${alterSek !== null ? ` · vor ${alterSek} s` : ""}` : "Standort wählen" })
     : tab === "route" ? { titel: "Route", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
     : tab === "fahrten" ? { titel: "Meine Fahrten", info: "Gemerkte und begleitete Verbindungen" }
-    : { titel: "Info", info: "Legende, Quellen, Einstellungen" };
+    : moderation ? { titel: "Moderation", info: "Fahrgastmeldungen prüfen" }
+    : { titel: "Einstellungen", info: konto.stand?.konto ? `Angemeldet · ${konto.stand.konto.email}` : "Darstellung, Konto, Reise, Legende" };
 
   const inhalt = zeigeBegleitung ? (
     <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive}
@@ -202,18 +221,26 @@ export function App() {
       onOeffnen={() => { setTab("route"); setBegleitungSicht(true); }}
       onAnpassen={(sv) => { setVorlage(sv); setTab("route"); setBegleitungSicht(false); setRouteFokus((n) => n + 1); }}
       onNeu={() => { setVorlage(null); setTab("route"); setRouteFokus((n) => n + 1); }} />
+  ) : moderation ? (
+    <ModerationAnsicht onZurueck={() => setModeration(false)} />
   ) : (
-    <InfoAnsicht fahrzeugeAn={fahrzeugeAn} setFahrzeugeAn={setFahrzeugeAn} datenstand={daten?.datenstand ?? null} />
+    <EinstellungenAnsicht konto={<>
+      {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
+      <KontoBereich onModeration={() => setModeration(true)} />
+    </>} />
   );
 
-  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
+
+  // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
+  if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
 
   return (
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} onFolgen={setFolgt}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => { if (tab !== "radar") return; setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null); }}
         onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); oeffnen(); }}
         onFahrt={(id) => { setFahrtEinstieg(null); setFahrtId(id); oeffnen(); }}
@@ -228,7 +255,7 @@ export function App() {
           </button>
         </div>
         <div className="chips-oben" role="toolbar" aria-label="Status und Schnellfunktionen">
-          <button className={`status-chip ${routerAus ? "rot" : echtzeitAus ? "neutral" : "gruen"}`} onClick={() => tabWahl("info")}
+          <button className={`status-chip ${routerAus ? "rot" : echtzeitAus ? "neutral" : "gruen"}`} onClick={() => tabWahl("einstellungen")}
             title={routerAus ? "Fahrplanauskunft gestört" : echtzeitAus ? "Angezeigt werden Planzeiten" : "Echtzeit aktiv"}>
             <span className="chip-punkt" />{routerAus ? "Störung" : echtzeitAus ? "Planzeiten" : "Echtzeit"}
           </button>
@@ -302,41 +329,8 @@ export function App() {
           {fehler && <p className="hinweis fehler" role="alert">{fehler} <button className="link" onClick={() => { setFehler(null); void laden(); }}>Erneut versuchen</button></p>}
           {inhalt}
         </div>
+        <div id="panel-aktionen" className="panel-aktionen" hidden={panel === "zu"} />
       </aside>
     </div>
-  );
-}
-
-function InfoAnsicht({ fahrzeugeAn, setFahrzeugeAn, datenstand }: { fahrzeugeAn: boolean; setFahrzeugeAn: (b: boolean) => void; datenstand: string | null }) {
-  return (
-    <section aria-label="Info und Einstellungen">
-      <h2>Legende</h2>
-      {/* Dieselben Bilder wie auf der Karte (kartenbildSvg) – Legende und Karte können nicht auseinanderlaufen */}
-      <table className="legende-tabelle">
-        <thead><tr><th>Verkehrsmittel</th><th>Haltestelle</th><th>Fahrzeug</th><th>Linie</th></tr></thead>
-        <tbody>
-          {(["fernzug", "regionalzug", "s_bahn", "u_bahn", "tram", "bus", "faehre"] as const).map((v) => (
-            <tr key={v}>
-              <td>{VM_NAME[v]}</td>
-              <td><img alt="" width={30} height={30} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(kartenbildSvg(v, "kreis", 64))}`} /></td>
-              <td><img alt="" width={32} height={32} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(kartenbildSvg(v, "fahrzeug", 72))}`} /></td>
-              <td><LinienMarke vm={v} linie={{ fernzug: "ICE 28", regionalzug: "RE10", s_bahn: "S1", u_bahn: "U2", tram: "11", bus: "800", faehre: "F1", seilbahn: "", sonstiges: "" }[v]} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <ul className="legende-weiteres">
-        <li><span className="leg-linie fuss" /> Fußweg</li>
-        <li><span className="leg-linie fahrt" /> Fahrt (Farbe = Verkehrsmittel), gestrichelt = Verlauf nur geschätzt</li>
-        <li><span className="leg-gleis">Gl. 2</span> Gleis/Steig (ab starker Vergrößerung)</li>
-        <li><span className="leg-ich" /> Dein Standort (nur während der Begleitung, bleibt auf dem Gerät)</li>
-      </ul>
-      <h2>Fahrzeuge auf der Karte</h2>
-      <label className="schalter"><input type="checkbox" checked={fahrzeugeAn} onChange={(e) => setFahrzeugeAn(e.target.checked)} /> Fahrzeuge anzeigen</label>
-      <p className="klein">Die Fahrzeuge stehen dort, wo sie laut Fahrplan gerade sein müssten. Das ist <strong>keine Live-Position</strong>: Verspätungen und Ausfälle sind darin noch nicht enthalten.</p>
-      <h2>Daten</h2>
-      <p className="klein">Fahrplan {datenstand ?? "–"} · Echtzeit noch nicht freigegeben · Bahnhofstafeln über eigene DBF-Instanz</p>
-      <p><a href="/quellen.html">Quellen und Lizenzen</a></p>
-    </section>
   );
 }

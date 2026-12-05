@@ -6,10 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, type Kurs, type LiveSchritt, type LonLat, type Messung, type Reise } from "@radar/contracts";
 import { board, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
+import { einstellungen } from "./einstellungen.ts";
 import { aendern as fahrtAendern, begleitungBeenden, erinnerungStoppen, fahrt as gespeicherteFahrt, merken as fahrtMerken } from "./fahrten.ts";
 import { dekodiere } from "./polyline.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
+import { MeldenBereich } from "./Meldungen.tsx";
 
 type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
 
@@ -42,9 +44,10 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [pausiert, setPausiert] = useState(false);
   const [kurs, setKurs] = useState<Kurs>("sammelt");
   const [gehMin, setGehMin] = useState<number | null>(null);
-  const [zugangMin, setZugangMin] = useState(2);
-  const [reserveMin, setReserveMin] = useState(3);
+  const [zugangMin, setZugangMin] = useState(() => einstellungen().zugangMin);
+  const [reserveMin, setReserveMin] = useState(() => einstellungen().reserveMin);
   const [frageBis, setFrageBis] = useState(0);
+  const [meldenOffen, setMeldenOffen] = useState(false);
   const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
   /** Aktuelles Gleis/Prognose des Einstiegs von der Bahnhofstafel (DBF), kurz vor der Abfahrt nachgeladen. */
   const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number } | null>(null);
@@ -55,7 +58,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     return g ? { id: g.id, token: g.token, daten: { id: g.id, status: g.status as WacheAntwort["status"], alarmUm: g.alarmUm, sofort: false, versendetUm: null, fehler: null, abfahrt: reise.start, gehMin: 0 } } : null;
   });
   const [pushHinweis, setPushHinweis] = useState<string | null>(null);
-  const [liveAn, setLiveAn] = useState<boolean>(() => gespeicherteFahrt(reise.id)?.liveAn ?? lesen<boolean>(`radar.live.${reise.id}`) ?? false);
+  const [liveAn, setLiveAn] = useState<boolean>(() => gespeicherteFahrt(reise.id)?.liveAn ?? lesen<boolean>(`radar.live.${reise.id}`) ?? einstellungen().liveStandard);
   // Begleitete Fahrt in „Meine Fahrten“ führen
   useEffect(() => { fahrtMerken(reise, null, true); }, [reise.id]);
   const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
@@ -186,6 +189,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const losgehen = losgehzeit({ abfahrt, gehMin: gehAnnahme, zugangMin, reserveMin });
   const losgehMin = Math.round((losgehen.getTime() - jetzt) / 60_000);
   const naechste = reise.abschnitte[index];
+  const meldeFahrt = naechste?.art === "fahrt" ? naechste : erste;
 
   async function pushAktivieren() {
     setPushHinweis(null);
@@ -247,7 +251,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
           <div className="frage-knoepfe">
             <button onClick={() => setFrageBis(Date.now() + 3 * 60_000)}>Weiterfahren</button>
             <button onClick={() => { if (!letzte) return; void erinnerungStoppen(reise.id).then(() => { fahrtAendern(reise.id, { begleitet: false }); onAlternative({ lat: letzte.lat, lon: letzte.lon }); }); }}>Alternative suchen</button>
-            <button disabled title="Kommt mit Paket 5 (Meldungen)">Beobachtung melden</button>
+            <button onClick={() => { setFrageBis(Date.now() + 3 * 60_000); setMeldenOffen(true); }}>Beobachtung melden</button>
           </div>
         </div>
       )}
@@ -295,6 +299,13 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       )}
       {einstieg.status === "unsicher" && !einstiegManuell && phase !== "fussweg" && (
         <p className="hinweis info klein">Einstieg nicht sicher erkannt (GPS ungenau oder pausiert). <button className="link" onClick={() => setEinstiegManuell("drin")}>Ich bin drin</button></p>
+      )}
+      {meldeFahrt && phase !== "beendet" && (
+        <MeldenBereich offen={meldenOffen} setOffen={setMeldenOffen} k={{
+          fahrtId: meldeFahrt.fahrtId, linie: meldeFahrt.linie, richtung: meldeFahrt.richtung,
+          halte: [{ id: meldeFahrt.einstieg.haltId, name: meldeFahrt.einstieg.name }, { id: meldeFahrt.ausstieg.haltId, name: meldeFahrt.ausstieg.name }],
+          haltIndex: phase === "fahrt" ? 1 : 0,
+        }} />
       )}
 
       <div className="gps-zeile klein">

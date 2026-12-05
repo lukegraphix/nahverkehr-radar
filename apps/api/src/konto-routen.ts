@@ -1,0 +1,156 @@
+/**
+ * Routen für Anmeldung, Konto, Meldungen und Moderation sowie die Zugangsregel (ACCESS_MODE).
+ * - invite (Standard): alle /api-Datenrouten nur mit Sitzung (Einladungstest auch auf den APIs, MODELL.md)
+ * - offen: Lesen ohne Konto (spätere Öffnung, Paket 7); Schreiben (Meldungen, Stimmen) immer nur mit Konto
+ * Schreibende Routen prüfen den Origin (CSRF) und sind begrenzt.
+ */
+import cookie from "@fastify/cookie";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
+import { anmeldeText, type MailSender } from "./mail.ts";
+import { KATEGORIEN, type Meldungen } from "./meldungen.ts";
+
+export interface KontoDeps {
+  konten: Konten;
+  meldungen: Meldungen;
+  mail: MailSender | null;
+  zugang: "invite" | "offen";
+  appOrigin: string | null;
+  jetzt: () => Date;
+}
+
+const COOKIE = "radar_sitzung";
+const OFFEN = ["/api/status", "/api/auth/", "/api/push/schluessel"];
+
+declare module "fastify" { interface FastifyRequest { konto: Konto | null } }
+
+export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps): Promise<void> {
+  await app.register(cookie);
+  const sicher = (d.appOrigin ?? "").startsWith("https://");
+  const linkBegrenzer = new Begrenzer(3, 15 * 60_000);
+  const ipBegrenzer = new Begrenzer(10, 60 * 60_000);
+  const meldeBegrenzer = new Begrenzer(10, 60 * 60_000);
+  const fehler = (code: string, text: string) => ({ fehler: text, code });
+
+  app.decorateRequest("konto", null);
+  app.addHook("onRequest", async (req, reply) => {
+    req.konto = await d.konten.ausSitzung(req.cookies[COOKIE]);
+    const pfad = req.url.split("?")[0]!;
+    if (!pfad.startsWith("/api/")) return;
+    // CSRF: schreibende Anfragen nur vom eigenen Ursprung
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      const o = req.headers.origin;
+      const erlaubt = !o || o === d.appOrigin || o === `${sicher ? "https" : "http"}://${req.headers.host}` || o === `https://${req.headers.host}` || o === `http://${req.headers.host}`;
+      if (!erlaubt) return reply.code(403).send(fehler("ungueltige_anfrage", "Ursprung nicht erlaubt"));
+    }
+    if (d.zugang === "invite" && !req.konto && !OFFEN.some((p) => pfad === p || pfad.startsWith(p))) {
+      return reply.code(401).send(fehler("anmeldung_noetig", "Bitte anmelden (Einladung erforderlich)"));
+    }
+  });
+
+  const brauchtKonto = (req: FastifyRequest, reply: FastifyReply): Konto | null => {
+    if (!req.konto) { void reply.code(401).send(fehler("anmeldung_noetig", "Bitte anmelden")); return null; }
+    return req.konto;
+  };
+
+  // ---- Anmeldung ----
+  app.get("/api/auth/ich", async (req) => ({
+    angemeldet: Boolean(req.konto), zugang: d.zugang, mailBereit: Boolean(d.mail),
+    konto: req.konto ? { email: req.konto.email, rolle: req.konto.rolle } : null,
+  }));
+
+  // Gleiche Antwort, egal ob die Adresse bekannt ist (MODELL.md); Begrenzung je Adresse und je IP
+  app.post("/api/auth/link", { logLevel: "warn" }, async (req, reply) => {
+    const p = z.object({ email: z.string().max(254), einladung: z.string().max(64).optional() }).strict().safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail-Adresse fehlt"));
+    if (!d.mail) return reply.code(503).send(fehler("quelle_ausgefallen", "E-Mail-Versand ist auf diesem Server noch nicht eingerichtet"));
+    const ok = { ok: true, hinweis: "Wenn die Adresse berechtigt ist, ist ein Anmeldelink unterwegs. Er gilt 15 Minuten." };
+    const email = p.data.email.trim().toLowerCase();
+    if (!linkBegrenzer.erlaubt(email) || !ipBegrenzer.erlaubt(req.ip)) return reply.code(202).send(ok);
+    const r = await d.konten.linkAnfordern(email, p.data.einladung ?? null);
+    if (r && d.appOrigin) {
+      const m = anmeldeText(`${d.appOrigin}/?anmelden=${r.token}`, LINK_MIN);
+      d.mail(r.email, m.betreff, m.text).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mailversand fehlgeschlagen"));
+    }
+    return reply.code(202).send(ok);
+  });
+
+  app.post("/api/auth/einloesen", { logLevel: "warn" }, async (req, reply) => {
+    const p = z.object({ token: z.string().min(20).max(100) }).strict().safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Link ungültig"));
+    const r = await d.konten.einloesen(p.data.token);
+    if (!r) return reply.code(400).send(fehler("ungueltige_anfrage", "Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern."));
+    reply.setCookie(COOKIE, r.sitzung, { httpOnly: true, secure: sicher, sameSite: "lax", path: "/", maxAge: SITZUNG_TAGE * 86_400 });
+    return { angemeldet: true, konto: { email: r.konto.email, rolle: r.konto.rolle } };
+  });
+
+  app.post("/api/auth/abmelden", async (req, reply) => {
+    const s = req.cookies[COOKIE];
+    if (s) await d.konten.abmelden(s);
+    reply.clearCookie(COOKIE, { path: "/" });
+    return { angemeldet: false };
+  });
+
+  app.delete("/api/konto", async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    await d.konten.loeschen(k.id);
+    reply.clearCookie(COOKIE, { path: "/" });
+    return { geloescht: true };
+  });
+
+  // Einladungen erstellen (Admin/Moderator)
+  app.post("/api/einladungen", async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    if (k.rolle === "nutzer") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+    const p = z.object({ email: z.string().max(254).optional(), tage: z.number().int().min(1).max(60).optional(), maxNutzungen: z.number().int().min(1).max(50).optional() }).strict().safeParse(req.body ?? {});
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    const code = await d.konten.einladungErstellen({ ...p.data, rolle: "nutzer", von: k.id });
+    return { code, link: d.appOrigin ? `${d.appOrigin}/?einladung=${code}` : null };
+  });
+
+  // ---- Meldungen ----
+  const MeldungBody = z.object({
+    idempotenz: z.string().min(8).max(64), fahrtId: z.string().min(1).max(128), haltId: z.string().min(1).max(64), haltName: z.string().min(1).max(200),
+    linie: z.string().max(40), richtung: z.string().max(200).nullable().optional(), kategorie: z.enum(KATEGORIEN),
+    minuten: z.number().int().min(-30).max(180).nullable().optional(), grund: z.string().max(140).nullable().optional(),
+    beobachtetUm: z.iso.datetime().nullable().optional(),
+  }).strict();
+  app.post("/api/meldungen", { logLevel: "warn" }, async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    const p = MeldungBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!meldeBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Meldungen – bitte später erneut"));
+    const r = await d.meldungen.melden(k.id, p.data, d.jetzt());
+    return reply.code(r.neu ? 201 : 200).send(r);
+  });
+  app.get("/api/meldungen", async (req, reply) => {
+    const p = z.object({ fahrtId: z.string().max(128).optional(), haltId: z.string().max(64).optional() }).refine((q) => q.fahrtId || q.haltId).safeParse(req.query);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "fahrtId oder haltId angeben"));
+    reply.header("cache-control", "private, no-store");
+    return { gruppen: await d.meldungen.zusammenfassung(p.data, req.konto?.id ?? null, d.jetzt()), hinweis: "Fahrgastmeldungen, nicht amtlich" };
+  });
+  app.post<{ Params: { id: string } }>("/api/meldungen/:id/stimme", async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    const p = z.object({ wert: z.union([z.literal(1), z.literal(-1)]) }).strict().safeParse(req.body);
+    if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "wert 1 oder -1"));
+    const r = await d.meldungen.abstimmen(k.id, req.params.id, p.data.wert);
+    if (r === "nicht_gefunden") return reply.code(404).send(fehler("nicht_gefunden", "Meldung nicht gefunden"));
+    if (r === "eigene") return reply.code(400).send(fehler("ungueltige_anfrage", "Eigene Meldungen können nicht bewertet werden"));
+    return { ok: true };
+  });
+
+  // ---- Moderation ----
+  app.get("/api/moderation/meldungen", async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    if (k.rolle === "nutzer") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+    return { meldungen: await d.meldungen.moderationListe() };
+  });
+  app.post<{ Params: { id: string } }>("/api/moderation/meldungen/:id", async (req, reply) => {
+    const k = brauchtKonto(req, reply); if (!k) return reply;
+    if (k.rolle === "nutzer") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Moderation"));
+    const p = z.object({ aktion: z.enum(["ausblenden", "einblenden"]), grund: z.string().max(200).nullable().optional() }).strict().safeParse(req.body);
+    if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "aktion ausblenden/einblenden"));
+    return (await d.meldungen.moderieren(k.id, req.params.id, p.data.aktion, p.data.grund ?? null)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Meldung nicht gefunden"));
+  });
+}

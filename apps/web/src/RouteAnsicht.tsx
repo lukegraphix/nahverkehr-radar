@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
 import { ApiFehler, orte, reisen } from "./api.ts";
 import { merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
+import { einstellungen } from "./einstellungen.ts";
 import { herkunft, uhrzeit, VM_NAME } from "./format.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
+import { Aktionsleiste } from "./Aktionen.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 
 export type Ziel = { art: "standort"; lat: number; lon: number } | { art: "ort"; ort: Ort };
@@ -72,6 +74,12 @@ function ReiseKarte({ r, aktiv, onWahl }: { r: Reise; aktiv: boolean; onWahl: ()
       <button className={`reise-karte${aktiv ? " aktiv" : ""}`} onClick={onWahl}
         aria-label={`Ab ${uhrzeit(r.start)}, an ${uhrzeit(r.ende)}, ${r.dauerMin} Minuten, ${r.umstiege} Umstiege, ${b.text}`}>
         <span className="reise-zeit"><strong>{uhrzeit(r.start)} – {uhrzeit(r.ende)}</strong><span className="klein">{r.dauerMin} min · {r.umstiege} Umst. · {r.fussMin} min zu Fuß</span></span>
+        <span className="zeitleiste" aria-hidden>
+          {r.abschnitte.map((a, i) => {
+            const dauer = a.art === "fuss" ? a.dauerMin : Math.max(1, (Date.parse(a.ausstieg.zeit.geplant) - Date.parse(a.einstieg.zeit.geplant)) / 60_000);
+            return <span key={i} className={a.art === "fuss" ? "zl-fuss" : `zl-fahrt vm-zl-${a.verkehrsmittel}`} style={{ flexGrow: dauer }} />;
+          })}
+        </span>
         <span className="reise-kette">
           {r.abschnitte.map((a, i) => a.art === "fuss"
             ? <span key={i} className="kette-fuss" title={`${a.dauerMin} min zu Fuß`}><VmSymbol vm="fuss" groesse={16} />{a.dauerMin}</span>
@@ -87,10 +95,11 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, on
   const [gemerkt, setGemerkt] = useState(false);
   return (
     <>
-    <div className="detail-aktionen">
-      <button className="primaer begleiten" onClick={onBegleiten}><UiSymbol name="standort" groesse={20} /> Diese Verbindung begleiten</button>
-      {onMerken && <button className="knopf merken" disabled={gemerkt} onClick={() => { onMerken(); setGemerkt(true); }}><UiSymbol name="liste" groesse={18} /> {gemerkt ? "Gemerkt" : "Merken"}</button>}
-    </div>
+    <Aktionsleiste>
+      <div className="al-info"><strong>{uhrzeit(r.start)} – {uhrzeit(r.ende)}</strong><span className="klein">{r.dauerMin} min · {r.umstiege} Umst.</span></div>
+      {onMerken && <button className="knopf merken" disabled={gemerkt} onClick={() => { onMerken(); setGemerkt(true); }} aria-label={gemerkt ? "Gemerkt" : "Fahrt merken"}><UiSymbol name="liste" groesse={18} /> {gemerkt ? "Gemerkt" : "Merken"}</button>}
+      <button className="primaer begleiten" onClick={onBegleiten}><UiSymbol name="standort" groesse={20} /> Begleiten</button>
+    </Aktionsleiste>
     <ol className="reise-detail">
       {r.abschnitte.map((a, i) => {
         const umstieg = r.umstiegsbewertung.find((u) => u.nachAbschnitt === i);
@@ -148,7 +157,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
   const [nach, setNach] = useState<Ziel | null>(vorlage ? zielAusWegpunkt(vorlage.nach, vorlage.nachName) : null);
   const [modus, setModus] = useState<"jetzt" | "ab" | "an">(vorlage?.modus ?? "jetzt");
   const [zeit, setZeit] = useState(() => { const d = new Date(Date.now() + 15 * 60_000); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); });
-  const [reserve, setReserve] = useState(vorlage?.reserve ?? 2);
+  const [reserve, setReserve] = useState(vorlage?.reserve ?? einstellungen().umstiegsreserveMin);
   useEffect(() => { if (vorlage?.zeit && vorlage.modus !== "jetzt") { const d = new Date(vorlage.zeit); setZeit(new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)); } }, []);
   const suche = (): FahrtSuche | null => von && nach ? { von: wegpunkt(von), vonName: zielName(von), nach: wegpunkt(nach), nachName: zielName(nach), modus, zeit: modus === "jetzt" ? null : new Date(zeit).toISOString(), reserve } : null;
   const [antwort, setAntwort] = useState<ReiseAntwort | null>(null);

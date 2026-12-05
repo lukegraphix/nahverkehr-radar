@@ -41,6 +41,10 @@ services:
       # Eigene DBF-Instanz (DATEN.md); leer = Fähigkeit aus, keine Anfragen an fremde Installationen.
       DBF_BASE_URL: ${DBF_BASE_URL:-}
       ACCESS_MODE: ${ACCESS_MODE:-invite}
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      # SMTP für Anmeldelinks, z. B. smtps://benutzer:passwort@mail.example.de:465 (nur in .env)
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       # Nur der öffentliche Schlüssel; leer = Push-Erinnerungen aus
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
     expose: ["3000"]

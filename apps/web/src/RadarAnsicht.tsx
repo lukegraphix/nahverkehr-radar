@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ALLE_VERKEHRSMITTEL, type BoardAntwort, type Ereignis, type FahrtDetail, type NearbyAntwort, type Reise, type ReiseAntwort, type Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, mitFahrt } from "./api.ts";
 import { OrtFeld, ReiseDetail, wegpunkt, type Ziel } from "./RouteAnsicht.tsx";
+import { Aktionsleiste } from "./Aktionen.tsx";
 import { ereignisText, herkunft, minutenBis, uhrzeit, verspaetungMin, VM_NAME } from "./format.ts";
+import { MeldenBereich } from "./Meldungen.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 
 export function LinienMarke({ vm, linie }: { vm: Verkehrsmittel; linie: string }) {
@@ -59,6 +61,7 @@ export function FahrtAnsicht({ f, onZurueck, jetzt, einstiegHaltId, standort, on
   onBegleiten?: (r: Reise) => void;
 }) {
   const [nehmen, setNehmen] = useState(false);
+  const [meldenOffen, setMeldenOffen] = useState(false);
   const [ziel, setZiel] = useState<Ziel | null>(null);
   const [plan, setPlan] = useState<ReiseAntwort | null>(null);
   const [laedt, setLaedt] = useState(false);
@@ -96,7 +99,10 @@ export function FahrtAnsicht({ f, onZurueck, jetzt, einstiegHaltId, standort, on
             <button className="link" onClick={() => setNehmen(false)}>Abbrechen</button>
           </div>
         ) : (
-          <button className="primaer nehmen" onClick={() => setNehmen(true)}><VmSymbol vm={f.verkehrsmittel} groesse={20} /> Diese Fahrt nehmen</button>
+          <Aktionsleiste>
+            <div className="al-info"><LinienMarke vm={f.verkehrsmittel} linie={f.linie} /><span className="klein">nach {f.richtung}</span></div>
+            <button className="primaer nehmen" onClick={() => setNehmen(true)}><VmSymbol vm={f.verkehrsmittel} groesse={20} /> Diese Fahrt nehmen</button>
+          </Aktionsleiste>
         )
       )}
       {plan?.reisen[0] && (
@@ -104,6 +110,12 @@ export function FahrtAnsicht({ f, onZurueck, jetzt, einstiegHaltId, standort, on
           <ReiseDetail r={plan.reisen[0]} jetzt={jetzt} onFahrt={() => {}} onAlternativen={() => {}} onBegleiten={() => onBegleiten?.(plan.reisen[0]!)} />
           <button className="link" onClick={() => { setPlan(null); onReise?.(null); }}>Anderes Ziel wählen</button>
         </div>
+      )}
+      {!nehmen && !plan && (
+        <MeldenBereich offen={meldenOffen} setOffen={setMeldenOffen} k={{
+          fahrtId: f.fahrtId, linie: f.linie, richtung: f.richtung, halte: f.halte.map((h) => ({ id: h.halt.id, name: h.halt.name })),
+          haltIndex: einstiegHaltId ? einstiegIndex : Math.max(0, naechster === -1 ? f.halte.length - 1 : naechster),
+        }} />
       )}
       <ol ref={listeRef} className={`verlauf vm-rand-${f.verkehrsmittel}`}>
         {f.halte.map((h, i) => (

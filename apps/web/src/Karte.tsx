@@ -8,6 +8,7 @@ import { ALLE_VERKEHRSMITTEL, type FahrtDetail, type Halt, type Reise, type Verk
 import { fahrzeuge as ladeFahrzeuge } from "./api.ts";
 import { aktuellePositionen, vorbereiten, type VorbereiteterAbschnitt } from "./fahrzeuge.ts";
 import { kartenstil } from "./kartenstil.ts";
+import { istDunkel } from "./einstellungen.ts";
 import { dekodiere } from "./polyline.ts";
 import { kartenbildSvg, VM_FARBE } from "./symbole.tsx";
 
@@ -31,6 +32,8 @@ interface Props {
   kamera?: { art: "strecke" | "ich"; n: number } | null;
   /** Meldet, ob die Karte der eigenen Position folgt (endet, sobald der Nutzer die Karte verschiebt). */
   onFolgen?: (folgt: boolean) => void;
+  /** Dunkles Kartenthema (Einstellungen). */
+  dunkel?: boolean;
 }
 
 const LEER: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -86,7 +89,7 @@ export function Karte(p: Props) {
   const wennBereit = (f: () => void) => { if (bereit.current) f(); else warteschlange.current.push(f); };
 
   useEffect(() => {
-    const dunkel = matchMedia("(prefers-color-scheme: dark)").matches;
+    const dunkel = istDunkel();
     const m = new MlMap({ container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19, attributionControl: { compact: true } });
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __radarKarte: MlMap }).__radarKarte = m;
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
@@ -248,6 +251,21 @@ export function Karte(p: Props) {
       (m.getSource("ich") as GeoJSONSource).setData(e ? { type: "Feature", properties: { genauigkeit: e.genauigkeitM }, geometry: { type: "Point", coordinates: [e.lon, e.lat] } } : LEER);
     });
   }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.genauigkeitM]);
+
+  // Farbschema wechseln, ohne eigene Quellen/Ebenen zu verlieren: Farben der Grundebenen neu setzen
+  useEffect(() => {
+    const m = karte.current;
+    if (!m || p.dunkel === undefined) return;
+    wennBereit(() => {
+      for (const l of kartenstil(p.dunkel!).layers) {
+        if (!m.getLayer(l.id)) continue;
+        for (const [k, v] of Object.entries((l as { paint?: Record<string, unknown> }).paint ?? {})) m.setPaintProperty(l.id, k as Parameters<typeof m.setPaintProperty>[1], v as Parameters<typeof m.setPaintProperty>[2]);
+      }
+      const haloHg = p.dunkel ? "#111827" : "#ffffff";
+      const textHg = p.dunkel ? "#e5e7eb" : "#1e293b";
+      if (m.getLayer("halte")) { m.setPaintProperty("halte", "text-color", textHg); m.setPaintProperty("halte", "text-halo-color", haloHg); }
+    });
+  }, [p.dunkel]);
 
   // Kartenknöpfe: gesamte Strecke bzw. eigene Position (mit Folgen)
   useEffect(() => {

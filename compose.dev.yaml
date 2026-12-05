@@ -9,3 +9,9 @@ services:
   api:
     ports:
       - "127.0.0.1:${APP_DEV_PORT:-4300}:3000"
+  # Test-Postfach für Anmeldelinks (nur Entwicklung): Web-Oberfläche http://127.0.0.1:8026
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_DEV_PORT:-8026}:8025"

@@ -5,6 +5,10 @@ import { HalteIndex } from "./halte.ts";
 import { Motis } from "./motis.ts";
 import { statischRegistrieren } from "./statisch.ts";
 import { Wachen } from "./wachen.ts";
+import { Konten } from "./konten.ts";
+import { Meldungen } from "./meldungen.ts";
+import { smtpSender } from "./mail.ts";
+import { kontoRoutenRegistrieren } from "./konto-routen.ts";
 
 function pflicht(name: string): string {
   const v = process.env[name];
@@ -22,6 +26,14 @@ const app = buildApp({
   wachen: process.env.VAPID_PUBLIC_KEY ? new Wachen(db) : null,
   vapidPublic: process.env.VAPID_PUBLIC_KEY || null,
 });
+
+// Konten, Einladungen, Meldungen, Moderation und Zugangsregel (Paket 5)
+const zugang = process.env.ACCESS_MODE === "offen" ? "offen" : "invite";
+await kontoRoutenRegistrieren(app, {
+  konten: new Konten(db), meldungen: new Meldungen(db), mail: smtpSender(process.env.SMTP_URL, process.env.MAIL_FROM),
+  zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
+});
+app.log.info({ zugang, mail: Boolean(process.env.SMTP_URL) }, "Zugang");
 
 // Web-App, Kacheln und Schriften vom selben Ursprung (keine Drittanbieter, MODELL.md).
 await statischRegistrieren(app, { routerBasis: pflicht("ROUTER_BASE_URL"), webDist: process.env.WEB_DIST || null });

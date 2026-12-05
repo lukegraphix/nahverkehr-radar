@@ -1,7 +1,7 @@
 // Nahverkehr-Radar Service Worker: nur App-Shell offline (PLAN.md). Keine personenbezogenen
 // oder ortsbezogenen Antworten (/api, /tiles) im Cache.
-const CACHE = "radar-shell-v3";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/quellen.html"];
+const CACHE = "radar-shell-v4";
+const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/quellen.html"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -28,7 +28,7 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = { titel: "Nahverkehr-Radar", text: "Zeit zum Losgehen.", url: "/?begleitung=1", tag: "wache" };
   try { d = { ...d, ...e.data.json() }; } catch { /* Standardtext */ }
-  e.waitUntil(self.registration.showNotification(d.titel, { body: d.text, tag: d.tag, data: { url: d.url }, icon: "/icon.svg", badge: "/icon.svg", requireInteraction: !d.leise, silent: Boolean(d.leise), renotify: !d.leise }));
+  e.waitUntil(self.registration.showNotification(d.titel, { body: d.text, tag: d.tag, data: { url: d.url }, icon: "/icon-192.png", badge: "/icon-192.png", requireInteraction: !d.leise, silent: Boolean(d.leise), renotify: !d.leise }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

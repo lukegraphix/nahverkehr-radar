@@ -1,0 +1,130 @@
+/** Integrationstest Paket 5 (Konten, Einladung, Zugang, Meldungen, Moderation) gegen die PostGIS-Testdatenbank. */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import pg from "pg";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "./app.ts";
+import { DbfClient } from "./dbf.ts";
+import { Konten } from "./konten.ts";
+import { kontoRoutenRegistrieren } from "./konto-routen.ts";
+import { Meldungen } from "./meldungen.ts";
+import type { HalteIndex } from "./halte.ts";
+import type { Motis } from "./motis.ts";
+import { migrieren } from "../../worker/src/db.ts";
+
+const URL = process.env.RADAR_TEST_DATABASE_URL;
+const ORIGIN = "https://radar.example";
+
+describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
+  let db: pg.Pool;
+  const post: { an: string; text: string }[] = [];
+  const apps: FastifyInstance[] = [];
+  async function app(zugang: "invite" | "offen") {
+    const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
+    const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
+    const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    apps.push(a);
+    return a;
+  }
+  const tokenAus = (text: string) => /anmelden=([A-Za-z0-9_-]+)/.exec(text)![1]!;
+  async function anmelden(a: FastifyInstance, email: string, einladung?: string) {
+    post.length = 0;
+    await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email, ...(einladung ? { einladung } : {}) } });
+    await new Promise((r) => setTimeout(r, 20));
+    const r = await a.inject({ method: "POST", url: "/api/auth/einloesen", headers: { origin: ORIGIN }, payload: { token: tokenAus(post.at(-1)!.text) } });
+    const c = r.cookies.find((x) => x.name === "radar_sitzung")!;
+    return { cookie: `radar_sitzung=${c.value}`, c };
+  }
+
+  beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
+  beforeEach(async () => { await db.query("TRUNCATE konto, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
+
+  it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
+    const a = await app("invite");
+    const r = await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "fremd@example.org" } });
+    expect(r.statusCode).toBe(202);
+    expect(r.json().hinweis).toMatch(/Wenn die Adresse berechtigt ist/);
+    await new Promise((x) => setTimeout(x, 20));
+    expect(post).toHaveLength(0);
+  });
+
+  it("Einladung -> Link -> Einlösen: Konto mit Rolle, Cookie sicher, Link nur einmal", async () => {
+    const a = await app("invite");
+    const code = await new Konten(db).einladungErstellen({ email: "chefin@example.org", rolle: "admin" });
+    const { cookie, c } = await anmelden(a, "Chefin@Example.org", code);
+    expect(c).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
+    expect(post).toHaveLength(1);
+    const ich = await a.inject({ url: "/api/auth/ich", headers: { cookie } });
+    expect(ich.json()).toMatchObject({ angemeldet: true, konto: { email: "chefin@example.org", rolle: "admin" } });
+    // gleicher Link ein zweites Mal
+    const tok = tokenAus(post[0]!.text);
+    expect((await a.inject({ method: "POST", url: "/api/auth/einloesen", headers: { origin: ORIGIN }, payload: { token: tok } })).statusCode).toBe(400);
+    // an andere Adresse gebundene Einladung gilt nicht
+    const code2 = await new Konten(db).einladungErstellen({ email: "nur@example.org" });
+    post.length = 0;
+    await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "andere@example.org", einladung: code2 } });
+    await new Promise((x) => setTimeout(x, 20));
+    expect(post).toHaveLength(0);
+  });
+
+  it("Einladungsmodus sperrt Daten-APIs ohne Sitzung; mit Sitzung erlaubt; fremder Origin 403", async () => {
+    const a = await app("invite");
+    expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12" })).statusCode).toBe(401);
+    expect((await a.inject({ url: "/api/status" })).statusCode).toBe(200);
+    const code = await new Konten(db).einladungErstellen({});
+    const { cookie } = await anmelden(a, "a@example.org", code);
+    expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12", headers: { cookie } })).statusCode).toBe(200);
+    expect((await a.inject({ method: "POST", url: "/api/auth/abmelden", headers: { cookie, origin: "https://boese.example" } })).statusCode).toBe(403);
+  });
+
+  it("Link-Anfragen je Adresse begrenzt (3 / 15 min)", async () => {
+    const a = await app("offen");
+    const code = await new Konten(db).einladungErstellen({ maxNutzungen: 10 });
+    for (let i = 0; i < 5; i++) await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "viel@example.org", einladung: code } });
+    await new Promise((x) => setTimeout(x, 30));
+    expect(post).toHaveLength(3);
+  });
+
+  it("Meldungen: Wiederholung zählt einmal, zwei Personen = mehrfach gemeldet, Stimmen, Moderation, Kontolöschung", async () => {
+    const a = await app("offen");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 5 });
+    const mod = await k.einladungErstellen({ rolle: "moderator" });
+    const p1 = await anmelden(a, "p1@example.org", code);
+    const p2 = await anmelden(a, "p2@example.org", code);
+    const m = await anmelden(a, "mod@example.org", mod);
+    const basis = { fahrtId: "f1", haltId: "de_S2", haltName: "Testhausen", linie: "S1", kategorie: "wartezeit", minuten: 8 };
+    const melde = (c: string, id: string, extra = {}) => a.inject({ method: "POST", url: "/api/meldungen", headers: { cookie: c, origin: ORIGIN }, payload: { ...basis, idempotenz: id, ...extra } });
+    expect((await a.inject({ method: "POST", url: "/api/meldungen", headers: { origin: ORIGIN }, payload: { ...basis, idempotenz: "x1234567" } })).statusCode).toBe(401);
+    expect((await melde(p1.cookie, "p1-aaaaaa")).statusCode).toBe(201);
+    expect((await melde(p1.cookie, "p1-aaaaaa")).statusCode).toBe(200); // idempotent
+    expect((await melde(p1.cookie, "p1-bbbbbb", { minuten: 10 })).statusCode).toBe(200); // Wiederholung -> aktualisiert
+    let g = (await a.inject({ url: "/api/meldungen?fahrtId=f1", headers: { cookie: p2.cookie } })).json().gruppen;
+    expect(g[0]).toMatchObject({ kategorie: "wartezeit", personen: 1, minutenMedian: 10, bewertung: "unbestaetigt", eigene: false });
+    expect(JSON.stringify(g)).not.toMatch(/p1@example|konto/);
+    await melde(p2.cookie, "p2-aaaaaa", { minuten: 6 });
+    g = (await a.inject({ url: "/api/meldungen?fahrtId=f1" })).json().gruppen;
+    expect(g[0]).toMatchObject({ personen: 2, minutenMedian: 8, bewertung: "mehrfach_gemeldet" });
+    // Stimmen: eigene verboten, fremde einmal (Änderung überschreibt)
+    const ids: string[] = g[0].meldungIds;
+    const eigene = (await db.query("SELECT m.id FROM meldung m JOIN konto k ON k.id = m.konto_id WHERE k.email = 'p1@example.org'")).rows[0].id;
+    expect((await a.inject({ method: "POST", url: `/api/meldungen/${eigene}/stimme`, headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { wert: 1 } })).statusCode).toBe(400);
+    const fremd = ids.find((i) => i !== eigene)!;
+    await a.inject({ method: "POST", url: `/api/meldungen/${fremd}/stimme`, headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { wert: 1 } });
+    await a.inject({ method: "POST", url: `/api/meldungen/${fremd}/stimme`, headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { wert: -1 } });
+    expect((await db.query("SELECT count(*)::int n FROM meldung_stimme")).rows[0].n).toBe(1);
+    // Moderation: Nutzer 403, Moderator blendet aus
+    expect((await a.inject({ url: "/api/moderation/meldungen", headers: { cookie: p1.cookie } })).statusCode).toBe(403);
+    const liste = (await a.inject({ url: "/api/moderation/meldungen", headers: { cookie: m.cookie } })).json().meldungen;
+    expect(liste).toHaveLength(2);
+    expect(JSON.stringify(liste)).not.toMatch(/@example/);
+    await a.inject({ method: "POST", url: `/api/moderation/meldungen/${eigene}`, headers: { cookie: m.cookie, origin: ORIGIN }, payload: { aktion: "ausblenden", grund: "Test" } });
+    g = (await a.inject({ url: "/api/meldungen?fahrtId=f1" })).json().gruppen;
+    expect(g[0].personen).toBe(1);
+    // Kontolöschung entfernt Meldungen und Sitzungen
+    expect((await a.inject({ method: "DELETE", url: "/api/konto", headers: { cookie: p2.cookie, origin: ORIGIN } })).json()).toEqual({ geloescht: true });
+    expect((await db.query("SELECT count(*)::int n FROM meldung m JOIN konto k ON k.id = m.konto_id WHERE k.email = 'p2@example.org'")).rows[0].n).toBe(0);
+    expect((await a.inject({ url: "/api/auth/ich", headers: { cookie: p2.cookie } })).json().angemeldet).toBe(false);
+  });
+});

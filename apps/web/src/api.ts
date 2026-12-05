@@ -15,6 +15,7 @@ async function hole<T>(pfad: string, signal?: AbortSignal, init?: RequestInit): 
     throw new ApiFehler({ fehler: "Keine Verbindung zum Server", code: "quelle_ausgefallen" }, 0);
   }
   const body = (await r.json().catch(() => null)) as T | Fehlerantwort | null;
+  if (r.status === 401 && (body as Fehlerantwort | null)?.code === "anmeldung_noetig") window.dispatchEvent(new Event("radar:anmeldung"));
   if (!r.ok) throw new ApiFehler(body as Fehlerantwort | null, r.status);
   return body as T;
 }
@@ -83,3 +84,28 @@ export async function wacheLive(id: string, token: string, aktiv: boolean, schri
 /** „Diese Fahrt nehmen“: Ausstieg auf der Fahrt oder beliebiges Ziel (bester Ausstieg wird gesucht). */
 export const mitFahrt = (b: { fahrtId: string; einstiegHaltId?: string; ausstiegHaltId?: string; nach?: Wegpunkt; umstiegsreserveMin?: number }) =>
   hole<ReiseAntwort>("/api/reisen/mit-fahrt", undefined, { method: "POST", body: JSON.stringify(b) });
+
+// ---- Paket 5: Konto, Einladung, Meldungen, Moderation ----
+export type Rolle = "nutzer" | "moderator" | "admin";
+export interface KontoStatus { angemeldet: boolean; zugang: "invite" | "offen"; mailBereit: boolean; konto: { email: string; rolle: Rolle } | null }
+export type MeldeKategorie = "wartezeit" | "abweichung" | "ausfall_anzeige" | "halt_entfaellt" | "umleitung" | "ueberfuellung";
+export interface MeldungsGruppe {
+  kategorie: MeldeKategorie; text: string; personen: number; minutenMedian: number | null; letzteUm: string;
+  zustimmung: number; widerspruch: number; bewertung: "unbestaetigt" | "mehrfach_gemeldet" | "umstritten";
+  meldungIds: string[]; eigene: boolean; eigeneStimme: -1 | 0 | 1;
+}
+export interface ModerationsEintrag { id: string; kategorie: string; linie: string; haltName: string; minuten: number | null; grund: string | null; status: string; beobachtetUm: string; autor: string; stimmen: string }
+const post = <T,>(pfad: string, body: unknown, method = "POST") => hole<T>(pfad, undefined, { method, body: JSON.stringify(body) });
+export const kontoStatus = () => hole<KontoStatus>("/api/auth/ich");
+export const linkAnfordern = (email: string, einladung?: string | null) => post<{ hinweis: string }>("/api/auth/link", { email, ...(einladung ? { einladung } : {}) });
+export const linkEinloesen = (token: string) => post<{ angemeldet: true; konto: { email: string; rolle: Rolle } }>("/api/auth/einloesen", { token });
+export const abmelden = () => post<{ angemeldet: false }>("/api/auth/abmelden", {});
+export const kontoLoeschen = () => hole<{ geloescht: true }>("/api/konto", undefined, { method: "DELETE" });
+export const einladungErstellen = (b: { email?: string; tage?: number; maxNutzungen?: number }) => post<{ code: string; link: string | null }>("/api/einladungen", b);
+export const meldungenLesen = (q: { fahrtId?: string; haltId?: string }, signal?: AbortSignal) =>
+  hole<{ gruppen: MeldungsGruppe[]; hinweis: string }>(`/api/meldungen?${new URLSearchParams(q as Record<string, string>)}`, signal);
+export const melden = (b: { idempotenz: string; fahrtId: string; haltId: string; haltName: string; linie: string; richtung?: string | null; kategorie: MeldeKategorie; minuten?: number | null; grund?: string | null }) =>
+  post<{ id: string; neu: boolean }>("/api/meldungen", b);
+export const stimmen = (id: string, wert: 1 | -1) => post<{ ok: true }>(`/api/meldungen/${id}/stimme`, { wert });
+export const moderationListe = () => hole<{ meldungen: ModerationsEintrag[] }>("/api/moderation/meldungen");
+export const moderieren = (id: string, aktion: "ausblenden" | "einblenden", grund?: string) => post<{ ok: true }>(`/api/moderation/meldungen/${id}`, { aktion, grund: grund ?? null });

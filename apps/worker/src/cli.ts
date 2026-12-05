@@ -9,6 +9,7 @@
  *   radar-worker aufraeumen
  *   radar-worker wecker            (Dauerbetrieb: Losgeh-Erinnerungen versenden)
  *   radar-worker vapid-schluessel  (einmalig: Schlüsselpaar für .env erzeugen)
+ *   radar-worker einladung [--email a@b.de] [--rolle admin|moderator|nutzer] [--tage 14] [--nutzungen 1]
  */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -17,6 +18,8 @@ import { aktivieren, aufraeumen, halteImportieren } from "./halte-import.ts";
 import { bahnsteigeImportieren } from "./bahnsteige.ts";
 import { aufraeumen as wachenAufraeumen, faelligeVersenden, liveVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
 import * as webpush from "web-push";
+import { Konten } from "../../api/src/konten.ts";
+import { Meldungen } from "../../api/src/meldungen.ts";
 
 /** Offizielle Prognose aus dem eigenen Router (nur Echtzeitwerte, keine Planzeiten). */
 async function routerPrognose(fahrtId: string, haltId: string): Promise<string | null> {
@@ -34,7 +37,7 @@ async function routerPrognose(fahrtId: string, haltId: string): Promise<string |
 async function main(): Promise<void> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { profil: { type: "string" }, quelle: { type: "string" }, lizenz: { type: "string" } },
+    options: { profil: { type: "string" }, quelle: { type: "string" }, lizenz: { type: "string" }, email: { type: "string" }, rolle: { type: "string" }, tage: { type: "string" }, nutzungen: { type: "string" } },
   });
   const [cmd, ...args] = positionals;
   const db = pool();
@@ -75,6 +78,16 @@ async function main(): Promise<void> {
         console.log(`Haltestellenindex aktiv: ${args[0]}`);
         break;
       }
+      case "einladung": {
+        await migrieren(db);
+        const rolle = (values.rolle ?? "nutzer") as "nutzer" | "moderator" | "admin";
+        if (!["nutzer", "moderator", "admin"].includes(rolle)) throw new Error("--rolle nutzer|moderator|admin");
+        const code = await new Konten(db).einladungErstellen({ email: values.email ?? null, rolle, tage: Number(values.tage ?? 14), maxNutzungen: Number(values.nutzungen ?? 1) });
+        const origin = process.env.APP_ORIGIN;
+        console.log(`Einladung (${rolle}${values.email ? `, nur für ${values.email}` : ""}): ${code}`);
+        if (origin) console.log(`Link: ${origin}/?einladung=${code}`);
+        return;
+      }
       case "vapid-schluessel": {
         const k = webpush.generateVAPIDKeys();
         console.log(`VAPID_PUBLIC_KEY=${k.publicKey}\nVAPID_PRIVATE_KEY=${k.privateKey}`);
@@ -100,7 +113,7 @@ async function main(): Promise<void> {
             const e = await faelligeVersenden(db, senden, jetzt);
             const l = await liveVersenden(db, senden, jetzt);
             if (e.versendet || e.fehlgeschlagen || e.verpasst || l.versendet || l.entfallen) console.log(JSON.stringify({ zeit: jetzt.toISOString(), ...e, live: l }));
-            if (runde % 240 === 0) await wachenAufraeumen(db, jetzt);
+            if (runde % 240 === 0) { await wachenAufraeumen(db, jetzt); await new Konten(db).aufraeumen(); await new Meldungen(db).aufraeumen(); }
           } catch (err) {
             console.error("Wecker-Fehler:", (err as Error).message);
           }

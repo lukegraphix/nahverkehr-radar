@@ -1,0 +1,175 @@
+/**
+ * Konto (Paket 5): Anmeldung per E-Mail-Link, Einladung, Abmelden, Konto löschen,
+ * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
+ */
+import { useEffect, useState } from "react";
+import { abmelden, ApiFehler, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
+import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
+import { KAT_NAME } from "./Meldungen.tsx";
+import { Logo } from "./Logo.tsx";
+import { UiSymbol } from "./symbole.tsx";
+import { uhrzeit } from "./format.ts";
+
+const ROLLE = { nutzer: "Fahrgast", moderator: "Moderation", admin: "Verwaltung" } as const;
+
+function AnmeldeFormular({ gross }: { gross?: boolean }) {
+  const { stand } = useKonto();
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState(() => einladungsCode() ?? "");
+  const [codeOffen, setCodeOffen] = useState(() => Boolean(einladungsCode()));
+  const [sendet, setSendet] = useState(false);
+  const [gesendet, setGesendet] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  if (stand && !stand.mailBereit) return <p className="klein">Anmeldung ist auf diesem Server noch nicht eingerichtet (E-Mail-Versand fehlt).</p>;
+  async function senden() {
+    setSendet(true); setFehler(null);
+    try {
+      const r = await linkAnfordern(email.trim(), code.trim() || null);
+      if (code.trim()) einladungMerken(code.trim());
+      setGesendet(r.hinweis);
+    } catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Senden fehlgeschlagen"); }
+    finally { setSendet(false); }
+  }
+  if (gesendet) {
+    return (
+      <div className="anmelde-ok" role="status">
+        <UiSymbol name="brief" groesse={gross ? 40 : 28} />
+        <div><strong>Schau in dein Postfach</strong><p className="klein">{gesendet} Öffne den Link am besten auf diesem Gerät.</p>
+          <button className="link" onClick={() => setGesendet(null)}>Andere Adresse / erneut senden</button></div>
+      </div>
+    );
+  }
+  return (
+    <form className="anmelde-form" onSubmit={(e) => { e.preventDefault(); void senden(); }}>
+      <label>E-Mail-Adresse
+        <input type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" />
+      </label>
+      {codeOffen ? (
+        <label>Einladungscode
+          <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="aus deiner Einladung" />
+        </label>
+      ) : <button type="button" className="link" onClick={() => setCodeOffen(true)}>Ich habe einen Einladungscode</button>}
+      {fehler && <p className="hinweis fehler">{fehler}</p>}
+      <button className="primaer" type="submit" disabled={sendet || !email.includes("@")}>{sendet ? "Sende …" : "Anmeldelink senden"}</button>
+      <p className="klein">Kein Passwort: Du bekommst einen Link, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle.</p>
+    </form>
+  );
+}
+
+/** Vollbild im Einladungsmodus, solange niemand angemeldet ist. */
+export function AnmeldeSeite({ meldung }: { meldung: { art: string; text: string } | null }) {
+  return (
+    <div className="anmelde-seite">
+      <div className="anmelde-box">
+        <Logo groesse={72} />
+        <h1>Nahverkehr-Radar</h1>
+        <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. Gerade nur mit Einladung.</p>
+        {meldung && <p className={`hinweis ${meldung.art === "fehler" ? "fehler" : "info"}`} role="status">{meldung.text}</p>}
+        <AnmeldeFormular gross />
+        <a className="klein" href="/quellen.html">Quellen und Lizenzen</a>
+      </div>
+    </div>
+  );
+}
+
+function EinladungErstellen() {
+  const [email, setEmail] = useState("");
+  const [link, setLink] = useState<string | null>(null);
+  const [kopiert, setKopiert] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  return (
+    <div className="einladung-neu">
+      <label>Für E-Mail (optional)
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="leer = beliebige Adresse" />
+      </label>
+      <button className="knopf haupt" onClick={async () => {
+        setFehler(null); setKopiert(false);
+        try { const r = await einladungErstellen(email ? { email } : {}); setLink(r.link ?? r.code); }
+        catch (e) { setFehler((e as Error).message); }
+      }}>Einladung erstellen</button>
+      {link && (
+        <div className="einladung-link">
+          <code>{link}</code>
+          <button className="knopf" onClick={async () => {
+            try { if (navigator.share) await navigator.share({ title: "Einladung Nahverkehr-Radar", url: link }); else { await navigator.clipboard.writeText(link); setKopiert(true); } }
+            catch { /* abgebrochen */ }
+          }}>{kopiert ? "Kopiert" : "Teilen"}</button>
+          <span className="klein">Gilt 14 Tage, einmal nutzbar.</span>
+        </div>
+      )}
+      {fehler && <p className="hinweis fehler">{fehler}</p>}
+    </div>
+  );
+}
+
+export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
+  const [liste, setListe] = useState<ModerationsEintrag[] | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const laden = () => moderationListe().then((r) => setListe(r.meldungen)).catch((e: Error) => setFehler(e.message));
+  useEffect(() => { void laden(); }, []);
+  return (
+    <section aria-label="Moderation" className="moderation">
+      <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Einstellungen</button>
+      <h2>Meldungen der letzten 7 Tage</h2>
+      <p className="klein">Autor nur als Kürzel. Ausblenden entfernt eine Meldung sofort aus allen Ansichten; jede Aktion wird 30 Tage protokolliert.</p>
+      {fehler && <p className="hinweis fehler">{fehler}</p>}
+      {liste?.length === 0 && <p className="leer">Keine Meldungen.</p>}
+      <ul className="mod-liste">
+        {liste?.map((m) => (
+          <li key={m.id} className={m.status !== "aktiv" ? "ausgeblendet" : ""}>
+            <div><strong>{m.linie} · {KAT_NAME[m.kategorie as keyof typeof KAT_NAME] ?? m.kategorie}{m.minuten !== null && ` · ${m.minuten} min`}</strong>
+              <span className="klein">{m.haltName} · {uhrzeit(m.beobachtetUm)} · Autor {m.autor} · Stimmen {m.stimmen}</span>
+              {m.grund && <span className="mod-grund">„{m.grund}“</span>}</div>
+            <button className={`knopf${m.status === "aktiv" ? " warn" : ""}`} onClick={async () => { await moderieren(m.id, m.status === "aktiv" ? "ausblenden" : "einblenden").catch(() => {}); void laden(); }}>
+              {m.status === "aktiv" ? "Ausblenden" : "Einblenden"}</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Inhalt der Gruppe „Konto“ in den Einstellungen. */
+export function KontoBereich({ onModeration }: { onModeration: () => void }) {
+  const { stand, fehler } = useKonto();
+  const [frage, setFrage] = useState(false);
+  const [einladen, setEinladen] = useState(false);
+  if (!stand) return <p className="klein">{fehler ? "Kontostatus nicht abrufbar." : "lädt …"}</p>;
+  if (!stand.konto) {
+    return (
+      <div className="konto-aus">
+        <p className="klein einst-hinweis">Ein Konto brauchst du nur zum Melden von Beobachtungen{stand.zugang === "invite" ? " und während der Testphase" : ""}. Merken, Begleiten und Erinnerungen funktionieren ohne.</p>
+        <AnmeldeFormular />
+      </div>
+    );
+  }
+  const k = stand.konto;
+  const mod = k.rolle !== "nutzer";
+  return (
+    <>
+      <div className="einst-zeile">
+        <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}</span></div>
+        <div className="einst-wert"><button className="knopf" onClick={async () => { await abmelden().catch(() => {}); await kontoAktualisieren(); }}>Abmelden</button></div>
+      </div>
+      {mod && (
+        <>
+          <div className="einst-zeile">
+            <div className="einst-text"><span>Freunde einladen</span><span className="klein">Link für die Testphase</span></div>
+            <div className="einst-wert"><button className="knopf" aria-expanded={einladen} onClick={() => setEinladen(!einladen)}>{einladen ? "Schließen" : "Einladen"}</button></div>
+          </div>
+          {einladen && <EinladungErstellen />}
+          <button className="einst-link" onClick={onModeration}><UiSymbol name="schild" groesse={18} /> Meldungen moderieren <UiSymbol name="rechts" groesse={16} /></button>
+        </>
+      )}
+      <div className="einst-zeile">
+        <div className="einst-text"><span>Konto löschen</span><span className="klein">Entfernt Adresse, Sitzungen, Meldungen und Stimmen sofort</span></div>
+        <div className="einst-wert">
+          {!frage ? <button className="knopf warn" onClick={() => setFrage(true)}>Löschen</button> : (
+            <span className="fk-frage"><button className="knopf warn" onClick={async () => { await kontoLoeschen().catch(() => {}); setFrage(false); await kontoAktualisieren(); }}>Ja, endgültig</button>
+              <button className="knopf" onClick={() => setFrage(false)}>Nein</button></span>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

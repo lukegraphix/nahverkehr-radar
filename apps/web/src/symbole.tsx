@@ -74,6 +74,7 @@ const UI: Record<string, string> = {
   schliessen: `<path d="M6 6l12 12M18 6 6 18"/>`,
   ebenen: `<path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5"/>`,
   suche: `<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>`,
+  zahnrad: `<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/>`,
   liste: `<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>`,
   ziel: `<path d="M4 4h16v16H4z" stroke-dasharray="2 2"/><path d="M8 12h8M12 8v8"/>`,
   strecke: `<path d="M4 18c4-1 3-8 8-8s4 7 8 6"/><circle cx="4" cy="18" r="1.8" fill="currentColor"/><circle cx="20" cy="16" r="1.8" fill="currentColor"/>`,
@@ -81,6 +82,10 @@ const UI: Record<string, string> = {
   hoch: `<path d="M6 15l6-6 6 6"/>`,
   runter: `<path d="M6 9l6 6 6-6"/>`,
   vergroessern: `<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>`,
+  melden: `<path d="M4 10v4h3l7 4V6L7 10z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5M20 7.5a7 7 0 0 1 0 9"/>`,
+  person: `<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>`,
+  schild: `<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>`,
+  brief: `<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M4 7.5l8 6 8-6"/>`,
   verkleinern: `<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>`,
 };
 export function UiSymbol({ name, groesse = 22 }: { name: keyof typeof UI | string; groesse?: number }) {

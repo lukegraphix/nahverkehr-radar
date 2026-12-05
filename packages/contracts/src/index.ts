@@ -257,7 +257,7 @@ export interface StatusAntwort {
 
 export interface Fehlerantwort {
   fehler: string;
-  code: "ungueltige_anfrage" | "nicht_gefunden" | "quelle_ausgefallen" | "intern";
+  code: "ungueltige_anfrage" | "nicht_gefunden" | "quelle_ausgefallen" | "intern" | "anmeldung_noetig";
   quellen?: Quellenstatus[];
 }
 
