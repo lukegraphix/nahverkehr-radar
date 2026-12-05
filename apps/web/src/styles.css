@@ -475,3 +475,12 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .update-toast { pointer-events: none; justify-self: center; margin: 0.3rem 0 0; padding: 0.4rem 0.9rem; border-radius: 999px; background: var(--ok-hg); color: var(--ok);
   font-weight: 700; font-size: 0.85rem; box-shadow: var(--schatten); }
 .status-chip.blau .chip-punkt { background: var(--akzent); }
+
+/* Anmeldeseite: Inhalte nie breiter als die Karte (Grid-Elemente sind sonst min-content breit – lange E-Mail sprengte die Karte auf dem iPad) */
+.anmelde-box { grid-template-columns: minmax(0, 1fr); }
+.anmelde-box > *, .anmelde-form > *, .anmelde-ok > div { min-width: 0; max-width: 100%; }
+.anmelde-ok strong, .konto-mail { overflow-wrap: anywhere; }
+.anmelde-box .anmelde-ok { justify-self: stretch; }
+@media (min-width: 700px) { .anmelde-box { width: min(460px, 100%); padding: 2rem 1.8rem; } }
+.code-feld { width: 100%; box-sizing: border-box; letter-spacing: 0.3em !important; padding-left: 0.3em !important; padding-right: 0 !important; }
+.anmelde-form input { width: 100%; box-sizing: border-box; }
