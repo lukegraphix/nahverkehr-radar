@@ -40,8 +40,12 @@ export interface Spielstand {
   gekauft: Record<string, { um: number; preis: number }>;
   /** letzte Änderung (ms) – für die Konto-Sicherung */
   geaendert: number;
+  /** 0024: Kiez-Kasse (Einkommen seit), Funkenfunde des Tages, letzte begleitete Fahrt */
+  kasse: { seit: number };
+  funde: { tag: string; keys: string[] };
+  letzteFahrt: number | null;
 }
-export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0 };
+export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null };
 
 /** Kontostand = alles Verdiente minus alles Gekaufte. Funken lassen sich nie für Geld kaufen (0023). */
 export const kontostand = (s: Pick<Spielstand, "verdient" | "gekauft">) =>
@@ -52,6 +56,7 @@ export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): 
   const s: Spielstand = { ...structuredClone(LEER), ...(roh ?? {}) };
   if (!roh?.verdient) s.verdient = s.funken > 0 ? { [geraet]: s.funken } : {};
   s.gekauft ??= {};
+  s.kasse ??= { seit: 0 }; s.funde ??= { tag: "", keys: [] }; s.letzteFahrt ??= null;
   s.funken = kontostand(s);
   return s;
 }
@@ -98,6 +103,10 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
     verdient: max(a.verdient, b.verdient),
     gekauft: frueher(a.gekauft, b.gekauft),
     geaendert: Math.max(a.geaendert, b.geaendert),
+    kasse: { seit: Math.max(a.kasse?.seit ?? 0, b.kasse?.seit ?? 0) },
+    funde: (a.funde?.tag ?? "") === (b.funde?.tag ?? "") ? { tag: a.funde?.tag ?? "", keys: [...new Set([...(a.funde?.keys ?? []), ...(b.funde?.keys ?? [])])] }
+      : structuredClone((a.funde?.tag ?? "") > (b.funde?.tag ?? "") ? a.funde : b.funde),
+    letzteFahrt: Math.max(a.letzteFahrt ?? 0, b.letzteFahrt ?? 0) || null,
   };
   s.funken = kontostand(s);
   return s;
@@ -106,7 +115,11 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
 export type Ereignis =
   | { art: "einstieg"; schluessel: string; halt: { key: string; name: string }; linie: { linie: string; vm: Verkehrsmittel; betreiber: string; farbe: string }; umstieg: boolean }
   | { art: "ausstieg"; halt: { key: string; name: string }; farbe: string }
-  | { art: "checkin"; fahrtId: string };
+  | { art: "checkin"; fahrtId: string }
+  /** Kasse des Kiez leeren (Betrag aus wirtschaft.kasse) */
+  | { art: "einkommen"; betrag: number; neuSeit: number }
+  /** Funkenfund der Antenne an einem festen Fundort des Tages */
+  | { art: "fund"; key: string; tag: string; plus: number; max: number };
 
 /** ISO-Kalenderwoche „2026-W49“ (Berliner Ortszeit genügt hier auf Tagesgenauigkeit). */
 export function isoWoche(d: Date): string {
@@ -117,7 +130,7 @@ export function isoWoche(d: Date): string {
   const kw = Math.ceil(((t.getTime() - Date.UTC(jahr, 0, 1)) / 86_400_000 + 1) / 7);
   return `${jahr}-W${String(kw).padStart(2, "0")}`;
 }
-const tagKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const tagKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Drei Wochenziele, für alle gleich und je Woche fest (Prüfsumme der Woche). */
 export function wochenziele(kw: string): Wochenziel[] {
@@ -144,8 +157,26 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lo
   if (s.woche.kw !== kw) s.woche = { kw, zaehler: {}, erledigt: [] };
   const zaehle = (z: Zaehler) => { s.woche.zaehler[z] = (s.woche.zaehler[z] ?? 0) + 1; };
 
+  if (e.art === "einkommen") {
+    if (e.betrag <= 0 || e.neuSeit <= s.kasse.seit) return { stand: alt, gewinne: [] };
+    s.kasse = { seit: e.neuSeit };
+    gib(e.betrag, "Einnahmen aus deinem Kiez");
+    s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
+    s.geaendert = jetzt.getTime();
+    return { stand: s, gewinne };
+  }
+  if (e.art === "fund") {
+    if (s.funde.tag !== e.tag) s.funde = { tag: e.tag, keys: [] };
+    if (s.funde.keys.includes(e.key) || s.funde.keys.length >= e.max) return { stand: alt, gewinne: [] };
+    s.funde = { tag: e.tag, keys: [...s.funde.keys, e.key] };
+    gib(e.plus, "Funkenfund unterwegs");
+    s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
+    s.geaendert = jetzt.getTime();
+    return { stand: s, gewinne };
+  }
   if (e.art === "einstieg") {
     if (s.belohnt.includes(e.schluessel)) return { stand: alt, gewinne: [] };
+    s.letzteFahrt = jetzt.getTime();
     s.belohnt = [...s.belohnt, e.schluessel].slice(-200);
     gib(FUNKEN.fahrt, `Fahrt mit ${e.linie.linie} begleitet`);
     zaehle("fahrten");

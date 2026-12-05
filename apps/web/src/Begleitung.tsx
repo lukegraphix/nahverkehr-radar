@@ -14,7 +14,9 @@ import { UiSymbol, VmSymbol } from "./symbole.tsx";
 import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
-import { FUNKEN, haltKey, spielEreignis } from "./spiel.ts";
+import { FUNKEN, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
+import { ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
+import { antennenStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
@@ -216,6 +218,20 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const p = projektion(aktStrecke, [letzteMessung.lon, letzteMessung.lat]).fortschrittM;
     return aktHalte.filter((h) => h.fortschrittM <= p - 20).map((h) => h.name);
   }, [letzteMessung, aktStrecke, aktHalte]);
+  // Funkenantenne (0024): feste Fundorte des Tages an den Halten dieser Fahrt; entdeckt im Radius der Stufe
+  const fundOrteHeute = useMemo(() => {
+    if (!aktFahrt) return [];
+    const halte = [aktFahrt.einstieg, ...aktFahrt.zwischenhalte, aktFahrt.ausstieg].map((h) => ({ key: haltKey(h.name, h.lat, h.lon), lat: h.lat, lon: h.lon }));
+    return fundOrte(halte, tagKey(new Date()));
+  }, [aktFahrt]);
+  useEffect(() => {
+    if (phase !== "fahrt" || kurs !== "auf_kurs" || !letzteMessung || !fundOrteHeute.length) return;
+    const st = spielstand();
+    const tag = tagKey(new Date());
+    const schon = st.funde.tag === tag ? st.funde.keys : [];
+    for (const f of fundePruefen(fundOrteHeute, letzteMessung, antennenStufe(st.gekauft), schon))
+      spielEreignis({ art: "fund", key: f.key, tag, plus: ANTENNE.funkenJeFund, max: ANTENNE.maxFundeJeTag });
+  }, [letzteMessung, phase, kurs, fundOrteHeute]);
   const [checkin, setCheckin] = useState<{ fahrtId: string; haltName: string; um: number } | null>(null);
   const letzterCheckin = useRef<{ fahrtId: string; bei: number }>({ fahrtId: "", bei: 0 });
   useEffect(() => {

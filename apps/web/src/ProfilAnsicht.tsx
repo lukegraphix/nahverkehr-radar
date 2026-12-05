@@ -3,7 +3,7 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { useEffect, useRef, useState } from "react";
-import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, type Aussehen, type Sport } from "./figur.ts";
+import { AKZENT, ANSTECKER, BART, figurErzeugen, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
 import { isoWoche, useSpiel, wochenziele } from "./spiel.ts";
 import { spielSyncText } from "./spielSync.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
@@ -43,11 +43,16 @@ function Chips<T extends string>({ label, werte, wert, onWahl }: { label: string
     </div>
   );
 }
-function Farben({ label, farben, wert, onWahl }: { label: string; farben: readonly string[]; wert: number; onWahl: (i: number) => void }) {
+/** Palette + Farbrad (jede RGB-Farbe). Palette wählen setzt die eigene Farbe zurück. */
+function Farben({ label, farben, wert, onWahl, feld, a }: { label: string; farben: readonly string[]; wert: number; onWahl: (i: number) => void; feld: Farbfeld; a: Aussehen }) {
+  const eigen = a.eigene?.[feld];
   return (
     <div className="ed-zeile"><span className="ed-label">{label}</span>
       <div className="ed-farben" role="radiogroup" aria-label={label}>
-        {farben.map((c, i) => <button key={c} role="radio" aria-checked={wert === i} aria-label={`${label} ${i + 1}`} className="ed-farbe" style={{ background: c }} onClick={() => onWahl(i)} />)}
+        {farben.map((c, i) => <button key={c} role="radio" aria-checked={!eigen && wert === i} aria-label={`${label} ${i + 1}`} className="ed-farbe" style={{ background: c }} onClick={() => { if (eigen) eigeneFarbe(feld, null); onWahl(i); }} />)}
+        <label className={`ed-farbe ed-rad${eigen ? " an" : ""}`} aria-label={`${label}: eigene Farbe`} style={eigen ? { background: eigen } : undefined}>
+          <input type="color" value={eigen ?? farbe(a, feld)} onChange={(e) => eigeneFarbe(feld, e.target.value)} />
+        </label>
       </div>
     </div>
   );
@@ -62,20 +67,20 @@ function Editor({ onFertig }: { onFertig: () => void }) {
   return (
     <section className="editor" aria-label="Figur gestalten">
       <button className="zurueck" onClick={onFertig}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
-      <div className="ed-vorschau"><LebendeFigur groesse={2.4} /></div>
+      <div className="ed-vorschau"><LebendeFigur groesse={2} /></div>
       <p className="klein">Gestalte deine Figur, wie sie zu dir passt – alles ist frei kombinierbar. Sie erscheint auf der Karte an deiner Position.</p>
       <div className="ed-chips ed-vorschlaege">
         {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s(v)}>{n}</button>)}
         <button className="knopf" onClick={() => aussehenSetzen(zufallsAussehen())}>🎲 Zufall</button>
       </div>
-      <Farben label="Hautton" farben={HAUT} wert={a.haut} onWahl={(i) => s({ haut: i })} />
+      <Farben a={a} feld="haut" label="Hautton" farben={HAUT} wert={a.haut} onWahl={(i) => s({ haut: i })} />
       <Chips label="Frisur" werte={FRISUREN} wert={a.frisur} onWahl={(v) => s({ frisur: v })} />
-      <Farben label="Haarfarbe" farben={HAARFARBE} wert={a.haarfarbe} onWahl={(i) => s({ haarfarbe: i })} />
+      <Farben a={a} feld="haar" label="Haarfarbe" farben={HAARFARBE} wert={a.haarfarbe} onWahl={(i) => s({ haarfarbe: i })} />
       <Chips label="Kopf" werte={KOPF} wert={a.kopf} onWahl={(v) => s({ kopf: v })} />
-      {a.kopf !== "keins" && <Farben label="Farbe Kopf" farben={AKZENT} wert={a.kopffarbe} onWahl={(i) => s({ kopffarbe: i })} />}
-      <Farben label="Oberteil" farben={STOFF} wert={a.oberteil} onWahl={(i) => s({ oberteil: i })} />
+      {a.kopf !== "keins" && <Farben a={a} feld="kopf" label="Farbe Kopf" farben={AKZENT} wert={a.kopffarbe} onWahl={(i) => s({ kopffarbe: i })} />}
+      <Farben a={a} feld="oberteil" label="Oberteil" farben={STOFF} wert={a.oberteil} onWahl={(i) => s({ oberteil: i })} />
       <Chips label="Unten" werte={UNTEN} wert={a.unten} onWahl={(v) => s({ unten: v })} />
-      {a.unten !== "kleid" && <Farben label="Farbe unten" farben={STOFF} wert={a.untenfarbe} onWahl={(i) => s({ untenfarbe: i })} />}
+      {a.unten !== "kleid" && <Farben a={a} feld="unten" label="Farbe unten" farben={STOFF} wert={a.untenfarbe} onWahl={(i) => s({ untenfarbe: i })} />}
       <Chips label="Bart" werte={BART} wert={a.bart} onWahl={(v) => s({ bart: v })} />
       <div className="ed-zeile"><span className="ed-label">Extras</span>
         <div className="ed-chips">
@@ -84,7 +89,7 @@ function Editor({ onFertig }: { onFertig: () => void }) {
           <Schalter label="Ohrringe" an={a.ohrringe} onChange={(b) => s({ ohrringe: b })} />
         </div>
       </div>
-      {a.schal && <Farben label="Farbe Schal" farben={AKZENT} wert={a.schalfarbe} onWahl={(i) => s({ schalfarbe: i })} />}
+      {a.schal && <Farben a={a} feld="schal" label="Farbe Schal" farben={AKZENT} wert={a.schalfarbe} onWahl={(i) => s({ schalfarbe: i })} />}
       <Chips label="Anstecker" werte={ANSTECKER} wert={a.anstecker} onWahl={(v) => s({ anstecker: v })} />
       <button className="primaer" onClick={onFertig}>Fertig</button>
     </section>

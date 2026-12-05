@@ -54,6 +54,20 @@ const LEER: FeatureCollection = { type: "FeatureCollection", features: [] };
 const RANG: Verkehrsmittel[] = ["fernzug", "regionalzug", "s_bahn", "u_bahn", "tram", "bus", "faehre", "seilbahn", "sonstiges"];
 
 /** Kartenrand so wählen, dass Panel und Navigation nichts verdecken. */
+/** Ankerpunkt für + / −: eigene Position bzw. GPS-Suchpunkt, wenn sichtbar, sonst Mitte der freien Fläche. */
+let zoomPosition: { lat: number; lon: number } | null = null;
+function zoomAnker(m: MlMap): [number, number] {
+  const r = kartenRand();
+  const c = m.getCanvas().getBoundingClientRect();
+  const frei = { x0: r.left, y0: r.top, x1: c.width - r.right, y1: c.height - r.bottom };
+  if (zoomPosition) {
+    const p = m.project([zoomPosition.lon, zoomPosition.lat]);
+    if (p.x >= frei.x0 && p.x <= frei.x1 && p.y >= frei.y0 && p.y <= frei.y1) return [zoomPosition.lon, zoomPosition.lat];
+  }
+  const mitte = m.unproject([(frei.x0 + frei.x1) / 2, (frei.y0 + frei.y1) / 2]);
+  return [mitte.lng, mitte.lat];
+}
+
 function kartenRand(): { top: number; bottom: number; left: number; right: number } {
   const r = { top: 40, bottom: 40, left: 40, right: 40 };
   const oben = document.querySelector(".oben")?.getBoundingClientRect();
@@ -116,6 +130,7 @@ async function bilderLaden(m: MlMap) {
 }
 
 export function Karte(p: Props) {
+  zoomPosition = p.eigenePosition ?? p.punkt ?? null;
   const div = useRef<HTMLDivElement>(null);
   const karte = useRef<MlMap | null>(null);
   const bereit = useRef(false);
@@ -134,6 +149,14 @@ export function Karte(p: Props) {
       maxBounds: [[3.2, 45.6], [17.8, 56.6]], attributionControl: { compact: true } });
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __radarKarte: MlMap }).__radarKarte = m;
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    // + / − zoomen um die eigene Position (Figur/GPS) statt um die Bildschirmmitte hinter dem Panel (0024).
+    // Liegt die Position außerhalb des sichtbaren Bereichs: um die Mitte der freien Kartenfläche.
+    m.getContainer().addEventListener("click", (ev) => {
+      const knopf = (ev.target as HTMLElement).closest(".maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out");
+      if (!knopf) return;
+      ev.stopPropagation(); ev.preventDefault();
+      m.easeTo({ zoom: m.getZoom() + (knopf.classList.contains("maplibregl-ctrl-zoom-in") ? 1 : -1), around: zoomAnker(m), duration: 300 });
+    }, true);
     m.on("load", async () => {
       await bilderLaden(m);
       for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "reisezwischen", "ueberwege"]) m.addSource(q, { type: "geojson", data: LEER });

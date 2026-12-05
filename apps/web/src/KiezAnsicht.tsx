@@ -4,10 +4,11 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
-import { orte } from "./api.ts";
-import { KIEZ, kiezSzene, sportArten } from "./kiez.ts";
-import { aktiv, heimatAendern, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type Platz } from "./heimat.ts";
-import { spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { nearby, orte } from "./api.ts";
+import { ANTENNEN, antennenStufe, effekteVon, imLaden, KIEZ, kiezSzene, sportArten, type Ware } from "./kiez.ts";
+import { aktiv, heimatAendern, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
+import { spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { ANTENNE, einkommenProTag, fundRadius, kasse, saisonsAm, SAISONS, standProdukt, type KiezKontext } from "./wirtschaft.ts";
 import { LebendeFigur } from "./ProfilAnsicht.tsx";
 import { kartenZeigen } from "./kartenfokus.ts";
 import { UiSymbol } from "./symbole.tsx";
@@ -99,46 +100,97 @@ function Heimathalte() {
   );
 }
 
+function heimatPlatz(h: ReturnType<typeof useHeimat>): { platz: Platz; halt: HeimatHalt } | null {
+  const a = aktiv(h, new Date());
+  for (const p of ["fest1", "fest2", "temp"] as const) if (a[p]) return { platz: p, halt: a[p]! };
+  return null;
+}
+
+/** Verkehr am Heimathalt einmal am Tag messen (Abfahrten der nächsten Stunde im Umkreis 200 m). */
+function useVerkehr(hp: { platz: Platz; halt: HeimatHalt } | null) {
+  useEffect(() => {
+    if (!hp || (hp.halt.verkehr && Date.now() - hp.halt.verkehr.um < 86_400_000)) return;
+    const ac = new AbortController();
+    nearby(hp.halt.lat, hp.halt.lon, 200, 60, [], ac.signal).then((d) => heimatVerkehrSetzen(hp.platz, d.ereignisse.length)).catch(() => {});
+    return () => ac.abort();
+  }, [hp?.platz, hp?.halt.name]);
+}
+
+function LadenListe({ waren, gekauft, funken, onMeldung }: { waren: Ware[]; gekauft: Record<string, unknown>; funken: number; onMeldung: (t: string | null) => void }) {
+  return (
+    <ul className="kiez-laden">
+      {waren.map((w) => {
+        const hat = Boolean(gekauft[w.id]);
+        const fehlt = (w.preis ?? 0) - funken;
+        return (
+          <li key={w.id} className={hat ? "gebaut" : ""}>
+            {w.art === "ausruestung" ? <span className="kl-vorschau kl-symbol" aria-hidden>📡</span> : <Vorschau svg={w.svg({ nacht: false, saisons: [], produktSymbol: "🍋" })} />}
+            <div className="kl-text"><strong>{w.name}{w.angebot && <span className="kl-saison"> · {SAISONS[w.angebot].name}</span>}</strong><span className="klein">{w.text}</span></div>
+            {hat ? <span className="kl-fertig">✓ {w.art === "ausruestung" ? "Aktiv" : "Gebaut"}</span>
+              : <button className="knopf kl-kaufen" disabled={fehlt > 0} aria-label={`${w.name} für ${w.preis} Funken ${w.art === "ausruestung" ? "kaufen" : "bauen"}`}
+                  onClick={() => onMeldung(spielKaufen(w.id, w.preis!))}>
+                  {fehlt > 0 ? `noch ${fehlt} ✦` : `${w.art === "ausruestung" ? "Kaufen" : "Bauen"} · ${w.preis} ✦`}</button>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const sp = useSpiel();
   const h = useHeimat();
-  const heim = aktiv(h, new Date()).fest1 ?? aktiv(h, new Date()).fest2 ?? aktiv(h, new Date()).temp;
+  const hp = heimatPlatz(h);
+  const heim = hp?.halt;
+  useVerkehr(hp);
   const [meldung, setMeldung] = useState<string | null>(null);
-  const stunde = new Date().getHours();
-  const nacht = stunde >= 20 || stunde < 6;
+  const [jetzt, setJetzt] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setJetzt(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const d = new Date(jetzt);
+  const stunde = d.getHours();
+  const nacht = stunde >= 18 || stunde < 7;
+  const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: [], abfahrtenProStunde: heim?.verkehr?.abf ?? null };
+  const proTag = einkommenProTag(effekteVon(sp.gekauft), kontext);
+  const k = kasse(sp.kasse.seit, sp.letzteFahrt, proTag, jetzt);
+  const produkt = standProdukt(kontext);
+  const laden = KIEZ.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || (sp.gekauft[w.id] && w.preis));
+  const saisonal = laden.filter((w) => w.angebot);
+  const dauerhaft = laden.filter((w) => !w.angebot);
+  const antennen = ANTENNEN.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || sp.gekauft[w.id]);
+  const stufe = antennenStufe(sp.gekauft);
   const gebaut = KIEZ.filter((w) => sp.gekauft[w.id] || w.preis === 0).length;
   return (
     <section className="kiez" aria-label="Mein Kiez">
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
       <div className="kiez-kopf">
-        <span><strong>{heim ? `Kiez am ${heim.name}` : "Mein Kiez"}</strong><span className="klein"> · {gebaut}/{KIEZ.length} gebaut</span></span>
+        <span><strong>{heim ? `Kiez am ${heim.name}` : "Mein Kiez"}</strong><span className="klein"> · {gebaut} Teile</span></span>
         <span className="pr-funken"><strong>{sp.funken}</strong> ✦</span>
       </div>
       <div className="kiez-buehne">
-        <div dangerouslySetInnerHTML={{ __html: kiezSzene(sp.gekauft, nacht) }} />
+        <div dangerouslySetInnerHTML={{ __html: kiezSzene(sp.gekauft, kontext, nacht) }} />
         <div className="kiez-figur"><LebendeFigur groesse={1.25} zuhause={() => sportArten(spielstand().gekauft)} /></div>
       </div>
-      <p className="klein">Deine Figur macht hier Sport – mit Springseil, Ball oder Yogamatte kommen neue Übungen dazu.</p>
+      <div className="kiez-kasse" role="group" aria-label="Kasse">
+        <div className="kk-text">
+          <strong>Kasse: {k.betrag} ✦</strong>
+          <span className="klein">{proTag > 0
+            ? `${proTag.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Funken am Tag${sp.gekauft["kiez.stand"] ? ` · Stand verkauft ${produkt.symbol} ${produkt.name}` : ""}${k.ruht ? " · ruht – fahr wieder mit Begleitung, dann läuft der Kiez weiter" : k.voll ? " · voll – leeren!" : ""}`
+            : "Kiosk, Café, Depot oder ein Verkaufsstand bringen Einnahmen."}</span>
+        </div>
+        <button className="knopf kl-kaufen" disabled={k.betrag <= 0} onClick={() => spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit })}>Einsammeln</button>
+      </div>
       {meldung && <p className="klein warn" role="status">{meldung}</p>}
+      {saisonal.length > 0 && <>
+        <h3 className="pr-titel">Nur jetzt: {kontext.saisons.filter((x) => SAISONS[x].fest).map((x) => SAISONS[x].name).join(" · ")}</h3>
+        <LadenListe waren={saisonal} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
+      </>}
       <h3 className="pr-titel">Bauen</h3>
-      <ul className="kiez-laden">
-        {KIEZ.filter((w) => w.preis !== null && w.preis > 0).map((w) => {
-          const hat = Boolean(sp.gekauft[w.id]);
-          const fehlt = (w.preis ?? 0) - sp.funken;
-          return (
-            <li key={w.id} className={hat ? "gebaut" : ""}>
-              <Vorschau svg={w.svg} />
-              <div className="kl-text"><strong>{w.name}</strong><span className="klein">{w.text}</span></div>
-              {hat ? <span className="kl-fertig">✓ Gebaut</span>
-                : <button className="knopf kl-kaufen" disabled={fehlt > 0} aria-label={`${w.name} für ${w.preis} Funken bauen`}
-                    onClick={() => { const f = spielKaufen(w.id, w.preis!); setMeldung(f); }}>
-                    {fehlt > 0 ? `noch ${fehlt} ✦` : `Bauen · ${w.preis} ✦`}</button>}
-            </li>
-          );
-        })}
-      </ul>
+      <LadenListe waren={dauerhaft} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
+      <h3 className="pr-titel">Ausrüstung</h3>
+      <p className="klein">Funkenantenne: unterwegs liegen jeden Tag Funken an den Strecken. Je höher die Stufe, desto größer der Umkreis, in dem du sie entdeckst (jetzt {fundRadius(stufe)} m, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag). Gilt nur in begleiteten Fahrten.</p>
+      <LadenListe waren={antennen} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <Heimathalte />
-      <p className="klein einst-hinweis">Funken verdienst du nur mit begleiteten Fahrten und ehrlichen Antworten – man kann sie nicht kaufen. Besondere Stücke gibt es später nur als Auszeichnung.</p>
+      <p className="klein einst-hinweis">Funken verdienst du mit begleiteten Fahrten und ehrlichen Antworten – man kann sie nicht kaufen. Der Kiez verdient nur dazu, solange du in den letzten 7 Tagen mitgefahren bist. Besondere Stücke gibt es nur als Auszeichnung.</p>
     </section>
   );
 }

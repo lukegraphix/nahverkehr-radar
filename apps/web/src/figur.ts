@@ -24,6 +24,38 @@ export interface Aussehen {
   oberteil: number; unten: (typeof UNTEN)[number]; untenfarbe: number;
   schal: boolean; schalfarbe: number; brille: boolean; bart: (typeof BART)[number]; ohrringe: boolean;
   anstecker: (typeof ANSTECKER)[number];
+  /** Frei gewählte Farben (Farbrad, #rrggbb) – überschreiben die Palette. */
+  eigene?: Partial<Record<Farbfeld, string>>;
+}
+export type Farbfeld = "haut" | "haar" | "oberteil" | "unten" | "kopf" | "schal";
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Nur gültige Werte übernehmen (Daten aus Gerät/Konto landen im SVG – keine fremden Zeichen). */
+export function bereinigen(roh: unknown): Aussehen {
+  const r = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;
+  const idx = (k: keyof Aussehen, n: number) => (Number.isInteger(r[k]) && (r[k] as number) >= 0 && (r[k] as number) < n ? (r[k] as number) : (STANDARD[k] as number));
+  const aus = <T extends string>(k: keyof Aussehen, l: readonly T[]) => (l.includes(r[k] as T) ? (r[k] as T) : (STANDARD[k] as T));
+  const ja = (k: keyof Aussehen) => (typeof r[k] === "boolean" ? (r[k] as boolean) : (STANDARD[k] as boolean));
+  const eigene: Partial<Record<Farbfeld, string>> = {};
+  if (r.eigene && typeof r.eigene === "object") for (const [k, v] of Object.entries(r.eigene)) if (["haut", "haar", "oberteil", "unten", "kopf", "schal"].includes(k) && typeof v === "string" && HEX.test(v)) eigene[k as Farbfeld] = v.toLowerCase();
+  return {
+    haut: idx("haut", HAUT.length), frisur: aus("frisur", FRISUREN), haarfarbe: idx("haarfarbe", HAARFARBE.length),
+    kopf: aus("kopf", KOPF), kopffarbe: idx("kopffarbe", AKZENT.length), oberteil: idx("oberteil", STOFF.length),
+    unten: aus("unten", UNTEN), untenfarbe: idx("untenfarbe", STOFF.length), schal: ja("schal"), schalfarbe: idx("schalfarbe", AKZENT.length),
+    brille: ja("brille"), bart: aus("bart", BART), ohrringe: ja("ohrringe"), anstecker: aus("anstecker", ANSTECKER), eigene,
+  };
+}
+/** Farbe eines Feldes: eigene Farbe oder Palette. */
+export function farbe(a: Aussehen, f: Farbfeld): string {
+  const e = a.eigene?.[f];
+  if (e && HEX.test(e)) return e;
+  switch (f) {
+    case "haut": return HAUT[a.haut]!;
+    case "haar": return HAARFARBE[a.haarfarbe]!;
+    case "oberteil": return STOFF[a.oberteil]!;
+    case "unten": return STOFF[a.untenfarbe]!;
+    case "kopf": return AKZENT[a.kopffarbe]!;
+    case "schal": return AKZENT[a.schalfarbe]!;
+  }
 }
 export const STANDARD: Aussehen = {
   haut: 0, frisur: "kurz", haarfarbe: 2, kopf: "muetze", kopffarbe: 0, oberteil: 0, unten: "hose", untenfarbe: 4,
@@ -46,7 +78,7 @@ export function zufallsAussehen(): Aussehen {
 }
 
 const KEY = "radar.figur";
-let aktuell: Aussehen = (() => { try { return { ...STANDARD, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Aussehen>) }; } catch { return { ...STANDARD }; } })();
+let aktuell: Aussehen = (() => { try { return bereinigen(JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { return { ...STANDARD }; } })();
 const hoerer = new Set<() => void>();
 const aenderung = new Set<() => void>();
 let um: number = (() => { try { return Number(localStorage.getItem(`${KEY}.um`) ?? 0) || 0; } catch { return 0; } })();
@@ -60,9 +92,15 @@ function ablegen(a: Aussehen, zeit: number, lokal: boolean) {
   hoerer.forEach((h) => h());
   if (lokal) aenderung.forEach((h) => h());
 }
-export function aussehenSetzen(a: Partial<Aussehen>) { ablegen({ ...aktuell, ...a }, Date.now(), true); }
+export function aussehenSetzen(a: Partial<Aussehen>) { ablegen(bereinigen({ ...aktuell, ...a }), Date.now(), true); }
+/** Eigene Farbe setzen (null = zurück zur Palette). */
+export function eigeneFarbe(f: Farbfeld, hex: string | null) {
+  const e = { ...(aktuell.eigene ?? {}) };
+  if (hex) e[f] = hex; else delete e[f];
+  aussehenSetzen({ eigene: e });
+}
 /** Aussehen aus dem Konto übernehmen, wenn es neuer ist. */
-export function aussehenUebernehmen(a: Partial<Aussehen>, zeit: number) { if (zeit > um) ablegen({ ...STANDARD, ...a }, zeit, false); }
+export function aussehenUebernehmen(a: Partial<Aussehen>, zeit: number) { if (zeit > um) ablegen(bereinigen(a), zeit, false); }
 export function useAussehen(): Aussehen {
   return useSyncExternalStore((h) => { hoerer.add(h); return () => { hoerer.delete(h); }; }, aussehen, aussehen);
 }
@@ -77,16 +115,19 @@ const dunkler = (hex: string, f = 0.75) => {
 function haarHinten(a: Aussehen, f: string): string {
   if (a.kopf === "kopftuch") return "";
   switch (a.frisur) {
-    case "lang": return `<path d="M12.5 16 Q12 33 15 36 L33 36 Q36 33 35.5 16 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "lang": return `<path d="M24 6 Q12.5 6 12 18 Q11.5 29 13.5 35 Q15.5 38.5 18.5 36.5 Q21 38 24 36.8 Q27 38 29.5 36.5 Q32.5 38.5 34.5 35 Q36.5 29 36 18 Q35.5 6 24 6 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "zopf": return `<path d="M33 20 Q41 24 37 34 Q35 30 32 27 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "locken": return `<g fill="${f}" stroke="#1f2937" stroke-width="0.8">${[[13, 13], [17, 8.5], [24, 7], [31, 8.5], [35, 13], [12.5, 19], [35.5, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2"/>`).join("")}</g>`;
     default: return "";
   }
 }
 function haarVorne(a: Aussehen, f: string): string {
-  if (a.kopf !== "keins") return a.frisur === "lang" || a.frisur === "locken" ? `<path d="M13.2 17 Q13 22 14.5 24" stroke="${f}" stroke-width="2.5" fill="none"/><path d="M34.8 17 Q35 22 33.5 24" stroke="${f}" stroke-width="2.5" fill="none"/>` : "";
+  // Lange Haare: Strähnen rahmen das Gesicht und gehen in das Haar hinter dem Kopf über
+  const straehnen = `<path d="M13.4 15 Q12.6 22 14.2 27.5 Q15.6 24 15.8 18 Z M34.6 15 Q35.4 22 33.8 27.5 Q32.4 24 32.2 18 Z" fill="${f}" stroke="#1f2937" stroke-width=".8"/>`;
+  if (a.kopf !== "keins") return a.frisur === "lang" ? straehnen : a.frisur === "locken" ? `<path d="M13.2 17 Q13 22 14.5 24" stroke="${f}" stroke-width="2.5" fill="none"/><path d="M34.8 17 Q35 22 33.5 24" stroke="${f}" stroke-width="2.5" fill="none"/>` : "";
   switch (a.frisur) {
-    case "kurz": case "lang": case "zopf": return `<path d="M13 17 Q13 7 24 7 Q35 7 35 17 Q30 11 24 11.5 Q18 11 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "lang": return `${straehnen}<path d="M13 18 Q12.5 7 24 7 Q35.5 7 35 18 Q31 12.5 25 12.2 Q22 14.5 17 14.6 Q14.5 15.5 13 18 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
+    case "kurz": case "zopf": return `<path d="M13 17 Q13 7 24 7 Q35 7 35 17 Q30 11 24 11.5 Q18 11 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "dutt": return `<circle cx="24" cy="5.5" r="4" fill="${f}" stroke="#1f2937" stroke-width="1"/><path d="M13 17 Q13 7 24 7 Q35 7 35 17 Q30 11 24 11.5 Q18 11 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "undercut": return `<path d="M16 12 Q24 3 34 11 Q31 13 24 12.5 Q19 12.5 16 12 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "seitenscheitel": return `<path d="M13 17 Q12.5 7 24 7 Q35.5 7 35 16 Q28 9 21 12.5 Q16 14 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
@@ -94,7 +135,7 @@ function haarVorne(a: Aussehen, f: string): string {
   }
 }
 function kopfbedeckung(a: Aussehen): string {
-  const c = AKZENT[a.kopffarbe]!;
+  const c = farbe(a, "kopf");
   switch (a.kopf) {
     case "muetze": return `<path d="M12.6 16.5 Q13 6 24 6 Q35 6 35.4 16.5 Q30 12 24 12 Q18 12 12.6 16.5 Z" fill="${c}" stroke="#1f2937" stroke-width="1"/><circle cx="24" cy="5.2" r="2.4" fill="${c}" stroke="#1f2937" stroke-width="1"/>`;
     case "cap": return `<path d="M13 15 Q13 6 24 6 Q34 6 34.5 14 Z" fill="${c}" stroke="#1f2937" stroke-width="1"/><path d="M30 13.5 Q38 13 40 15.5 Q35 16.5 30 15.5 Z" fill="${dunkler(c)}" stroke="#1f2937" stroke-width="1"/>`;
@@ -125,10 +166,12 @@ function anstecker(a: Aussehen): string {
 
 /** SVG der Figur (viewBox 48×62). Zustands-Elemente (Bank, Fenster) sind immer da und werden per CSS gezeigt. */
 export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
-  const haut = HAUT[a.haut]!, haar = HAARFARBE[a.haarfarbe]!, ob = STOFF[a.oberteil]!, un = STOFF[a.untenfarbe]!, schal = AKZENT[a.schalfarbe]!;
+  const haut = farbe(a, "haut"), haar = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
   const hose = a.unten === "hose";
   const beinFarbe = hose ? un : "#1e293b";
-  const beine = `<g class="f-beine"><rect x="18" y="47" width="5" height="10" rx="2.5" fill="${beinFarbe}" class="f-bein f-bein-l"/><rect x="25" y="47" width="5" height="10" rx="2.5" fill="${beinFarbe}" class="f-bein f-bein-r"/></g>`;
+  const bein = (x: number, k: string) => `<g class="f-bein ${k}"><rect x="${x}" y="46" width="5.4" height="11" rx="2.2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.4} 56 h6.4 v1.2 q0 1.6 -1.6 1.6 h-3.2 q-1.6 0 -1.6 -1.6 Z" fill="#1f2937"/></g>`;
+  const beine = `<g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>`;
+  const huefte = hose ? `<path d="M15.6 43 H32.4 V47.5 Q32.4 50.2 29.6 50.2 H18.4 Q15.6 50.2 15.6 47.5 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "";
   const rock = a.unten === "rock" ? `<path d="M16 45 L32 45 L35 53 L13 53 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "";
   const koerper = a.unten === "kleid"
     ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`
@@ -140,7 +183,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46): string {
   <g class="f-koerper">
     <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
     ${beine}
-    ${koerper}${rock}
+    ${koerper}${huefte}${rock}
     ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
     ${anstecker(a)}
     <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>

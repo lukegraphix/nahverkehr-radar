@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { abstandM, ANTENNE, einkommenProTag, fundOrte, fundePruefen, kasse, KASSE, ostersonntag, saisonsAm, standProdukt } from "./wirtschaft.ts";
+import { antennenStufe, imLaden, KIEZ, kiezSzene } from "./kiez.ts";
+import { ereignis, LEER } from "./spiel.ts";
+
+const T = 86_400_000;
+const d = (s: string) => new Date(`${s}T12:00:00`);
+
+describe("Saisons", () => {
+  it("Ostersonntag (Gauß)", () => {
+    expect(ostersonntag(2024).toDateString()).toBe(new Date(2024, 2, 31).toDateString());
+    expect(ostersonntag(2026).toDateString()).toBe(new Date(2026, 3, 5).toDateString());
+    expect(ostersonntag(2027).toDateString()).toBe(new Date(2027, 2, 28).toDateString());
+  });
+  it("Feste und Jahreszeiten", () => {
+    expect(saisonsAm(d("2026-12-05"))).toEqual(["weihnachten", "winter"]);
+    expect(saisonsAm(d("2026-10-20"))).toEqual(["halloween", "herbst"]);
+    expect(saisonsAm(d("2027-03-20"))).toEqual(["ostern", "fruehling"]);
+    expect(saisonsAm(d("2026-07-10"))).toEqual(["sommer"]);
+  });
+  it("Stand-Produkt: Ort vor Fest vor Jahreszeit", () => {
+    expect(standProdukt({ saisons: ["weihnachten", "winter"], ortsMerkmale: [] }).id).toBe("lebkuchen");
+    expect(standProdukt({ saisons: ["sommer"], ortsMerkmale: [] }).id).toBe("eis");
+    expect(standProdukt({ saisons: ["sommer"], ortsMerkmale: ["kino"] }).id).toBe("popcorn");
+  });
+  it("Saison-Ware nur in der Saison im Laden, gekaufte Deko nur dann sichtbar", () => {
+    const baum = KIEZ.find((w) => w.id === "kiez.weihnachtsbaum")!;
+    expect(imLaden(baum, {}, ["weihnachten", "winter"])).toBe(true);
+    expect(imLaden(baum, {}, ["sommer"])).toBe(false);
+    const g = { "kiez.weihnachtsbaum": { um: 1, preis: 80 } };
+    expect(kiezSzene(g, { saisons: ["weihnachten"], ortsMerkmale: [] })).toContain("kiez.weihnachtsbaum");
+    expect(kiezSzene(g, { saisons: ["sommer"], ortsMerkmale: [] })).not.toContain("kiez.weihnachtsbaum");
+  });
+});
+
+describe("Einkommen", () => {
+  const k = { saisons: ["winter" as const], ortsMerkmale: [], abfahrtenProStunde: null };
+  it("Summe der Effekte, gedeckelt", () => {
+    expect(einkommenProTag([{ art: "einkommen", proTag: 3 }, { art: "einkommen", proTag: 5 }], k)).toBe(8);
+    expect(einkommenProTag(Array(20).fill({ art: "einkommen", proTag: 8 }), k)).toBe(KASSE.deckelProTag);
+    // viel Verkehr = mehr Kundschaft am Stand
+    expect(einkommenProTag([{ art: "stand", proTag: 4 }], { ...k, abfahrtenProStunde: 40 })).toBeGreaterThan(einkommenProTag([{ art: "stand", proTag: 4 }], { ...k, abfahrtenProStunde: 2 }));
+  });
+  it("Kasse: höchstens 2 Tage, ruht 7 Tage nach der letzten Fahrt, Rest bleibt", () => {
+    const j = 100 * T;
+    expect(kasse(j - 10 * T, j - T, 8, j)).toMatchObject({ betrag: 16, voll: true, ruht: false });
+    expect(kasse(j - T / 2, j - T, 8, j)).toMatchObject({ betrag: 4, voll: false });
+    expect(kasse(j - 3 * T, j - 20 * T, 8, j)).toMatchObject({ betrag: 0, ruht: true });
+    const r = kasse(j - 0.3 * T, j - T, 5, j); // 1,5 Funken → 1, Rest 0,5 bleibt
+    expect(r.betrag).toBe(1);
+    expect(r.neuSeit).toBeLessThan(j);
+    expect(kasse(0, null, 8, j).betrag).toBe(0);
+  });
+  it("Einsammeln zählt nur einmal", () => {
+    const a = ereignis(LEER, { art: "einkommen", betrag: 10, neuSeit: 50 }, new Date(), "g").stand;
+    expect(a.funken).toBe(10);
+    expect(ereignis(a, { art: "einkommen", betrag: 10, neuSeit: 50 }, new Date(), "g").gewinne).toEqual([]);
+  });
+});
+
+describe("Funkenantenne", () => {
+  const halte = Array.from({ length: 40 }, (_, i) => ({ key: `H${i}@51.3,12.${i}`, lat: 51.3 + i * 0.004, lon: 12.37 }));
+  it("Fundorte sind je Tag fest und für alle gleich, Dichte ~35 %", () => {
+    const a = fundOrte(halte, "2026-12-05");
+    expect(fundOrte(halte, "2026-12-05")).toEqual(a);
+    expect(fundOrte(halte, "2026-12-06")).not.toEqual(a);
+    expect(a.length).toBeGreaterThan(4);
+    expect(a.length).toBeLessThan(26);
+    for (const o of a) expect(abstandM(o, halte.find((h) => o.key.startsWith(h.key))!)).toBeLessThanOrEqual(ANTENNE.maxAbstandM + 1);
+  });
+  it("höhere Stufe = größerer Radius = mehr Funde", () => {
+    const orte = fundOrte(halte, "2026-12-05");
+    const n = (stufe: number) => halte.reduce((acc, h) => acc + fundePruefen(orte, h, stufe, []).length, 0);
+    expect(n(5)).toBeGreaterThanOrEqual(n(2));
+    expect(n(2)).toBeGreaterThanOrEqual(n(0));
+    expect(n(5)).toBeGreaterThan(n(0));
+  });
+  it("Stufe aus Gekauftem, Stufe 2 erst nach Stufe 1", () => {
+    expect(antennenStufe({ "ausruestung.antenne.1": 1, "ausruestung.antenne.2": 1 })).toBe(2);
+  });
+  it("Fund: einmal je Ort und Tag, höchstens 10 am Tag", () => {
+    let s = LEER;
+    let summe = 0;
+    for (let i = 0; i < 14; i++) { const r = ereignis(s, { art: "fund", key: `k${i % 12}`, tag: "2026-12-05", plus: 2, max: 10 }, new Date(), "g"); s = r.stand; summe += r.gewinne.length; }
+    expect(summe).toBe(10);
+  });
+});
