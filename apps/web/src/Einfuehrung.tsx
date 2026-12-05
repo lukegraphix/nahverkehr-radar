@@ -27,22 +27,40 @@ export function einfuehrungGesehen(): boolean {
 }
 function merkenGesehen() { try { localStorage.setItem(SCHLUESSEL, VERSION); } catch { /* privat */ } }
 
+/**
+ * Schritt „Als App“: animiertes Mini-Telefon mit einem an mobile Browser angelehnten Ablauf (eigene Gestaltung, kein
+ * Nachbau einer echten Oberfläche): Teilen antippen → Menü → „Zum Home-Bildschirm“ → Icon erscheint. HTML statt SVG-Text,
+ * damit Beschriftungen bei jeder Systemschrift umbrechen statt über Kästen zu ragen.
+ */
 function HomescreenBild() {
-  // Schematische Darstellung (kein Video möglich: Safari-Bedienoberfläche)
   return (
-    <svg viewBox="0 0 240 200" className="ef-bild" role="img" aria-label="In Safari auf Teilen tippen, dann Zum Home-Bildschirm">
-      <rect x="20" y="10" width="200" height="180" rx="18" fill="var(--hg2)" stroke="var(--linie)" strokeWidth="2" />
-      <rect x="36" y="140" width="168" height="34" rx="10" fill="var(--hg)" />
-      <g transform="translate(108 145)" stroke="var(--akzent)" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2v14M7 7l5-5 5 5" /><path d="M4 12v9h16v-9" />
-      </g>
-      <rect x="44" y="36" width="152" height="40" rx="10" fill="var(--hg)" />
-      <rect x="54" y="46" width="20" height="20" rx="5" fill="var(--akzent)" />
-      <text x="84" y="61" fontSize="13" fontWeight="700" fill="var(--text)">Zum Home-Bildschirm</text>
-      <rect x="44" y="84" width="152" height="40" rx="10" fill="var(--hg)" opacity="0.6" />
-      <text x="84" y="109" fontSize="13" fill="var(--leise)">Lesezeichen hinzufügen</text>
-      <circle cx="120" cy="157" r="16" fill="none" stroke="var(--akzent)" strokeWidth="2" className="ef-puls" />
-    </svg>
+    <div className="hs-telefon" role="img" aria-label="Im Browser auf Teilen tippen, dann „Zum Home-Bildschirm“ wählen – das Radar erscheint als App-Symbol.">
+      <div className="hs-bildschirm">
+        <div className="hs-browser">
+          <div className="hs-adresse"><span className="hs-schloss" aria-hidden>🔒</span><span>nahverkehr-radar</span></div>
+          <div className="hs-seite">
+            <div className="hs-karte" />
+            <div className="hs-panel"><span /><span /><span /></div>
+          </div>
+          <div className="hs-leiste">
+            <span className="hs-pfeil">‹</span><span className="hs-pfeil">›</span>
+            <span className="hs-teilen" aria-hidden><span className="hs-tipp hs-tipp1" />
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" /><path d="M5 11v9h14v-9" /></svg>
+            </span>
+            <span className="hs-pfeil">☐</span><span className="hs-pfeil">⧉</span>
+          </div>
+          <div className="hs-menue">
+            <div className="hs-zeile">Link kopieren</div>
+            <div className="hs-zeile hs-ziel"><span className="hs-plus">＋</span><span className="hs-text">Zum Home-Bildschirm</span><span className="hs-tipp hs-tipp2" /></div>
+            <div className="hs-zeile">Lesezeichen</div>
+          </div>
+        </div>
+        <div className="hs-home">
+          {Array.from({ length: 7 }, (_, i) => <span key={i} className="hs-app" />)}
+          <span className="hs-app hs-radar"><img src="/icon-192.png" alt="" /><em>Radar</em></span>
+        </div>
+      </div>
+    </div>
   );
 }
 

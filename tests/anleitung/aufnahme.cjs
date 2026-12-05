@@ -2,6 +2,9 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const B = 'http://127.0.0.1:4300', ORIGIN = 'http://127.0.0.1:4300';
 const ORT = { latitude: 51.3397, longitude: 12.3810, accuracy: 8 };
+// Großes iPhone im App-Modus (ohne Browserleisten): mehr Karte sichtbar
+const GERAET = { viewport: { width: 430, height: 932 }, screen: { width: 430, height: 932 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
 const EINL = (m) => fs.readFileSync(`/s/video/einl-${m}.txt`, 'utf8').trim();
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 async function mailCode() {
@@ -26,12 +29,12 @@ const TIPP = () => {
   }, true);
 };
 async function szene(b, name, opts, ablauf) {
-  const vor = await b.newContext({ ...devices['iPhone 15'], deviceScaleFactor: 2, colorScheme: 'light', locale: 'de-DE', timezoneId: 'Europe/Berlin', geolocation: ORT, permissions: ['geolocation'] });
+  const vor = await b.newContext({ ...GERAET, colorScheme: 'light', locale: 'de-DE', timezoneId: 'Europe/Berlin', geolocation: ORT, permissions: ['geolocation'] });
   if (opts.vorbereiten) await opts.vorbereiten(b);
   if (opts.konto) await anmelden(vor, opts.konto);
   const zustand = await vor.storageState(); await vor.close();
-  const ctx = await b.newContext({ ...devices['iPhone 15'], deviceScaleFactor: 2, colorScheme: 'light', locale: 'de-DE', timezoneId: 'Europe/Berlin', geolocation: ORT, permissions: ['geolocation'], storageState: zustand,
-    recordVideo: { dir: `/s/video/roh-${name}`, size: { width: 780, height: 1688 } } });
+  const ctx = await b.newContext({ ...GERAET, colorScheme: 'light', locale: 'de-DE', timezoneId: 'Europe/Berlin', geolocation: ORT, permissions: ['geolocation'], storageState: zustand,
+    recordVideo: { dir: `/s/video/roh-${name}`, size: { width: 430, height: 932 } } });
   await ctx.addInitScript(TIPP);
   const p = await ctx.newPage(); const f = []; p.on('pageerror', (e) => f.push(String(e)));
   const t0 = Date.now();
@@ -52,11 +55,14 @@ const tippe = async (p, loc) => { await loc.waitFor({ timeout: 30000 }); await l
   const alle = {
     naehe: [{}, async (p) => {
       await tippe(p, p.getByRole('button', { name: /Mein Standort/ }).first());
-      await p.waitForTimeout(2500);
+      await p.waitForTimeout(2200);
+      await tippe(p, p.getByRole('button', { name: 'Karte anzeigen' })); await p.waitForTimeout(2200);
+      await tippe(p, p.getByRole('button', { name: 'Liste anzeigen' }));
       await tippe(p, p.locator('ul.liste button.zeile').first());
       await p.waitForTimeout(1800);
       await tippe(p, p.locator('button.hname.orts-knopf').nth(2));
-      await p.waitForTimeout(2200);
+      await p.waitForTimeout(1200);
+      await tippe(p, p.getByRole('button', { name: 'Karte anzeigen' })); await p.waitForTimeout(2200);
     }],
     route: [{}, async (p) => {
       await tippe(p, p.getByRole('button', { name: /Wohin/ }));
@@ -67,7 +73,9 @@ const tippe = async (p, loc) => { await loc.waitFor({ timeout: 30000 }); await l
       await tippe(p, p.getByRole('button', { name: /Verbindungen suchen/ }));
       await p.waitForTimeout(2200);
       await tippe(p, p.locator('ul.reisen .reise-karte').nth(1));
-      await p.waitForTimeout(1600);
+      await p.waitForTimeout(1200);
+      await tippe(p, p.getByRole('button', { name: 'Karte anzeigen' })); await p.waitForTimeout(2200);
+      await tippe(p, p.getByRole('button', { name: 'Liste anzeigen' }));
       await tippe(p, p.getByRole('button', { name: /Fahrt merken|Merken/ }));
       await p.waitForTimeout(1200);
       await tippe(p, p.getByRole('button', { name: 'Fahrten' }).first());
@@ -82,7 +90,8 @@ const tippe = async (p, loc) => { await loc.waitFor({ timeout: 30000 }); await l
       await p.getByLabel('Ziel').pressSequentially('Leipzig Hbf', { delay: 90 });
       await p.waitForTimeout(900);
       await tippe(p, p.locator('.vorschlaege button').first());
-      await p.waitForTimeout(2600);
+      await p.waitForTimeout(2000);
+      await tippe(p, p.getByRole('button', { name: 'Karte anzeigen' })); await p.waitForTimeout(2200);
     }],
     begleiten: [{}, async (p) => {
       await tippe(p, p.getByRole('button', { name: /Wohin/ }));
@@ -93,13 +102,15 @@ const tippe = async (p, loc) => { await loc.waitFor({ timeout: 30000 }); await l
       await tippe(p, p.getByRole('button', { name: /Verbindungen suchen/ }));
       await p.waitForTimeout(2000);
       await tippe(p, p.getByRole('button', { name: 'Begleiten' }));
-      await p.waitForTimeout(2200);
+      await p.waitForTimeout(1500);
+      await tippe(p, p.getByRole('button', { name: 'Karte anzeigen' })); await p.waitForTimeout(2200);
       await tippe(p, p.getByRole('button', { name: 'Gesamte Strecke zeigen' }));
       await p.waitForTimeout(1600);
       await tippe(p, p.getByRole('button', { name: 'Meine Position zeigen und folgen' }));
       await p.waitForTimeout(1600);
+      await tippe(p, p.getByRole('button', { name: 'Liste anzeigen' }));
       const ort = p.locator('.phase-karte .orts-knopf').first();
-      if (await ort.count()) { await tippe(p, ort); await p.waitForTimeout(2000); }
+      if (await ort.count()) { await tippe(p, ort); await p.waitForTimeout(1000); await tippe(p, p.getByRole('button', { name: 'Karte anzeigen' })); await p.waitForTimeout(2200); }
     }],
     melden: [{ konto: 'demo.anna@beispiel.de' }, async (p) => {
       await tippe(p, p.getByRole('button', { name: /Mein Standort/ }).first());

@@ -41,3 +41,15 @@
 - **Kurzanleitung** auf iPhone SE, iPhone 15, iPad mini, iPad Pro quer und Desktop: erscheint beim ersten Start, das Video spielt, das Fenster passt ohne Überlauf, Navigation und Schließen funktionieren, nach dem Neuladen erscheint es nicht wieder, über die Einstellungen lässt es sich öffnen.
 - **Gesamt:** 234/234, Geräte-QA 12/12.
 - Danach Einladungsmodus und echtes SMTP aktiv, Demo-Daten gelöscht.
+
+## Nachtrag 05.12.2026 ~16:00 – Schritt 8 und Kartenansicht in den Videos ✅
+- **Schritt 8 (Testrückmeldung, iPad-Screenshot):** Die SVG-Grafik nutzte feste Textbreiten. Mit der Systemschrift des iPads ragten die Beschriftungen über die Kästen.
+  - **Neu:** animiertes Mini-Telefon aus HTML, angelehnt an einen mobilen Browser (eigene Gestaltung): Adresszeile, Seite, Leiste unten.
+  - **Ablauf in 8 s:** Teilen antippen → Menü fährt hoch → „Zum Home-Bildschirm“ antippen → das Radar-Symbol erscheint auf dem Home-Bildschirm.
+  - Die Schrift skaliert mit der Breite des Telefons (Container-Einheiten am Gehäuse). Die Tipp-Kreise sitzen im jeweiligen Knopf bzw. in der Zeile.
+  - Bei „Bewegung reduzieren“ steht die Grafik still im Menü-Zustand.
+  - **Test:** Alle Phasen auf iPhone SE und iPad Pro: Text einzeilig, nichts über dem Rand, Tipp-Kreise treffen.
+- **Karte in den Videos:** Die Aufnahme im Playwright-„iPhone 15“ (393×659 sichtbar) ließ kaum Karte sichtbar, weil das Panel 56 % belegt.
+  - **Neu aufgenommen** als großes iPhone im App-Modus (430×932, ohne Browserleisten). An den wichtigen Stellen klappt die Aufnahme das Panel per Knopf „Karte anzeigen“ ein: In der Nähe, gewählte Verbindung, Fahrt nehmen, Begleitung mit Gesamtstrecke/Position, Haltestelle antippen.
+  - 20 fps, H.264 CRF 30 (`-tune animation`), VP9 CRF 42: 7 MP4 zusammen 2,2 MB (Ordner mit WebM und Vorschau 4,8 MB).
+- **Danach:** Demo-Konten und -Meldungen gelöscht, Einladungsmodus und echtes SMTP aktiv. 234/234, Geräte-QA 12/12.
