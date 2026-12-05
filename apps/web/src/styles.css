@@ -815,3 +815,19 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .pr-auszeichnungen li.da { opacity: 1; background: color-mix(in srgb, #d97706 14%, var(--hg2)); }
 .pr-auszeichnungen li > span:nth-child(2) { display: grid; }
 .pr-auszeichnungen .hut-bild { width: 36px; height: 41px; }
+
+/* ---- Kiez-Besuche (0026) ---- */
+.modal-hg { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgb(15 23 42 / 0.55); }
+.modal { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 0.6rem; padding: 0.9rem; border-radius: 20px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); }
+.kb-kopf { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 0.6rem; }
+.kb-kopf .klein { grid-column: 1; }
+.kb-kopf .knopf { grid-row: 1 / span 2; grid-column: 2; min-height: 40px; }
+.kiez-besuch .kiez-figur .figur { width: auto; height: auto; }
+.kiez-besuch .kiez-figur svg { width: 100%; height: auto; }
+.kb-produkte { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
+.kb-produkte li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.45rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.kb-symbol { font-size: 1.6rem; text-align: center; }
+.kb-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.kb-liste .knopf { width: 100%; justify-content: flex-start; min-height: 44px; }
+.kiez-hinweis { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.6rem 0.75rem; margin: 0.5rem 0; border-radius: 16px; border: 2px solid #d97706;
+  background: color-mix(in srgb, #f59e0b 12%, var(--hg2)); animation: funken-ein 0.35s ease-out; }

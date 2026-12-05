@@ -12,12 +12,14 @@ import { anmeldeText, type MailSender } from "./mail.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 import { SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
+import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 
 export interface KontoDeps {
   konten: Konten;
   meldungen: Meldungen;
   kontoFahrten?: KontoFahrten;
   kontoSpiel?: KontoSpiel;
+  kiezBesuche?: KiezBesuche;
   mail: MailSender | null;
   zugang: "invite" | "offen";
   appOrigin: string | null;
@@ -169,6 +171,57 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.delete("/api/konto/spiel", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       return { entfernt: await ks.entfernen(k.id) };
+    });
+  }
+
+  // ---- Kiez-Besuche (0026, Opt-in) ----
+  if (d.kiezBesuche) {
+    const kb = d.kiezBesuche;
+    const SPITZNAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u;
+    const Koordinate = { lat: z.number().min(47).max(55.2), lon: z.number().min(5.5).max(15.2) };
+    const KiezBody = z.object({
+      haltName: z.string().min(2).max(120), ...Koordinate,
+      spitzname: z.string().trim().regex(SPITZNAME),
+      figur: z.record(z.string(), z.unknown()),
+      teile: z.array(z.string().regex(/^kiez\.[a-z0-9.]{1,30}$/)).max(KIEZ_GRENZEN.maxTeile),
+      sortiment: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,30}$/), preis: z.number().int().min(1).max(10), handel: z.boolean().optional() }).strict()).max(KIEZ_GRENZEN.maxProdukte),
+    }).strict();
+    app.get("/api/kiez/ich", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { kiez: await kb.eigener(k.id), einnahmen: await kb.offen(k.id) };
+    });
+    app.put("/api/kiez", { bodyLimit: 20_000 }, async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = KiezBody.safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kiez ungültig – Spitzname 2–20 Zeichen (Buchstaben, Ziffern, . - _)"));
+      const g = grundPruefen(p.data.spitzname);
+      if (g) return reply.code(400).send(fehler("ungueltige_anfrage", g));
+      if (JSON.stringify(p.data.figur).length > 4000) return reply.code(400).send(fehler("ungueltige_anfrage", "Figur zu groß"));
+      return { id: await kb.veroeffentlichen(k.id, p.data) };
+    });
+    app.delete("/api/kiez", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      return { geschlossen: await kb.schliessen(k.id) };
+    });
+    app.post("/api/kiez/am-halt", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ halte: z.array(z.object(Koordinate).strict()).min(1).max(80) }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Halte ungültig"));
+      reply.header("cache-control", "private, no-store");
+      return { kieze: await kb.amHalt(k.id, p.data.halte) };
+    });
+    app.post("/api/kiez/kauf", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ kiez: z.uuid(), produkt: z.string().regex(/^[a-z0-9-]{1,30}$/) }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kauf ungültig"));
+      const r = await kb.kaufen(k.id, p.data.kiez, p.data.produkt);
+      if (!r.ok) return reply.code(409).send(fehler("ungueltige_anfrage", r.grund));
+      return r;
+    });
+    app.post("/api/kiez/abholen", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      return kb.abholen(k.id);
     });
   }
 

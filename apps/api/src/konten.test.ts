@@ -9,6 +9,7 @@ import { kontoRoutenRegistrieren } from "./konto-routen.ts";
 import { Meldungen } from "./meldungen.ts";
 import { KontoFahrten } from "./kontofahrten.ts";
 import { KontoSpiel } from "./kontospiel.ts";
+import { KiezBesuche } from "./kiezbesuch.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -24,7 +25,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -139,6 +140,37 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p2.cookie, origin: ORIGIN }, payload: { daten, geaendert: 10 } });
     await a.inject({ method: "DELETE", url: "/api/konto", headers: { cookie: p2.cookie, origin: ORIGIN } });
     expect((await db.query("SELECT count(*)::int n FROM konto_spiel s JOIN konto k ON k.id = s.konto_id WHERE k.email LIKE 's_@example.org'")).rows[0].n).toBe(0);
+  });
+
+  it("Kiez-Besuche (0026): öffnen, finden, kaufen mit Grenzen, Einnahmen abholen, keine Konto-Daten nach außen", async () => {
+    const a = await app("offen");
+    const code = await new Konten(db).einladungErstellen({ maxNutzungen: 3 });
+    const v = await anmelden(a, "kv@example.org", code);
+    const k1 = await anmelden(a, "kk1@example.org", code);
+    const h = (c: string) => ({ cookie: c, origin: ORIGIN });
+    const kiez = { haltName: "Augustusplatz", lat: 51.3392, lon: 12.3809, spitzname: "Tram-Fan 11", figur: { frisur: "lang" }, teile: ["kiez.schild", "kiez.stand"],
+      sortiment: [{ id: "lebkuchen", preis: 3 }, { id: "franzbroetchen", preis: 5, handel: true }] };
+    expect((await a.inject({ method: "PUT", url: "/api/kiez", headers: h(v.cookie), payload: { ...kiez, spitzname: "x" } })).statusCode).toBe(400);
+    expect((await a.inject({ method: "PUT", url: "/api/kiez", headers: h(v.cookie), payload: { ...kiez, spitzname: "ruf 0151 2345678" } })).statusCode).toBe(400);
+    expect((await a.inject({ method: "PUT", url: "/api/kiez", headers: h(v.cookie), payload: { ...kiez, sortiment: [{ id: "gold", preis: 99 }] } })).statusCode).toBe(400);
+    expect((await a.inject({ method: "PUT", url: "/api/kiez", headers: h(v.cookie), payload: kiez })).statusCode).toBe(200);
+    const fund = (await a.inject({ method: "POST", url: "/api/kiez/am-halt", headers: h(k1.cookie), payload: { halte: [{ lat: 51.3399, lon: 12.3815 }] } })).json().kieze;
+    expect(fund).toHaveLength(1);
+    expect(JSON.stringify(fund)).not.toMatch(/example\.org|konto_id/);
+    expect((await a.inject({ method: "POST", url: "/api/kiez/am-halt", headers: h(v.cookie), payload: { halte: [{ lat: 51.3399, lon: 12.3815 }] } })).json().kieze).toHaveLength(0); // eigener nicht
+    expect((await a.inject({ method: "POST", url: "/api/kiez/am-halt", headers: h(k1.cookie), payload: { halte: [{ lat: 51.37, lon: 12.38 }] } })).json().kieze).toHaveLength(0); // weit weg
+    const kauf = (c: string, produkt: string) => a.inject({ method: "POST", url: "/api/kiez/kauf", headers: h(c), payload: { kiez: fund[0].id, produkt } });
+    expect((await kauf(v.cookie, "lebkuchen")).statusCode).toBe(409); // eigener Kiez
+    expect((await kauf(k1.cookie, "gold")).statusCode).toBe(409);
+    expect((await kauf(k1.cookie, "lebkuchen")).json()).toMatchObject({ ok: true, preis: 3, haltName: "Augustusplatz" });
+    expect((await kauf(k1.cookie, "franzbroetchen")).json()).toMatchObject({ ok: true, preis: 5, handel: true });
+    expect((await kauf(k1.cookie, "lebkuchen")).statusCode).toBe(409); // höchstens 2 je Kiez und Tag
+    expect((await a.inject({ url: "/api/kiez/ich", headers: { cookie: v.cookie } })).json().einnahmen).toEqual({ summe: 8, anzahl: 2 });
+    expect((await a.inject({ method: "POST", url: "/api/kiez/abholen", headers: h(v.cookie), payload: {} })).json()).toEqual({ summe: 8, anzahl: 2, verkauft: { franzbroetchen: 1 } });
+    expect((await a.inject({ method: "POST", url: "/api/kiez/abholen", headers: h(v.cookie), payload: {} })).json().summe).toBe(0); // nur einmal
+    expect((await a.inject({ method: "DELETE", url: "/api/kiez", headers: h(v.cookie) })).json()).toEqual({ geschlossen: true });
+    expect((await a.inject({ method: "POST", url: "/api/kiez/am-halt", headers: h(k1.cookie), payload: { halte: [{ lat: 51.3399, lon: 12.3815 }] } })).json().kieze).toHaveLength(0);
+    expect((await a.inject({ method: "POST", url: "/api/kiez/am-halt", payload: { halte: [{ lat: 51.3399, lon: 12.3815 }] } })).statusCode).toBe(401);
   });
 
   it("Missbrauch und Betreiberantwort: Personendaten abgelehnt, Flut begrenzt, Widerspruch -> umstritten, Antwort nur Betreiber", async () => {

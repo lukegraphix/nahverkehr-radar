@@ -15,7 +15,10 @@ import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
-import { ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
+import { abstandM, ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
+import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
+import { vorbeigefahren } from "./kiezBesuch.ts";
+import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simulationStarten, simulationStoppen, useSimulation, useTestmodus } from "./testmodus.ts";
 import { antennenStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
@@ -233,6 +236,25 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     for (const f of fundePruefen(fundOrteHeute, letzteMessung, antennenStufe(st.gekauft), schon))
       spielEreignis({ art: "fund", key: f.key, tag, plus: ANTENNE.funkenJeFund, max: ANTENNE.maxFundeJeTag });
   }, [letzteMessung, phase, kurs, fundOrteHeute]);
+  // Kiez-Besuche (0026): geöffnete Kieze an den Halten dieser Reise; beim Vorbeifahren (≤ 400 m) besuchbar
+  const [kiezeStrecke, setKiezeStrecke] = useState<OeffentlicherKiez[]>([]);
+  const [kiezHinweis, setKiezHinweis] = useState<OeffentlicherKiez | null>(null);
+  const [kiezBesuch, setKiezBesuch] = useState<OeffentlicherKiez | null>(null);
+  const gemeldeteKieze = useRef(new Set<string>());
+  useEffect(() => {
+    if (!kontoStand()?.angemeldet) return;
+    const halte = reise.abschnitte.flatMap((a) => (a.art === "fahrt" ? [a.einstieg, ...a.zwischenhalte, a.ausstieg] : [])).map((h) => ({ lat: h.lat, lon: h.lon })).slice(0, 80);
+    if (halte.length) kiezeAmHalt(halte).then((r) => setKiezeStrecke(r.kieze)).catch(() => {});
+  }, [reise.id]);
+  useEffect(() => {
+    if (!letzteMessung || !kiezeStrecke.length) return;
+    for (const k of kiezeStrecke) {
+      if (gemeldeteKieze.current.has(k.id) || abstandM(k, letzteMessung) > 400) continue;
+      gemeldeteKieze.current.add(k.id);
+      vorbeigefahren(k);
+      setKiezHinweis(k);
+    }
+  }, [letzteMessung, kiezeStrecke]);
   const [checkin, setCheckin] = useState<{ fahrtId: string; haltName: string; um: number } | null>(null);
   const letzterCheckin = useRef<{ fahrtId: string; bei: number }>({ fahrtId: "", bei: 0 });
   useEffect(() => {
@@ -429,6 +451,15 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       {einstieg.status === "unsicher" && !einstiegManuell && phase !== "fussweg" && (
         <p className="hinweis info klein">Einstieg nicht sicher erkannt (GPS ungenau oder pausiert). <button className="link" onClick={() => setEinstiegManuell("drin")}>Ich bin drin</button></p>
       )}
+      {kiezHinweis && (
+        <div className="kiez-hinweis" role="status">
+          <span aria-hidden>🏠</span>
+          <span><strong>Kiez von {kiezHinweis.spitzname}</strong><span className="klein"> am {kiezHinweis.haltName} – schau vorbei (24 h lang auch unter Mein Kiez)</span></span>
+          <span className="frage-knoepfe"><button className="knopf kl-kaufen" onClick={() => { setKiezBesuch(kiezHinweis); setKiezHinweis(null); }}>Besuchen</button>
+            <button className="knopf" aria-label="Später" onClick={() => setKiezHinweis(null)}>✕</button></span>
+        </div>
+      )}
+      {kiezBesuch && <KiezBesuchDialog kiez={kiezBesuch} onZu={() => setKiezBesuch(null)} />}
       {checkin && aktFahrt && (
         <div className="checkin-karte" role="dialog" aria-labelledby="ck-titel">
           <div className="ck-kopf">

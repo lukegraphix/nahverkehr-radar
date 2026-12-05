@@ -9,6 +9,7 @@ import { geoUmhuellen } from "./testmodus.ts";
 import { spielAbonnieren, spielstand } from "./spiel.ts";
 import { antennenStufe } from "./kiez.ts";
 import { auraSetzen } from "./figur.ts";
+import { kiezBesuchStarten } from "./kiezBesuch.ts";
 
 themaAnwenden();
 syncStarten();
@@ -17,6 +18,7 @@ geoUmhuellen();
 // Lichtschein um den Hut = Stufe der Funkenantenne
 auraSetzen(antennenStufe(spielstand().gekauft));
 spielAbonnieren(() => auraSetzen(antennenStufe(spielstand().gekauft)));
+kiezBesuchStarten();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 

@@ -187,8 +187,8 @@ export function sportArten(gekauft: Record<string, unknown>): Sport[] {
 }
 
 /** Szene (viewBox 360×200): Himmel, Gehweg und alle gebauten Teile an ihren festen Plätzen. */
-export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">, nacht = false): string {
-  const sym = sortiment(Math.max(1, standStufe(gekauft)), k).map((p) => p.symbol);
+export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext, "saisons" | "ortsMerkmale" | "heimat">, nacht = false, symbole?: string[]): string {
+  const sym = symbole?.length ? symbole : sortiment(Math.max(1, standStufe(gekauft)), k).map((p) => p.symbol);
   const zk: ZeichenKontext = { nacht, saisons: k.saisons, produktSymbol: sym[0] ?? "🍋", produktSymbole: sym };
   const teile = KIEZ.filter((w) => (w.preis === 0 || gekauft[w.id]) && (!w.nurInSaison || k.saisons.includes(w.nurInSaison))).sort((a, b) => a.ebene - b.ebene);
   const winter = k.saisons.includes("winter");

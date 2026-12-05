@@ -131,3 +131,13 @@ export const kontoSpiel = () => hole<KontoSpiel>("/api/konto/spiel");
 export const kontoSpielSpeichern = (daten: unknown, geaendert: number) =>
   hole<{ ok: true }>("/api/konto/spiel", undefined, { method: "PUT", body: JSON.stringify({ daten, geaendert }) });
 export const kontoSpielEntfernen = () => hole<{ entfernt: boolean }>("/api/konto/spiel", undefined, { method: "DELETE" });
+
+// ---- Kiez-Besuche (0026, Opt-in) ----
+export interface SortimentEintrag { id: string; preis: number; handel?: boolean }
+export interface OeffentlicherKiez { id: string; haltName: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[] }
+export const kiezIch = () => hole<{ kiez: { id: string; gesperrt: boolean } | null; einnahmen: { summe: number; anzahl: number } }>("/api/kiez/ich");
+export const kiezVeroeffentlichen = (k: Omit<OeffentlicherKiez, "id">) => hole<{ id: string }>("/api/kiez", undefined, { method: "PUT", body: JSON.stringify(k) });
+export const kiezSchliessen = () => hole<{ geschlossen: boolean }>("/api/kiez", undefined, { method: "DELETE" });
+export const kiezeAmHalt = (halte: { lat: number; lon: number }[]) => post<{ kieze: OeffentlicherKiez[] }>("/api/kiez/am-halt", { halte });
+export const kiezKaufen = (kiez: string, produkt: string) => post<{ ok: true; preis: number; handel: boolean; haltName: string; lat: number; lon: number }>("/api/kiez/kauf", { kiez, produkt });
+export const kiezAbholen = () => post<{ summe: number; anzahl: number; verkauft: Record<string, number> }>("/api/kiez/abholen", {});

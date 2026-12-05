@@ -49,12 +49,23 @@ export interface Spielstand {
   /** 0025: Zähler für Meilensteine und erreichte Auszeichnungen (schalten Hüte frei) */
   statistik: Statistik;
   auszeichnungen: Record<string, number>;
+  /** 0026: Ausgaben in fremden Kiezen (je Kauf), Rucksack mit gekauften Waren, gewählte Handelsware für die Markthalle */
+  ausgaben: Record<string, { um: number; preis: number }>;
+  rucksack: Record<string, RucksackWare>;
+  handel: string[];
 }
-export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null, statistik: { ...STATISTIK_LEER }, auszeichnungen: {} };
+export interface RucksackWare { anzahl: number; um: number; herkunft: { haltName: string; lat: number; lon: number } }
+export const HALTBAR_TAGE = 14;
+export const LEER: Spielstand = { funken: 0, verlauf: [], halte: {}, linien: {}, woche: { kw: "", zaehler: {}, erledigt: [] }, serie: { letzterTag: null, tage: 0 }, belohnt: [], checkins: {}, verdient: {}, gekauft: {}, geaendert: 0, kasse: { seit: 0 }, funde: { tag: "", keys: [] }, letzteFahrt: null, statistik: { ...STATISTIK_LEER }, auszeichnungen: {}, ausgaben: {}, rucksack: {}, handel: [] };
 
 /** Kontostand = alles Verdiente minus alles Gekaufte. Funken lassen sich nie für Geld kaufen (0023). */
-export const kontostand = (s: Pick<Spielstand, "verdient" | "gekauft">) =>
-  Object.values(s.verdient).reduce((a, n) => a + n, 0) - Object.values(s.gekauft).reduce((a, k) => a + k.preis, 0);
+export const kontostand = (s: Pick<Spielstand, "verdient" | "gekauft"> & { ausgaben?: Spielstand["ausgaben"] }) =>
+  Object.values(s.verdient).reduce((a, n) => a + n, 0) - Object.values(s.gekauft).reduce((a, k) => a + k.preis, 0)
+  - Object.values(s.ausgaben ?? {}).reduce((a, k) => a + k.preis, 0);
+/** Rucksack ohne Verdorbenes (14 Tage haltbar). */
+export function frischerRucksack(r: Spielstand["rucksack"], jetzt = Date.now()): Spielstand["rucksack"] {
+  return Object.fromEntries(Object.entries(r ?? {}).filter(([, w]) => w.anzahl > 0 && jetzt - w.um < HALTBAR_TAGE * 86_400_000));
+}
 
 /** Alten Gerätestand (G1, nur `funken`) übernehmen. */
 export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): Spielstand {
@@ -63,6 +74,7 @@ export function normalisieren(roh: Partial<Spielstand> | null, geraet: string): 
   s.gekauft ??= {};
   s.kasse ??= { seit: 0 }; s.funde ??= { tag: "", keys: [] }; s.letzteFahrt ??= null;
   s.statistik = { ...STATISTIK_LEER, ...(s.statistik ?? {}) }; s.auszeichnungen ??= {};
+  s.ausgaben ??= {}; s.rucksack ??= {}; s.handel ??= [];
   s.funken = kontostand(s);
   return s;
 }
@@ -115,6 +127,9 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
     letzteFahrt: Math.max(a.letzteFahrt ?? 0, b.letzteFahrt ?? 0) || null,
     statistik: (() => { const x = { ...STATISTIK_LEER, ...(a.statistik ?? {}) }, y = { ...STATISTIK_LEER, ...(b.statistik ?? {}) };
       return { fahrten: Math.max(x.fahrten, y.fahrten), checkins: Math.max(x.checkins, y.checkins), wochenziele: Math.max(x.wochenziele, y.wochenziele), frueh: x.frueh || y.frueh, nacht: x.nacht || y.nacht }; })(),
+    ausgaben: { ...(a.ausgaben ?? {}), ...(b.ausgaben ?? {}) },
+    rucksack: a.geaendert >= b.geaendert ? structuredClone(a.rucksack ?? {}) : structuredClone(b.rucksack ?? {}),
+    handel: a.geaendert >= b.geaendert ? [...(a.handel ?? [])] : [...(b.handel ?? [])],
     auszeichnungen: (() => { const r = { ...(a.auszeichnungen ?? {}) }; for (const [k, v] of Object.entries(b.auszeichnungen ?? {})) r[k] = Math.min(r[k] ?? v, v); return r; })(),
   };
   s.funken = kontostand(s);
@@ -130,7 +145,11 @@ export type Ereignis =
   /** Funkenfund der Antenne an einem festen Fundort des Tages */
   | { art: "fund"; key: string; tag: string; plus: number; max: number }
   /** Nur Admin-Testmodus (eigener Spielstand): Funken zum Testen */
-  | { art: "test"; plus: number };
+  | { art: "test"; plus: number }
+  /** In einem fremden Kiez gekauft (vom Server bestätigt) */
+  | { art: "kiezkauf"; kaufId: string; produkt: string; preis: number; herkunft: RucksackWare["herkunft"] }
+  /** Einnahmen aus Besuchen abgeholt (Server-Kassenbuch); verkaufte Handelsware verlässt den Rucksack */
+  | { art: "verkaeufe"; summe: number; anzahl: number; verkauft: Record<string, number> };
 
 /** ISO-Kalenderwoche „2026-W49“ (Berliner Ortszeit genügt hier auf Tagesgenauigkeit). */
 export function isoWoche(d: Date): string {
@@ -178,6 +197,27 @@ export function ereignis(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lo
   if (s.woche.kw !== kw) s.woche = { kw, zaehler: {}, erledigt: [] };
   const zaehle = (z: Zaehler) => { s.woche.zaehler[z] = (s.woche.zaehler[z] ?? 0) + 1; };
 
+  if (e.art === "kiezkauf") {
+    if (s.ausgaben[e.kaufId]) return { stand: alt, gewinne: [] };
+    s.ausgaben = { ...s.ausgaben, [e.kaufId]: { um: jetzt.getTime(), preis: e.preis } };
+    const r = frischerRucksack(s.rucksack, jetzt.getTime());
+    const w = r[e.produkt];
+    r[e.produkt] = { anzahl: Math.min(9, (w?.anzahl ?? 0) + 1), um: jetzt.getTime(), herkunft: e.herkunft };
+    s.rucksack = r;
+    s.funken = kontostand(s);
+    s.geaendert = jetzt.getTime();
+    return { stand: s, gewinne: [{ plus: 0, grund: `🎒 Gekauft – liegt in deinem Rucksack (−${e.preis} ✦)` }] };
+  }
+  if (e.art === "verkaeufe") {
+    if (e.summe <= 0) return { stand: alt, gewinne: [] };
+    gib(e.summe, `${e.anzahl} ${e.anzahl === 1 ? "Verkauf" : "Verkäufe"} an Besucher`);
+    const r = frischerRucksack(s.rucksack, jetzt.getTime());
+    for (const [id, n] of Object.entries(e.verkauft)) if (r[id]) { r[id] = { ...r[id]!, anzahl: Math.max(0, r[id]!.anzahl - n) }; if (!r[id]!.anzahl) { delete r[id]; s.handel = s.handel.filter((h) => h !== id); } }
+    s.rucksack = r;
+    s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
+    s.geaendert = jetzt.getTime();
+    return { stand: s, gewinne };
+  }
   if (e.art === "test") {
     gib(e.plus, "Testmodus: Funken gutgeschrieben");
     s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
@@ -269,6 +309,8 @@ function ablegen(neu: Spielstand, lokal: boolean) {
 }
 /** Stand aus dem Konto übernehmen (zusammengeführt). */
 export function spielUebernehmen(s: Spielstand) { ablegen(zusammenfuehren(stand, s), false); }
+/** Handelsware für die Markthalle wählen (höchstens 2). */
+export function handelSetzen(ids: string[]) { ablegen({ ...stand, handel: ids.slice(0, 2), geaendert: Date.now() }, true); }
 export function spielKaufen(id: string, preis: number): string | null {
   const r = kaufen(stand, id, preis, new Date());
   if ("fehler" in r) return r.fehler;

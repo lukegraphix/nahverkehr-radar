@@ -1,0 +1,100 @@
+/**
+ * Kiez-Besuche (0026), Geräteseite.
+ * - Öffnen ist freiwillig: erst dann gehen Heimathalt (Haltestelle), Spitzname, Figur, Kiez-Teile und Sortiment an den Server.
+ *   Ändert sich etwas, wird der offene Kiez gebündelt aktualisiert. Schließen löscht ihn auf dem Server.
+ * - Besuchen kann man Kieze an Halten, an denen man in einer begleiteten Fahrt vorbeigefahren ist (24 h lang).
+ * - Handelsware: Waren aus fremden Kiezen (≥ 50 km vom eigenen Heimathalt) können in der Markthalle weiterverkauft werden.
+ */
+import { useSyncExternalStore } from "react";
+import { kiezSchliessen, kiezVeroeffentlichen, type OeffentlicherKiez, type SortimentEintrag } from "./api.ts";
+import { aussehen, aussehenAbonnieren } from "./figur.ts";
+import { aktiv, heimatAbonnieren, heimatStand } from "./heimat.ts";
+import { KIEZ, standStufe } from "./kiez.ts";
+import { frischerRucksack, spielAbonnieren, spielstand, type Spielstand } from "./spiel.ts";
+import { abstandM, PRODUKTE, saisonsAm, sortiment, type Produkt } from "./wirtschaft.ts";
+
+export const HANDEL = { mindestKm: 50, aufschlag: 1.5, maxPreis: 10, plaetze: 2 } as const;
+export const PRODUKT_NACH_ID = new Map(PRODUKTE.map((p) => [p.id, p]));
+export const handelsPreis = (p: Produkt) => Math.min(HANDEL.maxPreis, Math.ceil(p.preis * HANDEL.aufschlag));
+
+const OFFEN_KEY = "radar.kiez.offen";
+const BESUCHBAR_KEY = "radar.kiez.besuchbar";
+let offen = (() => { try { return localStorage.getItem(OFFEN_KEY) === "1"; } catch { return false; } })();
+let fehler: string | null = null;
+const hoerer = new Set<() => void>();
+const melden = () => hoerer.forEach((h) => h());
+export const kiezOffenStand = () => ({ offen, fehler });
+let schnappschuss: { offen: boolean; fehler: string | null } = { offen, fehler };
+const lesen = () => schnappschuss;
+export const useKiezOffen = () => useSyncExternalStore((h) => { hoerer.add(h); return () => { hoerer.delete(h); }; }, lesen, lesen);
+const setzen = (o: boolean, f: string | null) => { offen = o; fehler = f; schnappschuss = { offen, fehler }; try { localStorage.setItem(OFFEN_KEY, o ? "1" : "0"); } catch { /* privat */ } melden(); };
+
+/** Heimathalt für den Kiez: erster fester, sonst zweiter, sonst Unterwegs-Heimat. */
+export function kiezHeimat() {
+  const a = aktiv(heimatStand(), new Date());
+  return a.fest1 ?? a.fest2 ?? a.temp ?? null;
+}
+
+/** Handelsware, die gerade angeboten werden darf (im Rucksack, frisch, weit genug her). */
+export function handelErlaubt(s: Spielstand, heimat: { lat: number; lon: number } | null): string[] {
+  const r = frischerRucksack(s.rucksack);
+  return Object.entries(r).filter(([id, w]) => PRODUKT_NACH_ID.has(id) && heimat && abstandM(w.herkunft, heimat) >= HANDEL.mindestKm * 1000).map(([id]) => id);
+}
+
+/** Was öffentlich angeboten wird: eigenes Sortiment + (ab Markthalle) bis zu 2 Handelswaren. */
+export function oeffentlichesSortiment(s: Spielstand, heimat: ReturnType<typeof kiezHeimat>): SortimentEintrag[] {
+  const stufe = standStufe(s.gekauft);
+  const eigen = sortiment(stufe, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat }).map((p) => ({ id: p.id, preis: p.preis }));
+  const erlaubt = new Set(handelErlaubt(s, heimat));
+  const handel = stufe >= 3 ? s.handel.filter((id) => erlaubt.has(id)).slice(0, HANDEL.plaetze).map((id) => ({ id, preis: handelsPreis(PRODUKT_NACH_ID.get(id)!), handel: true })) : [];
+  return [...eigen, ...handel.filter((h) => !eigen.some((e) => e.id === h.id))];
+}
+
+function paket(): Omit<OeffentlicherKiez, "id"> | string {
+  const h = kiezHeimat();
+  if (!h) return "Wähle zuerst einen Heimathalt.";
+  const a = aussehen();
+  if (!a.spitzname) return "Gib zuerst unter „Figur gestalten“ einen Spitznamen ein.";
+  const s = spielstand();
+  const teile = KIEZ.filter((w) => w.preis === 0 || s.gekauft[w.id]).map((w) => w.id);
+  const { spitzname: _s, ...figur } = a;
+  return { haltName: h.name, lat: h.lat, lon: h.lon, spitzname: a.spitzname, figur, teile, sortiment: oeffentlichesSortiment(s, h) };
+}
+
+export async function kiezOeffnen(): Promise<string | null> {
+  const p = paket();
+  if (typeof p === "string") return p;
+  try { await kiezVeroeffentlichen(p); setzen(true, null); return null; }
+  catch (e) { const f = (e as Error).message; setzen(false, f); return f; }
+}
+export async function kiezZumachen(): Promise<string | null> {
+  try { await kiezSchliessen(); setzen(false, null); return null; }
+  catch { setzen(false, "Konnte den Kiez gerade nicht schließen – bitte später erneut."); return fehler; }
+}
+
+let timer: ReturnType<typeof setTimeout> | null = null;
+function spaeter() {
+  if (!offen) return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => { const p = paket(); if (typeof p !== "string") kiezVeroeffentlichen(p).then(() => { if (fehler) setzen(true, null); }).catch((e: Error) => setzen(true, e.message)); }, 4000);
+}
+/** Einmal beim Start: offenen Kiez bei Änderungen aktuell halten. */
+export function kiezBesuchStarten() {
+  spielAbonnieren(spaeter);
+  aussehenAbonnieren(spaeter);
+  heimatAbonnieren(spaeter);
+}
+
+// ---------- Besuchbar (an Halten vorbeigefahren) ----------
+export interface Besuchbar { kiez: OeffentlicherKiez; bis: number }
+let besuchbar: Besuchbar[] = (() => { try { return (JSON.parse(localStorage.getItem(BESUCHBAR_KEY) ?? "[]") as Besuchbar[]).filter((b) => b.bis > Date.now()); } catch { return []; } })();
+const bHoerer = new Set<() => void>();
+export const besuchbareKieze = () => besuchbar;
+export const useBesuchbar = () => useSyncExternalStore((h) => { bHoerer.add(h); return () => { bHoerer.delete(h); }; }, besuchbareKieze, besuchbareKieze);
+/** Beim Vorbeifahren merken (24 h besuchbar). */
+export function vorbeigefahren(k: OeffentlicherKiez) {
+  const neu = [{ kiez: k, bis: Date.now() + 86_400_000 }, ...besuchbar.filter((b) => b.kiez.id !== k.id && b.bis > Date.now())].slice(0, 20);
+  besuchbar = neu;
+  try { localStorage.setItem(BESUCHBAR_KEY, JSON.stringify(neu)); } catch { /* privat */ }
+  bHoerer.forEach((h) => h());
+}

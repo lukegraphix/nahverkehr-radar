@@ -51,3 +51,21 @@ describe("Admin-Testmodus", () => {
     expect(planPosition(r, t0 + 60 * 60_000)).toMatchObject({ lat: 51.1 });
   });
 });
+
+import { handelErlaubt, oeffentlichesSortiment } from "./kiezBesuch.ts";
+import { LEER as LEER2 } from "./spiel.ts";
+describe("Handelsware (0026)", () => {
+  const heimat = { name: "Augustusplatz", zusatz: null, lat: 51.339, lon: 12.381, seit: 1 };
+  const s = { ...LEER2, gekauft: { "kiez.stand": { um: 1, preis: 1 }, "kiez.stand.2": { um: 1, preis: 1 }, "kiez.stand.3": { um: 1, preis: 1 } },
+    rucksack: { franzbroetchen: { anzahl: 2, um: Date.now(), herkunft: { haltName: "Hamburg Hbf", lat: 53.55, lon: 10.0 } }, lebkuchen: { anzahl: 1, um: Date.now(), herkunft: { haltName: "Nah", lat: 51.35, lon: 12.39 } } },
+    handel: ["franzbroetchen", "lebkuchen"] };
+  it("nur Ware aus ≥ 50 km darf in die Markthalle, mit Aufschlag", () => {
+    expect(handelErlaubt(s, heimat)).toEqual(["franzbroetchen"]);
+    const so = oeffentlichesSortiment(s, heimat);
+    expect(so.find((x) => x.handel)).toEqual({ id: "franzbroetchen", preis: 5, handel: true });
+    expect(so.filter((x) => x.handel)).toHaveLength(1);
+  });
+  it("ohne Markthalle keine Handelsware", () => {
+    expect(oeffentlichesSortiment({ ...s, gekauft: { "kiez.stand": { um: 1, preis: 1 } } }, heimat).some((x) => x.handel)).toBe(false);
+  });
+});

@@ -10,6 +10,7 @@ import { aktiv, heimatAendern, heimatVerkehrSetzen, istAenderung, naechsteAender
 import { spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
 import { ANTENNE, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { LebendeFigur } from "./ProfilAnsicht.tsx";
+import { KiezBesucheBereich } from "./KiezBesuchAnsicht.tsx";
 import { kartenZeigen } from "./kartenfokus.ts";
 import { UiSymbol } from "./symbole.tsx";
 
@@ -200,6 +201,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       <h3 className="pr-titel">Ausrüstung</h3>
       <p className="klein">Funkenantenne: unterwegs liegen jeden Tag Funken an den Strecken. Je höher die Stufe, desto größer der Umkreis, in dem du sie entdeckst (jetzt {fundRadius(stufe)} m, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag). Gilt nur in begleiteten Fahrten.</p>
       <LadenListe waren={antennen} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
+      <KiezBesucheBereich />
       <Heimathalte />
       <p className="klein einst-hinweis">Funken verdienst du mit begleiteten Fahrten und ehrlichen Antworten – man kann sie nicht kaufen. Der Kiez verdient nur dazu, solange du in den letzten 7 Tagen mitgefahren bist. Besondere Stücke gibt es nur als Auszeichnung.</p>
     </section>

@@ -9,6 +9,7 @@ import { Konten } from "./konten.ts";
 import { Meldungen } from "./meldungen.ts";
 import { KontoFahrten } from "./kontofahrten.ts";
 import { KontoSpiel } from "./kontospiel.ts";
+import { KiezBesuche } from "./kiezbesuch.ts";
 import { smtpOptionen, smtpSender } from "./mail.ts";
 import { kontoRoutenRegistrieren } from "./konto-routen.ts";
 
@@ -33,7 +34,7 @@ const app = buildApp({
 // Konten, Einladungen, Meldungen, Moderation und Zugangsregel (Paket 5)
 const zugang = process.env.ACCESS_MODE === "offen" ? "offen" : "invite";
 await kontoRoutenRegistrieren(app, {
-  konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
+  konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
   zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang, mail: Boolean(smtpOptionen(process.env)) }, "Zugang");
