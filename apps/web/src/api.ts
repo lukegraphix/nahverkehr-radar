@@ -110,3 +110,12 @@ export const melden = (b: { idempotenz: string; fahrtId: string; haltId: string;
 export const stimmen = (id: string, wert: 1 | -1) => post<{ ok: true }>(`/api/meldungen/${id}/stimme`, { wert });
 export const moderationListe = () => hole<{ meldungen: ModerationsEintrag[] }>("/api/moderation/meldungen");
 export const moderieren = (id: string, aktion: "ausblenden" | "einblenden", grund?: string) => post<{ ok: true }>(`/api/moderation/meldungen/${id}`, { aktion, grund: grund ?? null });
+
+// ---- Meine Fahrten mit dem Konto sichern ----
+export interface KontoFahrt { id: string; daten: unknown | null; ende: string; geaendert: number; geloescht: boolean }
+export const kontoFahrten = () => hole<{ fahrten: KontoFahrt[] }>("/api/konto/fahrten");
+export const kontoFahrtSpeichern = (id: string, daten: unknown, ende: string, geaendert: number) =>
+  hole<{ ok: true; uebernommen: boolean }>(`/api/konto/fahrten/${encodeURIComponent(id)}`, undefined, { method: "PUT", body: JSON.stringify({ daten, ende, geaendert }) });
+export const kontoFahrtEntfernen = (id: string, ende: string, geaendert: number) =>
+  hole<{ ok: true }>(`/api/konto/fahrten/${encodeURIComponent(id)}?${new URLSearchParams({ ende, geaendert: String(geaendert) })}`, undefined, { method: "DELETE" });
+export const kontoFahrtenEntfernen = () => hole<{ entfernt: number }>("/api/konto/fahrten", undefined, { method: "DELETE" });

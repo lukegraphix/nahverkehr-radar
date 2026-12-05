@@ -16,6 +16,10 @@ export async function kontoAktualisieren(): Promise<KontoStatus | null> {
 // Sitzung abgelaufen (401 anmeldung_noetig irgendwo) -> Status neu holen, Einladungsmodus zeigt dann die Anmeldeseite
 if (typeof window !== "undefined") window.addEventListener("radar:anmeldung", () => { if (stand?.angemeldet || stand === null) void kontoAktualisieren(); });
 
+/** Aktueller Stand außerhalb von React (z. B. für den Fahrten-Abgleich). */
+export const kontoStand = () => stand;
+export function kontoAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
+
 export function useKonto(): { stand: KontoStatus | null; fehler: boolean } {
   const s = useSyncExternalStore((h) => { hoerer.add(h); return () => hoerer.delete(h); }, () => stand, () => stand);
   return { stand: s, fehler };

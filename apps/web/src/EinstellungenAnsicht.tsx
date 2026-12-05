@@ -13,7 +13,7 @@ function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
 function Zeile({ titel, info, children }: { titel: string; info?: string; children: ReactNode }) {
   return <div className="einst-zeile"><div className="einst-text"><span>{titel}</span>{info && <span className="klein">{info}</span>}</div><div className="einst-wert">{children}</div></div>;
 }
-function Schalter({ an, onChange, label }: { an: boolean; onChange: (b: boolean) => void; label: string }) {
+export function Schalter({ an, onChange, label }: { an: boolean; onChange: (b: boolean) => void; label: string }) {
   return <button role="switch" aria-checked={an} aria-label={label} className={`schalter-knopf${an ? " an" : ""}`} onClick={() => onChange(!an)}><span /></button>;
 }
 function Auswahl({ wert, werte, onChange, label }: { wert: number; werte: number[]; onChange: (n: number) => void; label: string }) {

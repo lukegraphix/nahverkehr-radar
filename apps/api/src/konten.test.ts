@@ -7,6 +7,7 @@ import { DbfClient } from "./dbf.ts";
 import { Konten } from "./konten.ts";
 import { kontoRoutenRegistrieren } from "./konto-routen.ts";
 import { Meldungen } from "./meldungen.ts";
+import { KontoFahrten } from "./kontofahrten.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -22,7 +23,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -37,7 +38,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -93,6 +94,32 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const f2 = dritter === "000000" ? "111111" : "000000";
     for (let i = 0; i < 5; i++) await senden(f2);
     expect((await senden(dritter)).statusCode).toBe(400);
+  });
+
+  it("Meine Fahrten im Konto: nur eigene, neuere gewinnt, Grabstein, Ausschalten löscht alles, Kontolöschung", async () => {
+    const a = await app("offen");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 2 });
+    const p1 = await anmelden(a, "f1@example.org", code);
+    const p2 = await anmelden(a, "f2@example.org", code);
+    const ende = new Date(Date.now() + 3_600_000).toISOString();
+    const put = (c: string, id: string, geaendert: number, name = "A") => a.inject({ method: "PUT", url: `/api/konto/fahrten/${encodeURIComponent(id)}`, headers: { cookie: c, origin: ORIGIN }, payload: { daten: { id, name }, ende, geaendert } });
+    const liste = async (c: string) => (await a.inject({ url: "/api/konto/fahrten", headers: { cookie: c } })).json().fahrten;
+    expect((await a.inject({ url: "/api/konto/fahrten" })).statusCode).toBe(401);
+    expect((await put(p1.cookie, "r|1", 100)).json()).toEqual({ ok: true, uebernommen: true });
+    expect((await put(p1.cookie, "r|1", 50, "alt")).json().uebernommen).toBe(false); // älter -> ignoriert
+    await put(p1.cookie, "r|1", 200, "neu");
+    expect(await liste(p1.cookie)).toMatchObject([{ id: "r|1", daten: { name: "neu" }, geaendert: 200, geloescht: false }]);
+    expect(await liste(p2.cookie)).toEqual([]); // fremdes Konto sieht nichts
+    // Grabstein: ältere Änderung holt ihn nicht zurück
+    await a.inject({ method: "DELETE", url: `/api/konto/fahrten/r%7C1?ende=${encodeURIComponent(ende)}&geaendert=300`, headers: { cookie: p1.cookie, origin: ORIGIN } });
+    await put(p1.cookie, "r|1", 250);
+    expect(await liste(p1.cookie)).toMatchObject([{ id: "r|1", daten: null, geloescht: true }]);
+    await put(p1.cookie, "r|2", 400);
+    expect((await a.inject({ method: "DELETE", url: "/api/konto/fahrten", headers: { cookie: p1.cookie, origin: ORIGIN } })).json()).toEqual({ entfernt: 2 });
+    await put(p2.cookie, "x", 1);
+    await a.inject({ method: "DELETE", url: "/api/konto", headers: { cookie: p2.cookie, origin: ORIGIN } });
+    expect((await db.query("SELECT count(*)::int n FROM konto_fahrt")).rows[0].n).toBe(0);
   });
 
   it("Einladungsmodus sperrt Daten-APIs ohne Sitzung; mit Sitzung erlaubt; fremder Origin 403", async () => {

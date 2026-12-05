@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 import type { Reise } from "@radar/contracts";
 import { uhrzeit } from "./format.ts";
+import { useEinstellungen } from "./einstellungen.ts";
+import { useKonto } from "./konto.ts";
+import { abgleichen } from "./fahrtenSync.ts";
 import { abonnieren, erinnerungStoppen, fahrten, loeschen, type FahrtSuche, type GespeicherteFahrt } from "./fahrten.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
@@ -60,6 +63,11 @@ export function FahrtenAnsicht({ aktiveId, onBegleiten, onOeffnen, onAnpassen, o
   aktiveId: string | null; onBegleiten: (r: Reise) => void; onOeffnen: () => void; onAnpassen: (s: FahrtSuche) => void; onNeu: () => void;
 }) {
   const [liste, setListe] = useState(fahrten);
+  const e = useEinstellungen();
+  const { stand } = useKonto();
+  const sync = e.fahrtenSync && Boolean(stand?.angemeldet);
+  // Beim Öffnen der Liste kurz mit dem Konto abgleichen
+  useEffect(() => { if (sync) void abgleichen(); }, [sync]);
   const [jetzt, setJetzt] = useState(Date.now());
   useEffect(() => abonnieren(() => setListe(fahrten())), []);
   useEffect(() => { const i = setInterval(() => setJetzt(Date.now()), 30_000); return () => clearInterval(i); }, []);
@@ -75,7 +83,7 @@ export function FahrtenAnsicht({ aktiveId, onBegleiten, onOeffnen, onAnpassen, o
       )}
       {anstehend.length > 0 && <><h2>Anstehend</h2><ul className="fahrten">{anstehend.map((f) => <Karte key={f.id} f={f} aktiv={f.id === aktiveId} jetzt={jetzt} onBegleiten={onBegleiten} onOeffnen={onOeffnen} onAnpassen={onAnpassen} />)}</ul></>}
       {vorbei.length > 0 && <><h2>Vorbei (wird nach 24 h entfernt)</h2><ul className="fahrten">{vorbei.map((f) => <Karte key={f.id} f={f} aktiv={false} jetzt={jetzt} onBegleiten={onBegleiten} onOeffnen={onOeffnen} onAnpassen={onAnpassen} />)}</ul></>}
-      <p className="klein">Fahrten werden nur auf diesem Gerät gespeichert.</p>
+      <p className="klein">{sync ? "Fahrten sind mit deinem Konto gesichert und erscheinen auch auf deinen anderen Geräten." : "Fahrten werden nur auf diesem Gerät gespeichert. Tipp: Unter Einstellungen → Konto kannst du sie mit deinem Konto sichern."}</p>
     </section>
   );
 }

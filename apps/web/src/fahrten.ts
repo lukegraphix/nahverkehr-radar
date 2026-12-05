@@ -1,5 +1,5 @@
 /**
- * „Meine Fahrten“: gemerkte und begleitete Reisen auf dem Gerät (ohne Konto, localStorage).
+ * „Meine Fahrten“: gemerkte und begleitete Reisen auf dem Gerät (localStorage), optional mit dem Konto gesichert (fahrtenSync.ts).
  * Hier liegen auch die Zugangsdaten zu Erinnerungen, damit jede Fahrt jederzeit gestoppt werden kann.
  * Regel: Wird eine Fahrt gelöscht oder eine Begleitung beendet, werden Erinnerung und Live-Updates auf dem Server abgebrochen.
  */
@@ -16,7 +16,14 @@ export interface GespeicherteFahrt {
   begleitet: boolean;
   wache: { id: string; token: string; alarmUm: string; status: string } | null;
   liveAn: boolean;
+  /** Letzte Änderung (ms) – beim Abgleich mit dem Konto gewinnt die neuere. */
+  geaendert?: number;
 }
+
+/** Anbindung an die Konto-Sicherung (gesetzt von fahrtenSync.ts, sonst aus). */
+export interface SyncAnbindung { hoch: (f: GespeicherteFahrt) => void; weg: (id: string, ende: string, geaendert: number) => void }
+let sync: SyncAnbindung | null = null;
+export function syncAnbinden(s: SyncAnbindung | null) { sync = s; }
 
 const KEY = "radar.fahrten";
 type Hoerer = () => void;
@@ -45,15 +52,28 @@ export function fahrt(id: string): GespeicherteFahrt | null { return fahrten().f
 export function merken(reise: Reise, suche: FahrtSuche | null, begleitet = false): GespeicherteFahrt {
   const l = lesenRoh();
   const alt = l.find((f) => f.id === reise.id);
-  const neu: GespeicherteFahrt = alt ? { ...alt, reise, suche: suche ?? alt.suche, begleitet: alt.begleitet || begleitet }
+  const basis: GespeicherteFahrt = alt ? { ...alt, reise, suche: suche ?? alt.suche, begleitet: alt.begleitet || begleitet }
     : { id: reise.id, reise, suche, angelegt: Date.now(), begleitet, wache: null, liveAn: false };
+  // Unverändert (z. B. erneutes Öffnen der Begleitung) -> nichts schreiben, nichts hochladen
+  if (alt && JSON.stringify({ ...alt, geaendert: 0 }) === JSON.stringify({ ...basis, geaendert: 0 })) return alt;
+  const neu = { ...basis, geaendert: Date.now() };
   schreiben([...l.filter((f) => f.id !== reise.id), neu]);
+  sync?.hoch(neu);
   return neu;
 }
 
 export function aendern(id: string, teil: Partial<GespeicherteFahrt>) {
-  schreiben(lesenRoh().map((f) => (f.id === id ? { ...f, ...teil } : f)));
+  let neu: GespeicherteFahrt | null = null;
+  schreiben(lesenRoh().map((f) => (f.id === id ? (neu = { ...f, ...teil, geaendert: Date.now() }) : f)));
+  if (neu) sync?.hoch(neu);
 }
+
+/** Abgleich: Serverstand übernehmen, ohne erneut hochzuladen. */
+export function uebernehmen(neu: GespeicherteFahrt[], entfernt: string[]) {
+  const ids = new Set([...neu.map((f) => f.id), ...entfernt]);
+  schreiben([...lesenRoh().filter((f) => !ids.has(f.id)), ...neu]);
+}
+export const alleRoh = lesenRoh;
 
 /** Erinnerung und Live-Updates auf dem Server abbrechen (Fahrt bleibt gemerkt). */
 export async function erinnerungStoppen(id: string): Promise<void> {
@@ -72,8 +92,10 @@ export async function begleitungBeenden(id: string): Promise<void> {
 
 /** Fahrt löschen inklusive Erinnerung und Live-Updates. */
 export async function loeschen(id: string): Promise<void> {
+  const f = lesenRoh().find((x) => x.id === id);
   await erinnerungStoppen(id);
-  schreiben(lesenRoh().filter((f) => f.id !== id));
+  schreiben(lesenRoh().filter((x) => x.id !== id));
+  if (f) sync?.weg(id, f.reise.ende, Date.now());
 }
 
 /** Altbestand (vor „Meine Fahrten“): einzelne Erinnerungs-Schlüssel radar.wache.<reiseId> übernehmen. */

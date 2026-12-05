@@ -61,3 +61,12 @@
 - **Start per GPS:** Im Feld „Von“ gibt es fest einen Standort-Knopf. „Mein Standort“ steht auch ohne vorherige Ortung immer in der Vorschlagsliste. Der Standort wird nur auf Knopfdruck geholt, mit klarer Meldung bei fehlender Freigabe.
 - **Verlorene „Meine Fahrten“:** Beim Entfernen der Web-App vom Home-Bildschirm (empfohlen für das neue Icon) löscht iOS deren Speicher. Die Fahrten lagen nur auf dem Gerät. Offen als Entscheidung: Fahrten mit dem Konto synchronisieren.
 - **Tests:** Integration +1 (Code: richtig, alt, einmalig, 5 Fehlversuche), Unit +3 (SMTP-Optionen), gesamt 161/161. Playwright auf dem iPhone SE gegen Mailpit: Code anfordern → Code aus der Mail → angemeldet; GPS-Knopf füllt „Mein Standort“. Keine Konsolenfehler.
+
+## Nachtrag 05.12.2026 – „Meine Fahrten“ mit dem Konto sichern (Entscheidung des Betreibers: „Ja, baue das so“)
+- **Opt-in:** Unter Einstellungen → Konto „Fahrten mit Konto sichern“. Nur aktiv, wenn angemeldet und eingeschaltet. Standard: aus.
+- **Gespeichert** (Tabelle `konto_fahrt`, Migration 007): die gemerkte Fahrt wie auf dem Gerät (Reise, Suche mit Start/Ziel, Erinnerungs-Zugang), nur für den Kontoinhaber.
+  - **Aufbewahrung:** bis 24 h nach Fahrtende, Aufräumen im Worker. Kontolöschung entfernt alles (CASCADE).
+  - **Ausschalten** löscht sofort alle Kopien im Konto, die Fahrten bleiben auf dem Gerät.
+  - **Grenzen:** 100 Fahrten je Konto, 300 KB je Fahrt.
+- **Abgleich:** Die neuere Änderung gewinnt (Zeitstempel je Fahrt). Löschungen werden als Grabstein gespeichert, damit ein anderes Gerät die Fahrt nicht zurückbringt. Abgleich beim Start, beim Anmelden/Einschalten, beim Öffnen von „Fahrten“ und wenn die App wieder sichtbar wird. Fehlgeschlagene Uploads und Löschungen werden nachgeholt.
+- **Tests:** Integration (nur eigene Fahrten, ältere Änderung ignoriert, Grabstein, Ausschalten, Kontolöschung). Playwright mit zwei Geräten am selben Konto (iPhone 15 + iPad mini, Anmeldung per Code über Mailpit): Auf dem iPhone gemerkt → erscheint auf dem iPad. Auf dem iPad gelöscht → nach dem Abgleich auf dem iPhone weg. Ausschalten → „1 Kopie im Konto gelöscht“. Keine Konsolenfehler. Gesamt 162/162.

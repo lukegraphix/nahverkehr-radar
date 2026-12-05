@@ -10,8 +10,10 @@ export interface Einstellungen {
   reserveMin: number;
   liveStandard: boolean;
   grosseZiele: boolean;
+  /** „Meine Fahrten“ mit dem Konto sichern (Opt-in). */
+  fahrtenSync: boolean;
 }
-const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false };
+const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false };
 const KEY = "radar.einstellungen";
 const hoerer = new Set<() => void>();
 
@@ -40,6 +42,8 @@ export function themaAnwenden(t: Thema = einstellungen().thema) {
   html.classList.toggle("grosse-ziele", einstellungen().grosseZiele);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", istDunkel(t) ? "#111827" : "#f8fafc");
 }
+
+export function einstellungenAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
 
 export function useEinstellungen(): Einstellungen {
   const [e, setE] = useState(einstellungen);

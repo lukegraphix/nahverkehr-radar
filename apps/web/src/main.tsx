@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import "./styles.css";
 import { themaAnwenden } from "./einstellungen.ts";
+import { syncStarten } from "./fahrtenSync.ts";
 
 themaAnwenden();
+syncStarten();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 

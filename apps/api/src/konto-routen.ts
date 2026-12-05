@@ -10,10 +10,12 @@ import { z } from "zod";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
 import { anmeldeText, type MailSender } from "./mail.ts";
 import { KATEGORIEN, type Meldungen } from "./meldungen.ts";
+import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 
 export interface KontoDeps {
   konten: Konten;
   meldungen: Meldungen;
+  kontoFahrten?: KontoFahrten;
   mail: MailSender | null;
   zugang: "invite" | "offen";
   appOrigin: string | null;
@@ -111,6 +113,37 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     reply.clearCookie(COOKIE, { path: "/" });
     return { geloescht: true };
   });
+
+  // ---- Meine Fahrten mit dem Konto sichern (Opt-in) ----
+  if (d.kontoFahrten) {
+    const kf = d.kontoFahrten;
+    const FahrtId = z.string().min(1).max(200);
+    app.get("/api/konto/fahrten", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { fahrten: await kf.liste(k.id) };
+    });
+    app.put<{ Params: { id: string } }>("/api/konto/fahrten/:id", { bodyLimit: MAX_BYTES + 10_000, logLevel: "warn" }, async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ daten: z.record(z.string(), z.unknown()), ende: z.iso.datetime(), geaendert: z.number().int().positive() }).strict().safeParse(req.body);
+      if (!p.success || !FahrtId.safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Fahrt ungültig"));
+      if (JSON.stringify(p.data.daten).length > MAX_BYTES) return reply.code(400).send(fehler("ungueltige_anfrage", "Fahrt zu groß"));
+      const r = await kf.speichern(k.id, req.params.id, p.data.daten, p.data.ende, p.data.geaendert);
+      if (r === "voll") return reply.code(409).send(fehler("ungueltige_anfrage", "Höchstens 100 Fahrten im Konto"));
+      return { ok: true, uebernommen: r === "ok" };
+    });
+    app.delete<{ Params: { id: string }; Querystring: { ende?: string; geaendert?: string } }>("/api/konto/fahrten/:id", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ ende: z.iso.datetime(), geaendert: z.coerce.number().int().positive() }).safeParse(req.query);
+      if (!p.success || !FahrtId.safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "ende und geaendert angeben"));
+      await kf.entfernen(k.id, req.params.id, p.data.ende, p.data.geaendert);
+      return { ok: true };
+    });
+    app.delete("/api/konto/fahrten", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      return { entfernt: await kf.alleEntfernen(k.id) };
+    });
+  }
 
   // Einladungen erstellen (Admin/Moderator)
   app.post("/api/einladungen", async (req, reply) => {

@@ -19,6 +19,7 @@ import { bahnsteigeImportieren } from "./bahnsteige.ts";
 import { aufraeumen as wachenAufraeumen, faelligeVersenden, liveVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
 import * as webpush from "web-push";
 import { Konten } from "../../api/src/konten.ts";
+import { KontoFahrten } from "../../api/src/kontofahrten.ts";
 import { Meldungen } from "../../api/src/meldungen.ts";
 
 /** Offizielle Prognose aus dem eigenen Router (nur Echtzeitwerte, keine Planzeiten). */
@@ -113,7 +114,7 @@ async function main(): Promise<void> {
             const e = await faelligeVersenden(db, senden, jetzt);
             const l = await liveVersenden(db, senden, jetzt);
             if (e.versendet || e.fehlgeschlagen || e.verpasst || l.versendet || l.entfallen) console.log(JSON.stringify({ zeit: jetzt.toISOString(), ...e, live: l }));
-            if (runde % 240 === 0) { await wachenAufraeumen(db, jetzt); await new Konten(db).aufraeumen(); await new Meldungen(db).aufraeumen(); }
+            if (runde % 240 === 0) { await wachenAufraeumen(db, jetzt); await new Konten(db).aufraeumen(); await new Meldungen(db).aufraeumen(); await new KontoFahrten(db).aufraeumen(); }
           } catch (err) {
             console.error("Wecker-Fehler:", (err as Error).message);
           }

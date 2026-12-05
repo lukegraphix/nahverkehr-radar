@@ -2,13 +2,44 @@
  * Konto (Paket 5): Anmeldung per E-Mail-Link, Einladung, Abmelden, Konto löschen,
  * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
  */
-import { useEffect, useState } from "react";
-import { abmelden, ApiFehler, codeEinloesen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { abmelden, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, type ModerationsEintrag } from "./api.ts";
 import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
 import { KAT_NAME } from "./Meldungen.tsx";
 import { Logo } from "./Logo.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { uhrzeit } from "./format.ts";
+import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.ts";
+import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
+import { Schalter } from "./EinstellungenAnsicht.tsx";
+
+/** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
+function FahrtenSichern() {
+  const e = useEinstellungen();
+  const st = useSyncExternalStore(syncAbonnieren, syncStatus, syncStatus);
+  const [hinweis, setHinweis] = useState<string | null>(null);
+  const info = !e.fahrtenSync ? "Gemerkte Fahrten überstehen Neuinstallation und Gerätewechsel. Gespeichert werden Start, Ziel und Zeiten bis 24 h nach Fahrtende."
+    : st.zustand === "laeuft" ? "Wird abgeglichen …"
+    : st.zustand === "fehler" ? `Abgleich fehlgeschlagen – wird nachgeholt${st.text ? ` (${st.text})` : ""}`
+    : st.um ? `Gesichert · zuletzt ${uhrzeit(new Date(st.um).toISOString())}` : "An";
+  return (
+    <>
+      <div className="einst-zeile">
+        <div className="einst-text"><span>Fahrten mit Konto sichern</span><span className={`klein${st.zustand === "fehler" && e.fahrtenSync ? " warn" : ""}`}>{info}</span></div>
+        <div className="einst-wert">
+          <Schalter label="Fahrten mit Konto sichern" an={e.fahrtenSync} onChange={async (b) => {
+            setHinweis(null);
+            if (b) { einstellungSetzen({ fahrtenSync: true }); await abgleichen(); return; }
+            einstellungSetzen({ fahrtenSync: false });
+            try { const r = await kontoFahrtenEntfernen(); setHinweis(`Aus. ${r.entfernt} ${r.entfernt === 1 ? "Kopie" : "Kopien"} im Konto gelöscht – die Fahrten bleiben auf diesem Gerät.`); }
+            catch { setHinweis("Aus. Kopien im Konto konnten gerade nicht gelöscht werden – bitte später erneut ein- und ausschalten."); }
+          }} />
+        </div>
+      </div>
+      {hinweis && <p className="klein einst-hinweis" role="status">{hinweis}</p>}
+    </>
+  );
+}
 
 const ROLLE = { nutzer: "Fahrgast", moderator: "Moderation", admin: "Verwaltung" } as const;
 
@@ -182,6 +213,7 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
         <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}</span></div>
         <div className="einst-wert"><button className="knopf" onClick={async () => { await abmelden().catch(() => {}); await kontoAktualisieren(); }}>Abmelden</button></div>
       </div>
+      <FahrtenSichern />
       {mod && (
         <>
           <div className="einst-zeile">
