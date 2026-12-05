@@ -111,6 +111,18 @@ export function zelle(lat: number, lon: number): { lat: number; lon: number } {
   return { lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 };
 }
 
+/**
+ * Verständliche deutsche Meldung für ungültige Anfragen (statt der englischen zod-Texte, 0021).
+ * Koordinaten außerhalb des Fahrplangebiets bekommen einen eigenen Hinweis.
+ */
+export function pruefText(e: z.ZodError): string {
+  const felder = e.issues.map((i) => String(i.path.at(-1) ?? ""));
+  if (felder.some((f) => f === "lat" || f === "lon")) return "Dieser Ort liegt außerhalb Deutschlands – das Radar kennt nur den deutschen Fahrplan.";
+  const namen: Record<string, string> = { zeit: "Zeitangabe", radius: "Umkreis", minuten: "Zeitraum", vm: "Verkehrsmittel", halt: "Haltestelle", q: "Suchbegriff", zoom: "Kartenausschnitt" };
+  const genannt = [...new Set(felder.filter(Boolean).map((f) => namen[f] ?? f))];
+  return genannt.length ? `Ungültige Angabe: ${genannt.join(", ")}.` : "Ungültige Anfrage.";
+}
+
 export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   const jetzt = d.jetzt ?? (() => new Date());
   const app = Fastify({
@@ -262,7 +274,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
 
   app.get("/api/nearby", async (req, reply) => {
     const p = NearbyQuery.safeParse(req.query);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const q = p.data;
     const stand = await d.halte.aktiverStand();
     if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen", await quellen(null)));
@@ -288,7 +300,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
 
   app.get("/api/board", async (req, reply) => {
     const p = BoardQuery.safeParse(req.query);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const q = p.data;
     const stand = await d.halte.aktiverStand();
     if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen", await quellen(null)));
@@ -340,7 +352,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
 
   app.get("/api/orte", async (req, reply) => {
     const p = OrteQuery.safeParse(req.query);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const bias = p.data.lat !== undefined && p.data.lon !== undefined ? zelle(p.data.lat, p.data.lon) : null;
     try {
       const roh = await d.motis.orte(p.data.q, bias);
@@ -356,7 +368,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   // Start und Ziel nur im Body (MODELL.md), nie im Log.
   app.post("/api/reisen/suche", async (req, reply) => {
     const p = ReiseBody.safeParse(req.body);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const b = p.data;
     const stand = await d.halte.aktiverStand();
     if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen", await quellen(null)));
@@ -396,7 +408,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   // „Diese Fahrt nehmen“: feste Fahrt, Ziel = Ausstiegshalt oder beliebiger Ort (bester Ausstieg wird gesucht)
   app.post("/api/reisen/mit-fahrt", async (req, reply) => {
     const p = MitFahrtBody.safeParse(req.body);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const b = p.data;
     const stand = await d.halte.aktiverStand();
     if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen", await quellen(null)));
@@ -438,7 +450,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   const fahrzeugCache = new Map<string, { um: number; antwort: FahrzeugeAntwort }>();
   app.get("/api/fahrzeuge", { logLevel: "silent" }, async (req, reply) => {
     const p = FahrzeugQuery.safeParse(req.query);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const [a, b2, c, e] = p.data.bbox;
     const min: [number, number] = [Math.min(a, c), Math.min(b2, e)], max: [number, number] = [Math.max(a, c), Math.max(b2, e)];
     if (max[0] - min[0] > 0.4 || max[1] - min[1] > 0.6) return reply.code(400).send(fehler("ungueltige_anfrage", "Kartenausschnitt zu groß – bitte hineinzoomen"));
@@ -473,7 +485,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   // Echte Fußwege: genaue Position nur im Body, kurzzeitig an den eigenen Router, kein Logging (MODELL.md).
   app.post("/api/fusswege", { logLevel: "warn" }, async (req, reply) => {
     const p = FusswegBody.safeParse(req.body);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const stand = await d.halte.aktiverStand();
     if (!stand) return reply.code(503).send(fehler("quelle_ausgefallen", "Kein Fahrplan geladen"));
     const halte = (await Promise.all(p.data.halte.map((id) => d.halte.perId(stand, id)))).filter((h) => h !== null);
@@ -494,7 +506,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   app.post("/api/wachen", { logLevel: "warn" }, async (req, reply) => {
     if (!d.wachen || !d.vapidPublic) return reply.code(503).send(fehler("quelle_ausgefallen", "Erinnerungen sind auf diesem Server nicht eingerichtet"));
     const p = WacheBody.safeParse(req.body);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     const r = await d.wachen.anlegen(p.data, jetzt());
     if ("fehler" in r) return reply.code(400).send(fehler("ungueltige_anfrage", r.fehler));
     reply.header("cache-control", "no-store");
@@ -509,7 +521,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   app.patch<{ Params: { id: string } }>("/api/wachen/:id", { logLevel: "warn" }, async (req, reply) => {
     const t = token(req.headers.authorization);
     const p = GehzeitBody.safeParse(req.body);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
     const s = await d.wachen.gehzeitAendern(req.params.id, t, p.data.gehMin, jetzt());
     return s ? s : reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
@@ -518,7 +530,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   app.put<{ Params: { id: string } }>("/api/wachen/:id/live", { logLevel: "warn" }, async (req, reply) => {
     const t = token(req.headers.authorization);
     const p = LiveBody.safeParse(req.body);
-    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", z.prettifyError(p.error)));
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
     if (!d.wachen || !t || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden"));
     const n = await d.wachen.liveSetzen(req.params.id, t, p.data.aktiv ? p.data.schritte ?? [] : null, jetzt());
     return n === null ? reply.code(404).send(fehler("nicht_gefunden", "Erinnerung nicht gefunden")) : { aktiv: p.data.aktiv, geplant: n };

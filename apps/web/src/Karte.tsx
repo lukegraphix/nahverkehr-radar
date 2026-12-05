@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { LngLatBounds, Map as MlMap, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from "maplibre-gl";
+import { LngLatBounds, Map as MlMap, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 lädt seinen Worker als eigenes Modul; Vite bündelt ihn samt Abhängigkeiten in eine Datei.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -11,13 +11,18 @@ import { kartenstil } from "./kartenstil.ts";
 import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
+import { figurErzeugen, type FigurSteuerung } from "./figur.ts";
+
+/** Gebiet des Deutschland-Fahrplans (wie die API-Prüfung); die Karte lässt etwas Rand zum Umsehen. */
+export const DE_GEBIET = { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 };
+export const inDeutschland = (lat: number, lon: number) => lat >= DE_GEBIET.latMin && lat <= DE_GEBIET.latMax && lon >= DE_GEBIET.lonMin && lon <= DE_GEBIET.lonMax;
 import { dekodiere } from "./polyline.ts";
 import { kartenbildSvg, VM_FARBE } from "./symbole.tsx";
 
 setWorkerUrl(workerUrl);
 
 interface Props {
-  punkt: { lat: number; lon: number } | null;
+  punkt: { lat: number; lon: number; quelle?: "gps" | "karte" } | null;
   radiusM: number | null;
   halte: Halt[];
   fahrt: FahrtDetail | null;
@@ -119,7 +124,9 @@ export function Karte(p: Props) {
 
   useEffect(() => {
     const dunkel = istDunkel();
-    const m = new MlMap({ container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19, attributionControl: { compact: true } });
+    const m = new MlMap({ container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19, minZoom: 4.6,
+      // Nur Deutschland plus Rand: kein Verschieben in Gebiete ohne Fahrplan/Kartendaten (0021)
+      maxBounds: [[3.2, 45.6], [17.8, 56.6]], attributionControl: { compact: true } });
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __radarKarte: MlMap }).__radarKarte = m;
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("load", async () => {
@@ -203,7 +210,7 @@ export function Karte(p: Props) {
       // Gewählte Haltestelle: großer Ring + Name, bis etwas anderes gewählt wird
       m.addLayer({ id: "fokus-ring", type: "circle", source: "fokus", paint: { "circle-radius": 18, "circle-color": "#f59e0b", "circle-opacity": 0.25, "circle-stroke-color": "#f59e0b", "circle-stroke-width": 3 } });
       m.addLayer({ id: "fokus-name", type: "symbol", source: "fokus", layout: { "text-field": ["get", "name"], "text-size": 14, "text-offset": [0, -1.9], "text-anchor": "bottom", "text-font": ["Noto Sans Bold"], "text-allow-overlap": true }, paint: { "text-color": "#92400e", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
-      m.addLayer({ id: "ich", type: "circle", source: "ich", paint: { "circle-radius": 8, "circle-color": "#2563eb", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
+      m.addLayer({ id: "ich", type: "circle", source: "ich", paint: { "circle-radius": 3, "circle-color": "#2563eb", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
       m.on("click", "halte", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
         if (id) { e.preventDefault(); rueck.current.onHalt(id); }
@@ -239,6 +246,35 @@ export function Karte(p: Props) {
       }
     });
   }, [p.punkt?.lat, p.punkt?.lon, p.radiusM]);
+
+  // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
+  const punktMarker = useRef<{ m: Marker; f: FigurSteuerung; art: string } | null>(null);
+  useEffect(() => {
+    const m = karte.current;
+    const pt = p.punkt;
+    const art = pt ? (pt.quelle === "gps" ? "mensch" : "pin") : null;
+    if (punktMarker.current && (!pt || punktMarker.current.art !== art)) { punktMarker.current.f.stoppen(); punktMarker.current.m.remove(); punktMarker.current = null; }
+    if (!m || !pt || !art) return;
+    if (!punktMarker.current) {
+      const f = figurErzeugen(art as "mensch" | "pin", art === "mensch" ? "Dein Standort" : "Gewählter Punkt");
+      punktMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([pt.lon, pt.lat]).addTo(m), f, art };
+    } else punktMarker.current.m.setLngLat([pt.lon, pt.lat]);
+  }, [p.punkt?.lat, p.punkt?.lon, p.punkt?.quelle]);
+  useEffect(() => () => { punktMarker.current?.f.stoppen(); punktMarker.current?.m.remove(); }, []);
+
+  // Eigene Position in der Begleitung: ebenfalls die Figur (Genauigkeitskreis bleibt als Ebene)
+  const ichMarker = useRef<{ m: Marker; f: FigurSteuerung } | null>(null);
+  useEffect(() => {
+    const m = karte.current;
+    const e = p.eigenePosition;
+    if (!e) { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); ichMarker.current = null; return; }
+    if (!m) return;
+    if (!ichMarker.current) {
+      const f = figurErzeugen("mensch", "Deine Position");
+      ichMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([e.lon, e.lat]).addTo(m), f };
+    } else ichMarker.current.m.setLngLat([e.lon, e.lat]);
+  }, [p.eigenePosition?.lat, p.eigenePosition?.lon]);
+  useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
 
   // Halte und Steige
   useEffect(() => {

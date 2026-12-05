@@ -192,3 +192,15 @@ describe("Paket 4: Fußwege und Erinnerungen", () => {
     expect((await a.inject({ method: "DELETE", url: "/api/wachen/2b1c6a8e-0f4e-4a43-9a5b-7f4f3e1d9c21" })).statusCode).toBe(404);
   });
 });
+
+import { z as zz } from "zod";
+import { pruefText } from "./app.ts";
+describe("pruefText (deutsche Meldungen statt zod-Englisch)", () => {
+  const Q = zz.object({ lat: zz.number().max(55.5), lon: zz.number().max(15.5), radius: zz.number().max(2000) });
+  it("Koordinaten außerhalb -> Hinweis auf Deutschland", () => {
+    expect(pruefText(Q.safeParse({ lat: 52, lon: 18.9, radius: 500 }).error!)).toMatch(/außerhalb Deutschlands/);
+  });
+  it("andere Felder -> deutscher Feldname", () => {
+    expect(pruefText(Q.safeParse({ lat: 52, lon: 12, radius: 9000 }).error!)).toBe("Ungültige Angabe: Umkreis.");
+  });
+});
