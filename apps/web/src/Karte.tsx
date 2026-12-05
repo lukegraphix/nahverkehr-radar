@@ -175,7 +175,13 @@ export function Karte(p: Props) {
       // Überwege (Ampel/Zebrastreifen) entlang der Fußwege einer Reise, ab Zoom 15
       m.addLayer({
         id: "ueberwege", type: "symbol", source: "ueberwege", minzoom: 15,
-        layout: { "icon-image": ["concat", "uw-", ["get", "art"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.55, 18, 0.9], "icon-allow-overlap": true },
+        layout: {
+          "icon-image": ["concat", "uw-", ["get", "art"]], "icon-allow-overlap": true, "symbol-sort-key": ["-", 1, ["get", "empfohlen"]],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 15, ["case", ["==", ["get", "empfohlen"], 1], 0.8, 0.55], 18, ["case", ["==", ["get", "empfohlen"], 1], 1.2, 0.9]],
+          "text-field": ["case", ["==", ["get", "empfohlen"], 1], "hier queren", ""], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-allow-overlap": true,
+          "text-offset": [0, -1.6], "text-anchor": "bottom", "text-optional": true,
+        },
+        paint: { "text-color": "#1d4ed8", "text-halo-color": "#ffffff", "text-halo-width": 2 },
       });
       // Ein-, Um- und Ausstiege der Reise am genauen Steig: Symbol + Name + Steig/Richtung, immer sichtbar
       m.addLayer({
@@ -305,8 +311,10 @@ export function Karte(p: Props) {
         } });
       });
       (m.getSource("reisehalte") as GeoJSONSource).setData({ type: "FeatureCollection", features: haltPunkte });
+      const empfohlen = new Set(r.abschnitte.flatMap((a) => (a.art === "fuss" && a.steigHinweis?.ueberweg ? [`${a.steigHinweis.ueberweg.lat},${a.steigHinweis.ueberweg.lon}`] : [])));
       const uw: Feature[] = r.abschnitte.flatMap((a) => (a.art === "fuss" ? a.ueberwege ?? [] : []).map((u) => ({
-        type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [u.lon, u.lat] }, properties: { art: u.art },
+        type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [u.lon, u.lat] },
+        properties: { art: u.art, empfohlen: empfohlen.has(`${u.lat},${u.lon}`) ? 1 : 0 },
       })));
       (m.getSource("ueberwege") as GeoJSONSource).setData({ type: "FeatureCollection", features: uw });
       if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
@@ -336,6 +344,7 @@ export function Karte(p: Props) {
       const textHg = p.dunkel ? "#e5e7eb" : "#1e293b";
       if (m.getLayer("halte")) { m.setPaintProperty("halte", "text-color", textHg); m.setPaintProperty("halte", "text-halo-color", haloHg); }
       if (m.getLayer("reisehalte")) m.setPaintProperty("reisehalte", "text-halo-color", haloHg);
+      if (m.getLayer("ueberwege")) { m.setPaintProperty("ueberwege", "text-halo-color", haloHg); m.setPaintProperty("ueberwege", "text-color", p.dunkel ? "#93c5fd" : "#1d4ed8"); }
     });
   }, [p.dunkel]);
 

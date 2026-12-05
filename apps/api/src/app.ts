@@ -7,6 +7,7 @@ import {
 } from "@radar/contracts";
 import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
 import { dekodieren } from "./geometrie.ts";
+import { steigHinweis } from "./steigseite.ts";
 import { abgleichen, dbfStationsName, ersatzverkehrHinweise, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
@@ -192,10 +193,26 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   async function ueberwegeErgaenzen(r: Reise): Promise<Reise> {
     const fuss = r.abschnitte.map((a, i) => ({ a, i })).filter((x) => x.a.art === "fuss" && x.a.verlauf.polyline);
     if (!fuss.length) return r;
+    // auch ohne Überwege-Tabelle sinnvoll: Seite des Steigs
     const linien = fuss.map(({ a }) => (a.art === "fuss" ? (dekodieren(a.verlauf.polyline, a.verlauf.praezision) as [number, number][]) : []));
     const treffer = await d.halte.ueberwegeEntlang(linien);
     const abschnitte = [...r.abschnitte];
-    fuss.forEach(({ a, i }, k) => { if (a.art === "fuss" && treffer[k]!.length) abschnitte[i] = { ...a, ueberwege: treffer[k] }; });
+    // Überwege um jeden folgenden Einstiegs-Steig (auch abseits des Wegs, z. B. große Plätze)
+    const umSteig = await Promise.all(fuss.map(({ i }) => { const n = r.abschnitte[i + 1]; return n?.art === "fahrt" && (n.verkehrsmittel === "tram" || n.verkehrsmittel === "bus") ? d.halte.ueberwegeUm(n.einstieg) : Promise.resolve([]); }));
+    fuss.forEach(({ a, i }, k) => {
+      if (a.art !== "fuss") return;
+      const uw = treffer[k]!;
+      const fuerHinweis = [...uw, ...umSteig[k]!.filter((x) => !uw.some((y) => y.lat === x.lat && y.lon === x.lon))];
+      // Folgt ein Einstieg: auf welcher Straßenseite liegt der Steig, wo sicher queren (0018)
+      const n = r.abschnitte[i + 1];
+      // Nur Tram und Bus: Bahnsteige von Zügen/U-Bahn liegen in Stationen, „Straßenseite“ wäre irreführend
+      const hinweis = n?.art === "fahrt" && (n.verkehrsmittel === "tram" || n.verkehrsmittel === "bus")
+        ? steigHinweis(linien[k]!, n.einstieg, fuerHinweis, n.einstieg.steig ? `${/^\d/.test(n.einstieg.steig) && ["fernzug", "regionalzug", "s_bahn"].includes(n.verkehrsmittel) ? "Gleis" : "Steig"} ${n.einstieg.steig}` : "Die Haltestelle")
+        : null;
+      const emp = hinweis?.ueberweg ? fuerHinweis.find((x) => x.lat === hinweis.ueberweg!.lat && x.lon === hinweis.ueberweg!.lon) : undefined;
+      const liste = emp && !uw.includes(emp) ? [...uw, emp] : uw;
+      abschnitte[i] = { ...a, ...(liste.length ? { ueberwege: liste } : {}), ...(hinweis ? { steigHinweis: hinweis } : {}) };
+    });
     return { ...r, abschnitte };
   }
   const ergaenzen = async (r: Reise) => ueberwegeErgaenzen(await gleiseErgaenzen(r));

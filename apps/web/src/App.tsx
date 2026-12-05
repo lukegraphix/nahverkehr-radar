@@ -15,6 +15,7 @@ import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
+import { useNeueVersion } from "./version.ts";
 
 type Tab = "radar" | "route" | "fahrten" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
@@ -99,6 +100,7 @@ export function App() {
   const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
   const [kamera, setKamera] = useState<{ art: "strecke" | "ich"; n: number } | null>(null);
   const fokus = useKartenFokus();
+  const neueVersion = useNeueVersion();
   // „Auf der Karte zeigen“: großes Panel auf mittlere Höhe, damit die Karte sichtbar ist (Folge eines Tipps, kein Automatismus)
   useEffect(() => { if (fokus) setPanel((p) => (p === "gross" ? "auf" : p)); }, [fokus?.n]);
   const [folgt, setFolgt] = useState(false);
@@ -282,6 +284,11 @@ export function App() {
             </button>
           )}
         </div>
+        {neueVersion && (
+          <button className="update-leiste" onClick={() => location.reload()}>
+            <UiSymbol name="hoch" groesse={18} /><span><strong>Neue Version verfügbar</strong><span className="klein"> – jetzt laden</span></span>
+          </button>
+        )}
         {begleitung && <LiveLeiste live={live} jetzt={jetzt} onOeffnen={() => { setBegleitungSicht(true); setTab("route"); setFahrtId(null); if (panel === "zu") setPanel("auf"); }} />}
       </div>
 

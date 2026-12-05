@@ -215,6 +215,13 @@ export interface Fussabschnitt {
   anweisungen: { text: string; distanzM: number }[];
   /** Überwege (OSM) höchstens 12 m neben dem Weg – zeigt, wo man sicher die Straße quert (0017). */
   ueberwege?: { lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }[];
+  /** Straßenseite des folgenden Einstiegs-Steigs + nächster sicherer Überweg (0018), nur wenn der Steig neben dem Weg liegt. */
+  steigHinweis?: {
+    seite: "links" | "rechts";
+    abstandM: number;
+    ueberweg: { art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; abstandM: number; lat: number; lon: number } | null;
+    text: string;
+  };
 }
 
 export interface Fahrtabschnitt {

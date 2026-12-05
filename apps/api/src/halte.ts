@@ -16,6 +16,16 @@ export class HalteIndex {
    * Überwege (OSM) höchstens maxM Meter neben je einer Linie [lon, lat][] (0017). Fehlt die Tabelle
    * (noch nicht importiert), gibt es leere Listen – der Fußweg bleibt nutzbar.
    */
+  /** Überwege im Umkreis um einen Punkt (Steig), für den Straßenseiten-Hinweis (0018). */
+  async ueberwegeUm(p: { lat: number; lon: number }, maxM = 60): Promise<{ lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }[]> {
+    try {
+      const r = await this.db.query<{ lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }>(
+        `SELECT ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon, art, ton FROM ueberweg
+          WHERE ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3) LIMIT 40`, [p.lon, p.lat, maxM]);
+      return r.rows;
+    } catch { return []; }
+  }
+
   async ueberwegeEntlang(linien: [number, number][][], maxM = 12): Promise<{ lat: number; lon: number; art: "ampel" | "zebra" | "markiert" | "ungeregelt" | "bahn"; ton: boolean }[][]> {
     return Promise.all(linien.map(async (l) => {
       if (l.length < 2) return [];

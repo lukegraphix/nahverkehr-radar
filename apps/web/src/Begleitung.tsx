@@ -13,7 +13,7 @@ import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol, VmSymbol } from "./symbole.tsx";
 import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
-import { OrtKnopf } from "./RouteAnsicht.tsx";
+import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
 
 type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
 
@@ -192,6 +192,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const losgehMin = Math.round((losgehen.getTime() - jetzt) / 60_000);
   const naechste = reise.abschnitte[index];
   const meldeFahrt = naechste?.art === "fahrt" ? naechste : erste;
+  // Fußweg zum nächsten Einstieg (für den Straßenseiten-Hinweis)
+  const zumSteig = (() => { const i = reise.abschnitte.findIndex((a, k) => k >= index - 1 && a.art === "fuss" && reise.abschnitte[k + 1]?.art === "fahrt"); const a = reise.abschnitte[i]; return a?.art === "fuss" ? a : null; })();
 
   async function pushAktivieren() {
     setPushHinweis(null);
@@ -278,6 +280,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
               : <>ab <OrtKnopf name={naechste.einstieg.name} lat={naechste.einstieg.lat} lon={naechste.einstieg.lon} /> um {uhrzeit(naechste.einstieg.zeit.erwartet ?? naechste.einstieg.zeit.geplant)}{naechste.einstieg.steig ? `, Gl./Steig ${naechste.einstieg.steig}` : ""}</>}
           </span>
         )}
+        {phase === "fussweg" && zumSteig?.steigHinweis && <SteigHinweisBox h={zumSteig.steigHinweis} />}
         {phase === "fussweg" && <span className="klein">Gehzeit {gehMin !== null ? `${gehMin} min (geroutet ab deinem Standort)` : `${gehAnnahme} min (geplant)`} + {zugangMin} min Zugang + {reserveMin} min Reserve</span>}
       </div>
 

@@ -91,6 +91,16 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
   );
 }
 
+/** Straßenseite des Steigs und empfohlener Überweg (0018); Tipp zeigt den Überweg auf der Karte. */
+export function SteigHinweisBox({ h }: { h: NonNullable<Extract<Reise["abschnitte"][number], { art: "fuss" }>["steigHinweis"]> }) {
+  return (
+    <div className="steig-hinweis" role="note">
+      <span className={`sh-pfeil ${h.seite}`} aria-hidden>{h.seite === "links" ? "⬅" : "➡"}</span>
+      <span>{h.text}{h.ueberweg && <> <button className="link" onClick={() => kartenZeigen(h.ueberweg!.lat, h.ueberweg!.lon, h.ueberweg!.art === "ampel" ? "Ampel – hier queren" : "Überweg – hier queren")}>Auf der Karte</button></>}</span>
+    </div>
+  );
+}
+
 /** „Auf dem Weg: 2 Ampeln (1 mit Ton), 1 Zebrastreifen“ – hilft beim Finden der richtigen Straßenseite. */
 export function ueberwegText(u: { art: string; ton: boolean }[]): string {
   const n = (art: string) => u.filter((x) => x.art === art).length;
@@ -164,6 +174,7 @@ export function ReiseDetail({ r, jetzt, onFahrt, onAlternativen, onBegleiten, on
         if (a.art === "fuss") {
           return (
             <li key={i} className="abschnitt fuss">
+              {a.steigHinweis && <SteigHinweisBox h={a.steigHinweis} />}
               <details>
                 <summary><VmSymbol vm="fuss" groesse={20} /><span><strong>{a.dauerMin} min zu Fuß</strong>{a.distanzM ? ` · ${a.distanzM} m` : ""} → {a.nach.name}</span></summary>
                 {a.ueberwege && a.ueberwege.length > 0 && <p className="klein ueberweg-info">{ueberwegText(a.ueberwege)}</p>}
