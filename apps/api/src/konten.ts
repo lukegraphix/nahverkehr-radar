@@ -39,6 +39,18 @@ export class Begrenzer {
 export class Konten {
   constructor(private readonly db: pg.Pool) {}
 
+  /**
+   * Erstes Verwaltungskonto aus der Umgebung (ADMIN_EMAIL): legt das Konto an bzw. gibt ihm die Rolle admin.
+   * Anmelden geht danach mit Adresse und Code, ohne Einladung. Bestehende Daten des Kontos bleiben.
+   */
+  async adminSicherstellen(emailRoh: string): Promise<string> {
+    const email = emailNormal(emailRoh);
+    if (!email) throw new Error("ADMIN_EMAIL ist keine gültige Adresse");
+    await this.db.query("INSERT INTO konto (id, email, rolle) VALUES ($1, $2, 'admin') ON CONFLICT (email) DO UPDATE SET rolle = 'admin'",
+      [randomUUID(), email]);
+    return email;
+  }
+
   async einladungErstellen(o: { email?: string | null; rolle?: Rolle; tage?: number; maxNutzungen?: number; von?: string | null; betreiberName?: string | null }): Promise<string> {
     const code = zufall(12);
     await this.db.query(

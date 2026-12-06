@@ -55,6 +55,18 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect(post).toHaveLength(0);
   });
 
+  it("ADMIN_EMAIL (0046): Verwaltungskonto ohne Einladung, bestehendes Konto wird Admin, Daten bleiben", async () => {
+    const a = await app("invite");
+    const k = new Konten(db);
+    expect(await k.adminSicherstellen(" Chefin@Example.org ")).toBe("chefin@example.org");
+    const { cookie } = await anmelden(a, "chefin@example.org");
+    expect((await a.inject({ url: "/api/auth/ich", headers: { cookie } })).json()).toMatchObject({ angemeldet: true, konto: { rolle: "admin" } });
+    const id = (await db.query("SELECT id FROM konto WHERE email = 'chefin@example.org'")).rows[0].id;
+    await k.adminSicherstellen("chefin@example.org");   // zweiter Start: gleiches Konto, keine Dublette
+    expect((await db.query("SELECT id FROM konto WHERE email = 'chefin@example.org'")).rows).toEqual([{ id }]);
+    await expect(k.adminSicherstellen("keine-adresse")).rejects.toThrow(/ADMIN_EMAIL/);
+  });
+
   it("Einladung -> Link -> Einlösen: Konto mit Rolle, Cookie sicher, Link nur einmal", async () => {
     const a = await app("invite");
     const code = await new Konten(db).einladungErstellen({ email: "chefin@example.org", rolle: "admin" });

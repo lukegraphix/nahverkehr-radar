@@ -2,6 +2,7 @@
 # Direkt mit `docker compose` oder als Docker-Compose-Anwendung in Coolify nutzbar (docs/betrieb/live.md).
 # Öffentlich nur `api` (Port 3000) über den Reverse-Proxy. Der Router ist zusätzlich nur auf 127.0.0.1 erreichbar –
 # für die Betriebsskripte auf dem Host (Smoke-Test nach dem Fahrplan-Update). Weitere Ports nur in compose.dev.yaml.
+# Variablen mit „:?“ sind Pflicht (Erklärung je Variable in .env.example); ohne sie startet Compose nicht.
 name: nahverkehr-radar
 
 services:
@@ -11,7 +12,7 @@ services:
     environment:
       POSTGRES_DB: radar
       POSTGRES_USER: radar
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD setzen (nur in .env, nie in Git)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     volumes:
       - db-data:/var/lib/postgresql/data
     shm_size: 256m
@@ -43,6 +44,8 @@ services:
       # Eigene DBF-Instanz (DATEN.md); leer = Fähigkeit aus, keine Anfragen an fremde Installationen.
       DBF_BASE_URL: ${DBF_BASE_URL:-}
       ACCESS_MODE: ${ACCESS_MODE:-invite}
+      # Erstes Verwaltungskonto (Anmeldung mit Adresse + Code, ohne Einladung); leer = keins
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       APP_ORIGIN: ${APP_ORIGIN:-}
       # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
       SMTP_HOST: ${SMTP_HOST:-}
@@ -70,9 +73,9 @@ services:
     environment:
       DATABASE_URL: postgres://radar:${POSTGRES_PASSWORD}@db:5432/radar
       ROUTER_BASE_URL: http://router:8080
-      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?VAPID-Schlüssel in .env setzen (radar-worker vapid-schluessel)}
-      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?VAPID-Schlüssel in .env setzen}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:?z. B. https://<eigene-domain>}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:?}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -84,7 +87,7 @@ services:
     # Aktiver Datenstand (Link "aktiv" aus infra/router/aktivieren.sh). Nach dem Umschalten:
     #   docker compose restart router
     volumes:
-      - ${ROUTER_DATA_DIR:?ROUTER_DATA_DIR setzen, z. B. ~/radar-data/aktiv/data}:/data   # beschreibbar: LMDB (Kacheln, Linienverläufe) legt Lock-Dateien an
+      - ${ROUTER_DATA_DIR:?}:/data   # z. B. <daten>/aktiv/data; beschreibbar: LMDB (Kacheln, Linienverläufe) legt Lock-Dateien an
     read_only: true
     tmpfs:
       - /tmp

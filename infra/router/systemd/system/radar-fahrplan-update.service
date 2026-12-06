@@ -1,0 +1,17 @@
+# Systemweite Variante (als root), z. B. auf einem Coolify-Server, wo nur root das Anwendungsverzeichnis lesen darf.
+# Installation: docs/betrieb/live.md, Abschnitt 7. Repo-Kopie unter /opt/nahverkehr-radar, Einstellungen in
+# /etc/nahverkehr-radar/host.env (Vorlage infra/betrieb/host.env.example). Ein neu gebauter Stand bekommt
+# RADAR_UID:RADAR_GID als Besitzer (Router-Benutzer).
+[Unit]
+Description=Nahverkehr-Radar: automatisches Fahrplan-Update (gtfs.de, 0019)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/nahverkehr-radar
+Environment=HOME=/root RADAR_HOST_ENV=/etc/nahverkehr-radar/host.env
+EnvironmentFile=/etc/nahverkehr-radar/host.env
+ExecStart=/usr/bin/bash -c 'mkdir -p "$${RADAR_DATA}/protokoll" && infra/router/auto-update.sh >> "$${RADAR_DATA}/protokoll/auto-update.log" 2>&1'
+TimeoutStartSec=2h
+Nice=5

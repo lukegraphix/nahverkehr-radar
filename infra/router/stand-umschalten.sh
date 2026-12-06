@@ -11,7 +11,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 # Compose-Aufruf: im Repo „docker compose“; auf einem Coolify-Server z. B.
-#   RADAR_COMPOSE="docker compose --project-directory /data/coolify/applications/<id> -p <id>"
+#   RADAR_COMPOSE="docker compose -f /data/coolify/applications/<id>/docker-compose.yaml -p <id>"
 # (Einstellungen für den Host: infra/betrieb/host.env.example, geladen aus RADAR_HOST_ENV)
 [[ -f ${RADAR_HOST_ENV:-$HOME/.config/nahverkehr-radar/host.env} ]] && . "${RADAR_HOST_ENV:-$HOME/.config/nahverkehr-radar/host.env}"
 dc() { ${RADAR_COMPOSE:-docker compose} "$@"; }

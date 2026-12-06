@@ -36,8 +36,11 @@ const app = buildApp({
 
 // Konten, Einladungen, Meldungen, Moderation und Zugangsregel (Paket 5)
 const zugang = process.env.ACCESS_MODE === "offen" ? "offen" : "invite";
+const konten = new Konten(db);
+// Erstes Verwaltungskonto ohne Einladung (docs/betrieb/live.md); Adresse nie ins Protokoll
+if (process.env.ADMIN_EMAIL) { await konten.adminSicherstellen(process.env.ADMIN_EMAIL); app.log.info("Verwaltungskonto aus ADMIN_EMAIL bereit"); }
 await kontoRoutenRegistrieren(app, {
-  konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
+  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
   zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang, mail: Boolean(smtpOptionen(process.env)) }, "Zugang");

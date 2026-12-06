@@ -72,5 +72,8 @@ systemd-run $( (( EUID == 0 )) || echo --user) --scope --quiet -p MemoryMax="$IM
   echo "data_groesse=$(du -sh data | cut -f1)"
   echo "data_byte=$(du -sb data | cut -f1)"
 } >> messung.txt
+# Als root gestartet (z. B. Timer auf einem Coolify-Server): Stand dem Router-Benutzer geben,
+# der Router schreibt Lock-Dateien in data/.
+(( EUID == 0 )) && chown -R "${RADAR_UID:-1000}:${RADAR_GID:-1000}" "$ziel"
 cat messung.txt
 exit $rc
