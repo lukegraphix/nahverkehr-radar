@@ -1,6 +1,6 @@
 # 0037 – Begleitung im Hintergrund, saubere Testtrennung, Funkturm-Stufen, Kopftuch/Schal, Böe
 
-Datum: 2026-12-06 · Kennung: 0037 (0036 war der Böen-Nachtrag zu 0035)
+Datum: 2026-12-06 · Kennung: 0037
 
 ## Fehler und Ursachen
 
