@@ -20,4 +20,4 @@
 - **Namensschilder** der Besucher kleiner und abwechselnd versetzt.
 
 ## Messwerte
-- Tests 291/291 (neu: Test-Kieze mit Spezialität/Andenken und lokaler Kennung, Stand-Optik je Stufe). Geräteprüfung 12/12, Einladungsmodus aktiv.
+- Tests 289/289 (neu: Test-Kieze mit Spezialität/Andenken und lokaler Kennung, Stand-Optik je Stufe). Geräteprüfung 12/12, Einladungsmodus aktiv.
