@@ -1,0 +1,10 @@
+# Benutzer-Unit: ~/.config/systemd/user/ ; Repo-Pfad anpassen. Einstellungen: ~/.config/nahverkehr-radar/sicherung.env
+[Unit]
+Description=Nahverkehr-Radar: Datenbanksicherungen vom Server holen (zweiter Ort)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/nahverkehr-radar
+ExecStart=/usr/bin/bash -c 'mkdir -p %h/radar-sicherungen && infra/betrieb/sicherung-holen.sh >> %h/radar-sicherungen/holen.log 2>&1'
+TimeoutStartSec=1h

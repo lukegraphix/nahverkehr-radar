@@ -91,7 +91,7 @@ VAPID-Schlüssel einmalig erzeugen: `docker compose run --rm worker node_modules
 ## 6. Sicherung und Wiederherstellung
 
 - Der Dienst `backup` sichert täglich (`BACKUP_UHRZEIT`, Standard 02:30) mit `pg_dump -Fc` ins Volume `db-backups` und löscht Dateien nach `BACKUP_TAGE` (Standard 14). Sofort sichern: `docker compose run --rm backup --jetzt`.
-- **Kopie außer Haus:** Das Volume liegt auf demselben Server. Zusätzlich regelmäßig an einen anderen Ort kopieren (z. B. per `rsync`/`restic` auf einen Speicher eines anderen Anbieters oder Standorts).
+- **Kopie an einem zweiten Ort:** Das Volume liegt auf demselben Server. `infra/betrieb/sicherung-holen.sh` holt neue Dumps täglich per ssh auf einen anderen Rechner (nur Docker-Rechte auf dem Server nötig), prüft die Prüfsumme, hält sie `SICHERUNG_TAGE` Tage und warnt, wenn die jüngste älter als 48 h ist. Einstellungen und Zeitplan: Kopf des Skripts, Benutzer-Units in `infra/betrieb/systemd/`. Alternativ `restic`/`rsync` auf Speicher eines anderen Anbieters oder Standorts.
 - **Wiederherstellen zuerst testen**, in eine leere, getrennte Instanz:
   ```bash
   docker run -d --rm --name restore-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=radar -v <volume>:/backups:ro postgis/postgis:17-3.5
