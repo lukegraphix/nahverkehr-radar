@@ -2,7 +2,7 @@
 
 - **Datum:** 04.12.2026, 17:45–19:30 MEZ
 - **Branch:** `feature/daten-import`
-- **Auslöser:** Beim Planen einer Fahrt im Zug, Naumburg (Saale) Hbf → Weißenfels → Bus zum Ziel und wünschte: Gleisnummern auf der Karte, auf einen Blick erkennbare Fahrzeuge (Zug, Bus, Tram) im verspielten Stil eines Verkehrs-Simulationsspiels, und eine Navigation für Smartphone, Tablet und PC.
+- **Auslöser:** Beim Planen einer Fahrt im Zug (Naumburg (Saale) Hbf → Weißenfels → Bus zum Ziel) wurden gewünscht: Gleisnummern auf der Karte, auf einen Blick erkennbare Fahrzeuge (Zug, Bus, Tram) im verspielten Stil eines Verkehrs-Simulationsspiels, und eine Navigation für Smartphone, Tablet und PC.
 - **Legende:** ✅ gemessen · 📄 laut Quelle · ❓ offen
 
 ## Befund: fehlende Umstiegswege im Router ✅

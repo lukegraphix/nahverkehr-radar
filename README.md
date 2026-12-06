@@ -1,9 +1,9 @@
 # Nahverkehr-Radar
-Projektpaket für eine selbst hostbare ÖPNV-Karte in Deutschland. Stand 02.12.2026. Dieses Repository startet mit einem umsetzbaren Projektplan, Arbeitsaufträgen, Agenten und Betriebsvorlagen. Die Implementierung und Feldabnahme folgen auf dem Entwicklungsrechner.
+Selbst hostbare ÖPNV-Karte für Deutschland: Abfahrten in der Nähe, Routen mit Fußwegen, Fahrzeuge auf der Karte, Fahrtbegleitung mit Push, Fahrgastmeldungen und ein kleines Spiel rund um die eigenen Fahrten. Jede Instanz läuft mit eigenen Daten, eigenem Mailversand und eigenen Schlüsseln; dieses Repository enthält keine Betreiberdaten.
 
-**Start für der Betreiber:** [VM einrichten und Archiv übernehmen](docs/BETRIEB.md). **Start für Claude Code:** [CLAUDE.md](CLAUDE.md), dann [erster Auftrag](docs/START.md). **Produkt und technische Entscheidungen:** [Projektplan](docs/PLAN.md). **Daten, Voraussetzungen, Upstream und Lizenzen:** [Selbsthosting](docs/DATEN.md). **Verträge und Abnahme:** [Datenmodell](docs/MODELL.md), [Testplan](docs/ABNAHME.md).
+**Selbst entwickeln:** [Entwicklungsumgebung](docs/BETRIEB.md). **Selbst betreiben:** [Live-Betrieb mit Docker Compose oder Coolify](docs/betrieb/live.md). **Start für Claude Code:** [CLAUDE.md](CLAUDE.md), dann [erster Auftrag](docs/START.md). **Produkt und technische Entscheidungen:** [Projektplan](docs/PLAN.md). **Daten, Voraussetzungen, Upstream und Lizenzen:** [Selbsthosting](docs/DATEN.md). **Verträge und Abnahme:** [Datenmodell](docs/MODELL.md), [Testplan](docs/ABNAHME.md).
 
-Öffentliches Quellrepo: https://github.com/lukegraphix/nahverkehr-radar. Vorgesehene Produktadresse: https://radar.example.org. Bei Veröffentlichung im App-Menü „Über / Selbst hosten“ auf dieses Repository, die zum Deployment passende Revision und https://github.com/derf/db-fakedisplay verlinken.
+Quellrepo: https://github.com/lukegraphix/nahverkehr-radar. Wer eine Instanz öffentlich betreibt, verlinkt im App-Menü „Über / Selbst hosten“ auf das Repository und die zum Deployment passende Revision (AGPL-3.0, § 13) und ist selbst Anbieter (Impressum, Datenschutz, siehe [Live-Betrieb](docs/betrieb/live.md#8-recht-und-daten)).
 
 ## Weg vom Standort zum Fahrzeug
 1. Standort freigeben oder Haltestelle bzw. Ort eingeben. Karte und Liste zeigen standardmäßig die nächsten 30 Minuten im Umkreis von 1 km.

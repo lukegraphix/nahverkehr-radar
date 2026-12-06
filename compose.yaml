@@ -47,6 +47,10 @@ services:
       # Erstes Verwaltungskonto (Anmeldung mit Adresse + Code, ohne Einladung); leer = keins
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       APP_ORIGIN: ${APP_ORIGIN:-}
+      # Eigene Rechtstexte (https-Links, z. B. auf der eigenen Website) und Quellcode der laufenden Version
+      IMPRESSUM_URL: ${IMPRESSUM_URL:-}
+      DATENSCHUTZ_URL: ${DATENSCHUTZ_URL:-}
+      QUELLCODE_URL: ${QUELLCODE_URL:-}
       # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

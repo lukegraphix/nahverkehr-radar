@@ -15,3 +15,6 @@ node_modules/
 
 # Betreiberdaten (eigene Domains, Server, Checklisten) – nie ins öffentliche Repo
 .privat/
+
+# Eigene Ergänzungen zu CLAUDE.md (Claude Code liest sie automatisch)
+CLAUDE.local.md

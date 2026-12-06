@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Verhindert Commits mit Betreiberdaten (Muster aus der nicht versionierten .privat/sperrliste.txt).
+# Aktivieren: git config core.hooksPath .githooks   – ohne Sperrliste prüft der Hook nichts.
+exec "$(git rev-parse --show-toplevel)/scripts/oeffentlich-pruefen.sh" >&2

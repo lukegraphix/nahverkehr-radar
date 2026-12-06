@@ -8,6 +8,7 @@ import { Motis } from "./motis.ts";
 import { statischRegistrieren } from "./statisch.ts";
 import { Wachen } from "./wachen.ts";
 import { Konten } from "./konten.ts";
+import { instanzAusUmgebung } from "./instanz.ts";
 import { Meldungen } from "./meldungen.ts";
 import { KontoFahrten } from "./kontofahrten.ts";
 import { KontoSpiel } from "./kontospiel.ts";
@@ -44,6 +45,10 @@ await kontoRoutenRegistrieren(app, {
   zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang, mail: Boolean(smtpOptionen(process.env)) }, "Zugang");
+
+// Angaben der eigenen Instanz (Impressum, Datenschutz, Quellcode) – auch ohne Anmeldung lesbar
+const instanz = instanzAusUmgebung(process.env);
+app.get("/api/instanz", async (_req, reply) => { reply.header("cache-control", "public, max-age=300"); return instanz; });
 
 // Web-App, Kacheln und Schriften vom selben Ursprung (keine Drittanbieter, MODELL.md).
 await statischRegistrieren(app, { routerBasis: pflicht("ROUTER_BASE_URL"), webDist: process.env.WEB_DIST || null });

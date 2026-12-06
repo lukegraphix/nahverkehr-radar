@@ -1,6 +1,6 @@
-# Von VM-Host zu Coolify
+# Entwicklungsumgebung einrichten
 ## 1. Projekt auf dem Entwicklungsrechner anlegen
-Per bestehendem SSH-Zugang (MobaXterm oder VSCodium Remote SSH, unterwegs über Tailscale) als normaler Projektbenutzer anmelden. ZIP in dessen Home-Verzeichnis kopieren. Die folgenden Befehle setzen einen neuen Projektpfad voraus. Bei vorhandenem Checkout darin weiterarbeiten und lokale Änderungen zuerst ansehen.
+Per SSH (z. B. VS Code/VSCodium Remote SSH, unterwegs über ein VPN wie Tailscale) als normaler Projektbenutzer anmelden. ZIP in dessen Home-Verzeichnis kopieren. Die folgenden Befehle setzen einen neuen Projektpfad voraus. Bei vorhandenem Checkout darin weiterarbeiten und lokale Änderungen zuerst ansehen.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
@@ -33,7 +33,7 @@ systemctl --user enable --now claude-nahverkehr-radar.service
 systemctl --user status claude-nahverkehr-radar.service
 journalctl --user -u claude-nahverkehr-radar.service -n 40
 ```
-Für Betrieb nach Logout bei Bedarf einmal sudo loginctl enable-linger "$USER". Bei „folder is already served“ die manuell gestartete Radar-Sitzung beenden. Bei Startfehlern ExecStart, PATH, Login und WorkingDirectory mit der funktionierenden funktionierenden Unit vergleichen. Remote-Control-Sitzungslinks privat halten.
+Für Betrieb nach Logout bei Bedarf einmal sudo loginctl enable-linger "$USER". Bei „folder is already served“ die manuell gestartete Radar-Sitzung beenden. Bei Startfehlern ExecStart, PATH, Login und WorkingDirectory mit einer funktionierenden Unit vergleichen. Remote-Control-Sitzungslinks privat halten.
 
 ## 3. Entwicklung und Feature-Test
 Claude implementiert Compose in Paket 1–2. Zielstruktur: compose.yaml mit app, worker, router und db; DBF separat. compose.dev.yaml ergänzt Loopback-Bindung und nur für Entwickler bestimmte Einstellungen. Datenbank intern, Secrets außerhalb Git. Für iPhone-Tests internes HTTPS mit gültigem Zertifikat und Tailnet-/LAN-Zugriff einrichten, da GPS und Service Worker einen sicheren Kontext benötigen. Je Feature eigener Git-Worktree, COMPOSE_PROJECT_NAME, Port und Schreibvolumes; große geprüfte Routingdaten read-only teilen. Beispiel nach Implementierung:
@@ -56,7 +56,7 @@ Nach Abnahme im selben Projekt docker compose mit gleichem Projektnamen und glei
    APP_ORIGIN=https://<öffentliche Adresse der App>
    ```
    Port 587 = STARTTLS, 465 = TLS sofort. Die Einzelwerte haben Vorrang vor `SMTP_URL`.
-2. `docker compose up -d api` (auf dem Entwicklungsrechner mit `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, sonst fehlt Port 4300) – danach meldet `curl -s localhost:4300/api/auth/ich` `"mailBereit":true`.
+2. `docker compose up -d api` (in der Entwicklung mit `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, sonst fehlt Port 4300) – danach meldet `curl -s localhost:4300/api/auth/ich` `"mailBereit":true`.
 3. Erste Verwaltungs-Einladung: `docker compose run --rm worker node_modules/.bin/tsx apps/worker/src/cli.ts einladung --email <adresse> --rolle admin`. In der App unter Einstellungen → Konto die Adresse und den Code eingeben.
 4. Erst dann `ACCESS_MODE=invite` setzen und `docker compose up -d api`.
 5. Entwicklung ohne echtes Postfach: Mailpit aus `compose.dev.yaml` (`SMTP_URL=smtp://mailpit:1025`, Oberfläche http://127.0.0.1:8026).

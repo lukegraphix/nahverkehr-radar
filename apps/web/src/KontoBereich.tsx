@@ -19,6 +19,7 @@ import { BEGLEITER, HUETE, MEILENSTEINE, UMHAENGE } from "./hute.ts";
 import { PRODUKTE, saisonsAm, sortiment } from "./wirtschaft.ts";
 import { zufallsAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
+import { RechtLinks } from "./instanz.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
 function FahrtenSichern() {
@@ -233,7 +234,7 @@ export function AnmeldeSeite({ meldung }: { meldung: { art: string; text: string
         <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. Gerade nur mit Einladung.</p>
         {meldung && <p className={`hinweis ${meldung.art === "fehler" ? "fehler" : "info"}`} role="status">{meldung.text}</p>}
         <AnmeldeFormular gross />
-        <a className="klein" href="/quellen.html">Quellen und Lizenzen</a>
+        <RechtLinks />
       </div>
     </div>
   );

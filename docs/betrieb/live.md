@@ -113,6 +113,9 @@ Während des Imports ist der Router aus; die App zeigt „Update läuft“ (Wart
 
 ## 8. Recht und Daten
 
-- Quellen, Lizenzen und Pflichtangaben: [DATEN.md](../DATEN.md) und die Seite `/quellen.html` der App.
-- Wer eine Instanz öffentlich betreibt, ist selbst Anbieter: Impressum (§ 5 DDG) und Datenschutzerklärung (Art. 13 DSGVO) mit den eigenen Angaben, Auftragsverarbeitung mit Hoster und Mail-Anbieter (Art. 28 DSGVO). Diese Texte gehören nicht ins Repository, sondern in die Konfiguration der eigenen Instanz.
+- Pflichtangaben der Datenquellen: Seite `/quellen.html` der App, Hintergrund in [DATEN.md](../DATEN.md).
+- Wer eine Instanz öffentlich betreibt, ist selbst Anbieter: Impressum (§ 5 DDG) und Datenschutzerklärung (Art. 13 DSGVO) mit den eigenen Angaben, Auftragsverarbeitung mit Hoster und Mail-Anbieter (Art. 28 DSGVO). Diese Texte gehören nicht ins Repository: auf einer eigenen Seite veröffentlichen und als `IMPRESSUM_URL` / `DATENSCHUTZ_URL` eintragen (nur https). Die App verlinkt sie auf der Anmeldeseite und unter Einstellungen → Über.
+- Vorlage für die Datenschutzerklärung, abgeleitet aus dem, was der Code tatsächlich speichert: [datenschutz-vorlage.md](datenschutz-vorlage.md).
+- Quellcode der laufenden Version (AGPL-3.0 § 13): Standard ist das Projekt-Repository; mit eigenen Änderungen `QUELLCODE_URL` auf den eigenen Fork setzen.
+- Belegte Quellen und Lizenzen aller Daten und Komponenten: [quellen-und-lizenzen.md](../quellen-und-lizenzen.md), [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 - Standortfreigabe, Push, Fahrgastmeldungen und offizielle Störungen sind getrennte Einwilligungen bzw. Funktionen ([PLAN.md](../PLAN.md)).

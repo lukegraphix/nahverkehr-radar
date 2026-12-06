@@ -2,7 +2,7 @@
 
 - **Datum:** 04.12.2026, 14:17–16:10 MEZ
 - **Branch:** `feature/daten-import`
-- **Host:** dem Entwicklungsrechner (8 vCPU, 15 GiB RAM, 4 GiB Swap, LVM-Root 97 GB; parallel laufen andere Container)
+- **Host:** Entwicklungsrechner (8 vCPU, 15 GiB RAM, 4 GiB Swap, LVM-Root 97 GB; parallel laufen andere Container)
 - **Datenstand:** `20261204-gtfsde` = OSM Deutschland vom 04.12.2026 + gtfs.de `de_full` vom 28.11.2026 ([0003](0003-sollfahrplan-gtfs-de.md))
 - **Router:** MOTIS v2.11.4 (`motis-linux-amd64.tar.bz2`, sha256 `b521bb29c961a3b994ff4dac663778ba64fee7b4cfaf3f2b20ff1d5e1d15e0dc`), Profil `infra/router/config.de.yml`
 - **Legende:** ✅ gemessen · 📄 laut Quelle · ❓ offen

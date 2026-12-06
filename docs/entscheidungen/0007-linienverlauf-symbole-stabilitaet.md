@@ -1,7 +1,7 @@
 # 0007 – Linienverläufe ohne Stichwege, S/U-Schilder, Router-Client über node:http
 
 - **Datum:** 04.12.2026, 19:05–19:45 MEZ
-- **Auslöser:** Im Test zeigten sich auf dem iPhone bei Bus 800 (Weißenfels) und Bus 65 (Leipzig) Abzweigungen, die die Busse nicht fahren. Außerdem wünschte er die typischen Schilder für S-Bahn (S) und U-Bahn (U).
+- **Auslöser:** Im Test zeigten sich auf dem iPhone bei Bus 800 (Weißenfels) und Bus 65 (Leipzig) Abzweigungen, die die Busse nicht fahren. Außerdem gewünscht: die typischen Schilder für S-Bahn (S) und U-Bahn (U).
 - **Legende:** ✅ gemessen
 
 ## 1. Ursache der Knicke ✅

@@ -7,6 +7,7 @@ import { LinienMarke } from "./RadarAnsicht.tsx";
 import { kartenbildSvg, UiSymbol } from "./symbole.tsx";
 import { Logo } from "./Logo.tsx";
 import { ALLE_FAHRZEUGTYPEN, FAHRZEUG_NAME, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
+import { useInstanz } from "./instanz.tsx";
 
 function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
   return <section className="einst-gruppe"><h2>{titel}</h2><div className="einst-karte">{children}</div></section>;
@@ -27,6 +28,7 @@ function Auswahl({ wert, werte, onChange, label }: { wert: number; werte: number
 
 export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode; onAnleitung?: () => void }) {
   const e = useEinstellungen();
+  const instanz = useInstanz();
   const [loeschFrage, setLoeschFrage] = useState(false);
   const [geloescht, setGeloescht] = useState<number | null>(null);
   const THEMEN: { id: Thema; name: string; symbol: string }[] = [
@@ -119,8 +121,10 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
 
       <KlappGruppe titel="Über">
         <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan (DELFI über gtfs.de), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>
+        {instanz.impressum && <a className="einst-link" href={instanz.impressum} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Impressum</a>}
+        {instanz.datenschutz && <a className="einst-link" href={instanz.datenschutz} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Datenschutzerklärung</a>}
         <a className="einst-link" href="/quellen.html"><UiSymbol name="info" groesse={18} /> Quellen und Lizenzen</a>
-        <a className="einst-link" href="https://github.com/lukegraphix/nahverkehr-radar" target="_blank" rel="noopener"><UiSymbol name="route" groesse={18} /> Quellcode (AGPL-3.0)</a>
+        <a className="einst-link" href={instanz.quellcode} target="_blank" rel="noopener"><UiSymbol name="route" groesse={18} /> Quellcode (AGPL-3.0)</a>
       </KlappGruppe>
     </div>
   );

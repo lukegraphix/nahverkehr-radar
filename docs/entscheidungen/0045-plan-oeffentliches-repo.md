@@ -1,6 +1,6 @@
 # 0045 – Plan: Öffentliches Repo ohne Betreiberdaten, nachbaubar und mit belegten Quellen
 
-Datum: 2026-12-06 · Kennung: 0045 · Status: **geplant**
+Datum: 2026-12-06 · Kennung: 0045 · Status: **umgesetzt (0047)**
 
 ## Ziel
 Jede Person mit eigenem Server, eigener Domain und eigenem Mail-Zugang kann die App aus dem Repo nachbauen und erweitern. Das Repo enthält keine Angaben über die Server, Domains, Netze, Wege oder Personen einer bestimmten Instanz. Jede fremde Quelle (Daten, Software, Schriften, Grafiken) ist mit Lizenz, Pflichtangabe und Beleg verlinkt.

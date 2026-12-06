@@ -34,7 +34,7 @@ export interface KontoDeps {
 }
 
 const COOKIE = "radar_sitzung";
-const OFFEN = ["/api/status", "/api/auth/", "/api/push/schluessel"];
+const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel"];
 
 declare module "fastify" { interface FastifyRequest { konto: Konto | null } }
 
