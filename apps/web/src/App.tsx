@@ -270,7 +270,7 @@ export function App() {
   // Test-Simulation laufen weiter; sichtbar ist sie nur in der Begleitungsansicht.
   const begleitungsAnsicht = begleitung ? (
     <div>
-      <Begleitung key={begleitung.id} reise={begleitung} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onFigur={setIchZustand}
+      <Begleitung key={begleitung.id} reise={begleitung} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onFigur={setIchZustand} onReiseAendern={(r) => { fahrtMerken(r, null, true); setBegleitung(r); setReise(r); }}
         onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
     </div>
   ) : null;

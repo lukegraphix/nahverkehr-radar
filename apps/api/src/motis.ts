@@ -121,6 +121,16 @@ export class Motis {
     });
   }
 
+  /** Fußweg mit Verlauf (0040): reine Gehverbindung über echte Wege; null = nicht gefunden. */
+  async gehweg(von: { lat: number; lon: number }, nach: { lat: number; lon: number }, zeit: Date): Promise<{ sek: number; meter: number; polyline: string; praezision: number } | null> {
+    const d = await this.hole<{ direct?: { legs: { mode: string; duration: number; distance?: number; legGeometry: { points: string; precision: number } }[] }[] }>("/api/v6/plan", {
+      fromPlace: `${von.lat},${von.lon}`, toPlace: `${nach.lat},${nach.lon}`, time: zeit.toISOString(),
+      directModes: "WALK", transitModes: "WALK", maxDirectTime: 2700, numItineraries: 1, pedestrianProfile: "FOOT",
+    });
+    const l = d.direct?.[0]?.legs?.find((x) => x.mode === "WALK");
+    return l ? { sek: l.duration, meter: Math.round(l.distance ?? 0), polyline: l.legGeometry.points, praezision: l.legGeometry.precision } : null;
+  }
+
   /** Geroutete Gehzeiten (Sekunden) von einem Punkt zu mehreren Zielen; null = nicht erreichbar (max. 30 min). */
   async gehzeiten(von: { lat: number; lon: number }, ziele: { lat: number; lon: number }[]): Promise<(number | null)[]> {
     const d = await this.hole<{ duration?: number }[]>("/api/v1/one-to-many", {

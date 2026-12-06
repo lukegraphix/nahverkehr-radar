@@ -36,7 +36,7 @@ interface Props {
   onFahrzeugStatus?: (s: { anzahl: number; hinweis: string | null }) => void;
   /** Nur lokal gezeichnet (Begleitung), wird nie übertragen. */
   /** Begleitung (0039): Messung für den Genauigkeitskreis; anzeige = Figur (im Fahrzeug auf der Linie); gehZiel = gestrichelte Gehlinie. */
-  eigenePosition?: { lat: number; lon: number; genauigkeitM: number; anzeige?: { lat: number; lon: number }; imFahrzeug?: boolean; gehZiel?: { lat: number; lon: number; name: string } | null } | null;
+  eigenePosition?: { lat: number; lon: number; genauigkeitM: number; anzeige?: { lat: number; lon: number }; imFahrzeug?: boolean; gehZiel?: { lat: number; lon: number; name: string } | null; gehLinie?: [number, number][] | null; fussErsetzt?: number | null } | null;
   /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
   kamera?: { art: "strecke" | "ich"; n: number } | null;
   /** Zustand der eigenen Figur in der Begleitung (laufen/warten/fahrt/ankunft) und Fahrzeugfarbe (0022). */
@@ -170,8 +170,8 @@ export function Karte(p: Props) {
       m.addLayer({ id: "reise-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({ id: "reise", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": ["get", "farbe"], "line-width": 5.5 } });
       m.addLayer({ id: "reise-fuss-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.9 } });
-      m.addLayer({ id: "gehlinie-hg", type: "line", source: "gehlinie", layout: { "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.85 } });
-      m.addLayer({ id: "gehlinie", type: "line", source: "gehlinie", layout: { "line-cap": "round" }, paint: { "line-color": "#2563eb", "line-width": 4, "line-dasharray": [1.2, 1.6] } });
+      m.addLayer({ id: "gehlinie-hg", type: "line", source: "gehlinie", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.9 } });
+      m.addLayer({ id: "gehlinie", type: "line", source: "gehlinie", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#2563eb", "line-width": 5, "line-dasharray": [0.01, 1.8] } });
       m.addLayer({ id: "reise-fuss", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#2563eb", "line-width": 5, "line-dasharray": [0.01, 1.8] } });
       m.addLayer({ id: "fahrt-hg", type: "line", source: "fahrt", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({
@@ -359,9 +359,13 @@ export function Karte(p: Props) {
     wennBereit(() => {
       const e = rueck.current.eigenePosition;
       const z = e?.gehZiel;
-      (m.getSource("gehlinie") as GeoJSONSource | undefined)?.setData(e && z ? { type: "Feature", properties: { name: z.name }, geometry: { type: "LineString", coordinates: [[e.lon, e.lat], [z.lon, z.lat]] } } : LEER);
+      // Nur der echte Fußweg (0040) – keine Luftlinie. Der ersetzte geplante Fußweg wird ausgeblendet, damit es eine Linie bleibt.
+      const l = e?.gehLinie;
+      (m.getSource("gehlinie") as GeoJSONSource | undefined)?.setData(e && z && l && l.length > 1 ? { type: "Feature", properties: { name: z.name }, geometry: { type: "LineString", coordinates: [[e.lon, e.lat], ...l] } } : LEER);
+      const weg = e?.fussErsetzt ?? -1;
+      for (const id of ["reise-fuss", "reise-fuss-hg"]) if (m.getLayer(id)) m.setFilter(id, ["all", ["==", ["get", "art"], "fuss"], ["!=", ["get", "i"], weg]]);
     });
-  }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.gehZiel?.lat, p.eigenePosition?.gehZiel?.lon]);
+  }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.gehZiel?.lat, p.eigenePosition?.gehZiel?.lon, p.eigenePosition?.gehLinie, p.eigenePosition?.fussErsetzt]);
   useEffect(() => { if (p.ichZustand) ichMarker.current?.f.zustand(p.ichZustand.zustand, p.ichZustand.farbe); }, [p.ichZustand?.zustand, p.ichZustand?.farbe]);
   useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
 
@@ -465,7 +469,7 @@ export function Karte(p: Props) {
         const ersatz: [number, number][] = a.art === "fuss" ? [[a.von.lon, a.von.lat], [a.nach.lon, a.nach.lat]] : [[a.einstieg.lon, a.einstieg.lat], [a.ausstieg.lon, a.ausstieg.lat]];
         const coords = pts.length > 1 ? pts : ersatz;
         coords.forEach((c) => b.extend(c));
-        return { type: "Feature", properties: { art: a.art, farbe: a.art === "fahrt" ? VM_FARBE[a.verkehrsmittel] : "#475569" }, geometry: { type: "LineString", coordinates: coords } };
+        return { type: "Feature", properties: { art: a.art, i: r.abschnitte.indexOf(a), farbe: a.art === "fahrt" ? VM_FARBE[a.verkehrsmittel] : "#475569" }, geometry: { type: "LineString", coordinates: coords } };
       });
       (m.getSource("reise") as GeoJSONSource).setData({ type: "FeatureCollection", features });
       // Steige: Einstieg der ersten Fahrt, jeder Umstieg, Ausstieg der letzten Fahrt

@@ -51,6 +51,9 @@ export function fahrzeuge(bbox: [number, number, number, number], zoom: number, 
 }
 
 /** Genaue Position nur im Body an den eigenen Router (geroutete Gehzeit), nie in der URL. */
+/** Echter Fußweg zum Einstieg mit Verlauf + Gehzeiten zu Alternativ-Halten (0040). */
+export const gehwegHolen = (von: { lat: number; lon: number }, nach: { lat: number; lon: number }, vergleich: { lat: number; lon: number }[], signal?: AbortSignal) =>
+  hole<{ weg: { gehMin: number; distanzM: number; polyline: string; praezision: number } | null; vergleich: (number | null)[] }>("/api/gehweg", signal, { method: "POST", body: JSON.stringify({ von, nach, ...(vergleich.length ? { vergleich } : {}) }) });
 export const fusswege = (von: { lat: number; lon: number }, halte: string[], signal?: AbortSignal) =>
   hole<{ wege: { haltId: string; gehMin: number | null }[] }>("/api/fusswege", signal, { method: "POST", body: JSON.stringify({ von, halte }) });
 

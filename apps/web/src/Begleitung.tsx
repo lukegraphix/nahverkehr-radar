@@ -2,7 +2,8 @@
  * Reisebegleitung im Vordergrund (Paket 4): Phase, nächste Aktion, Losgehzeit, Richtungsprüfung und Push.
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
-import { fahrtMitFreund, standortFreigeben } from "./api.ts";
+import { kartenZeigen } from "./kartenfokus.ts";
+import { fahrtMitFreund, gehwegHolen, mitFahrt, standortFreigeben } from "./api.ts";
 import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -49,7 +50,8 @@ const PHASE_TEXT = { fussweg: "Fußweg zum Einstieg", warten: "Warten am Halt", 
 export interface LiveMeldung { schritt: LiveSchritt | null; erinnerungUm: string | null; erinnerungStatus: string | null }
 
 /** Was die Karte zeigt (0039): echte Messung (Genauigkeitskreis), Figur-Position (im Fahrzeug auf die Linie gezogen) und Gehziel. */
-export interface KartenPosition { lat: number; lon: number; genauigkeitM: number; anzeige: { lat: number; lon: number }; imFahrzeug: boolean; gehZiel: { lat: number; lon: number; name: string } | null }
+export interface KartenPosition { lat: number; lon: number; genauigkeitM: number; anzeige: { lat: number; lon: number }; imFahrzeug: boolean; gehZiel: { lat: number; lon: number; name: string } | null;
+  /** echter Fußweg ab der Position (0040) und welcher geplante Fußweg dafür ausgeblendet wird */ gehLinie?: [number, number][] | null; fussErsetzt?: number | null }
 /** Nächster Punkt auf einer Linie (für die Anzeige im Fahrzeug). */
 function aufLinie(linie: LonLat[], p: LonLat): { punkt: LonLat; abstandM: number } {
   let best = { punkt: p, abstandM: Infinity };
@@ -66,12 +68,14 @@ function aufLinie(linie: LonLat[], p: LonLat): { punkt: LonLat; abstandM: number
   return best;
 }
 
-export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive, onFigur }: {
+export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive, onFigur, onReiseAendern }: {
   reise: Reise; onBeenden: () => void; onAlternative: (von: { lat: number; lon: number }) => void;
   onPosition?: (p: KartenPosition | null) => void;
   onLive?: (l: LiveMeldung) => void;
   /** Zustand der Positionsfigur auf der Karte (0022). */
   onFigur?: (z: { zustand: Zustand; farbe?: string }) => void;
+  /** Einstieg gewechselt (0040): neue Reise mit gleicher ID */
+  onReiseAendern?: (r: Reise) => void;
 }) {
   const [jetzt, setJetzt] = useState(Date.now());
   const [messungen, setMessungen] = useState<Messung[]>([]);
@@ -221,17 +225,92 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const z: Zustand = imFahrzeug ? "fahrt" : nichtImFahrzeug ? "laufen" : phase === "warten" ? "warten" : phase === "beendet" ? "ankunft" : "laufen";
     onFigur?.({ zustand: z, farbe: aktFahrt ? VM_FARBE[aktFahrt.verkehrsmittel] : undefined });
   }, [phase, index, imFahrzeug, nichtImFahrzeug]);
-  // Karte: Messung, Anzeige (im Fahrzeug auf der Linie) und Gehziel (nächster Einstieg, solange man hinläuft)
+  // ---------- Weg zum Einstieg (0040): echter Fußweg statt Luftlinie, nur eine Gehlinie, besserer Einstieg ----------
+  const naechsteFahrt = ((phase === "fahrt" ? aktFahrt : (reise.abschnitte.slice(index).find((a) => a.art === "fahrt") as Fahrt | undefined)) ?? null);
+  const kFahrt = naechsteFahrt ? reise.abschnitte.indexOf(naechsteFahrt) : -1;
+  const geplanterFuss = kFahrt > 0 && reise.abschnitte[kFahrt - 1]?.art === "fuss" ? kFahrt - 1 : -1;
+  const zuFuss = phase === "fussweg" || phase === "warten" || phase === "umstieg" || nichtImFahrzeug;
+  const zielEin = zuFuss && naechsteFahrt ? naechsteFahrt.einstieg : null;
+  const nahAmZiel = zielEin && letzteM ? Math.hypot((letzteM.lon - zielEin.lon) * 69_800, (letzteM.lat - zielEin.lat) * 110_540) < 25 : true;
+  // Auf dem geplanten Fußweg? Dann bleibt er die einzige Linie; sonst echter Weg ab der eigenen Position
+  const planFussLinie = useMemo(() => { const a = geplanterFuss >= 0 ? reise.abschnitte[geplanterFuss] : null; return a && a.art === "fuss" ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : []; }, [reise, geplanterFuss]);
+  const abseits = Boolean(zielEin && letzteM && !nahAmZiel && (planFussLinie.length < 2 || aufLinie(planFussLinie, [letzteM.lon, letzteM.lat]).abstandM > 35 || nichtImFahrzeug));
+  // Später zusteigen: Halte derselben Fahrt, deren Abfahrt noch erreichbar ist (bis 2 km Luftlinie)
+  const kandidaten = useMemo(() => {
+    if (!naechsteFahrt || !letzteM) return [];
+    const ab = (z: { abfahrt?: string | null; zeit: string | null }) => z.abfahrt ?? z.zeit;
+    return naechsteFahrt.zwischenhalte.filter((z) => z.haltId && ab(z) && Date.parse(ab(z)!) > Date.now() + 2 * 60_000
+      && Math.hypot((letzteM.lon - z.lon) * 69_800, (letzteM.lat - z.lat) * 110_540) < 2000).slice(0, 8);
+  }, [naechsteFahrt, Boolean(letzteM), Math.round((letzteM?.lat ?? 0) * 500), Math.round((letzteM?.lon ?? 0) * 500)]);
+  const [gehweg, setGehweg] = useState<{ ziel: string; pos: [number, number]; zeit: number; linie: LonLat[]; gehMin: number; vergleich: (number | null)[]; kand: typeof kandidaten } | null>(null);
+  useEffect(() => {
+    if (!zielEin || !letzteM || nahAmZiel || (!abseits && !kandidaten.length) || letzteM.genauigkeitM > 150) return;
+    const zielKey = `${zielEin.lat},${zielEin.lon}`;
+    const g = gehweg;
+    const bewegt = g ? Math.hypot((letzteM.lon - g.pos[0]) * 69_800, (letzteM.lat - g.pos[1]) * 110_540) : Infinity;
+    if (g && g.ziel === zielKey && bewegt < 30 && Date.now() - g.zeit < 90_000) return;
+    const ac = new AbortController();
+    const pos: [number, number] = [letzteM.lon, letzteM.lat];
+    gehwegHolen({ lat: letzteM.lat, lon: letzteM.lon }, { lat: zielEin.lat, lon: zielEin.lon }, kandidaten.map((k) => ({ lat: k.lat, lon: k.lon })), ac.signal)
+      .then((r) => setGehweg({ ziel: zielKey, pos, zeit: Date.now(), linie: r.weg ? dekodiere(r.weg.polyline, r.weg.praezision) : [], gehMin: r.weg?.gehMin ?? gehMin ?? 0, vergleich: r.vergleich, kand: kandidaten }))
+      .catch(() => {});
+    return () => ac.abort();
+  }, [letzteM, zielEin?.lat, zielEin?.lon, abseits, kandidaten.length, nahAmZiel]);
+  // Nach einem Einstiegswechsel (neue Reise) gilt das alte Fußweg-Ergebnis nicht mehr
+  const reiseSchluessel = reise.abschnitte.map((a) => (a.art === "fahrt" ? `${a.fahrtId}@${a.einstieg.haltId}` : "f")).join("|");
+  useEffect(() => { setGehweg(null); }, [reiseSchluessel]);
+  // Besserer Einstieg: kürzerer Fußweg (≥ 2 min) oder der geplante ist nicht mehr zu schaffen
+  const besser = useMemo(() => {
+    if (!gehweg || !naechsteFahrt || !gehweg.kand.length || gehweg.ziel !== `${naechsteFahrt.einstieg.lat},${naechsteFahrt.einstieg.lon}`) return null;
+    const jetztMs = Date.now();
+    const abPlan = Date.parse(naechsteFahrt.einstieg.zeit.erwartet ?? naechsteFahrt.einstieg.zeit.geplant);
+    const puffer0 = (abPlan - jetztMs) / 60_000 - gehweg.gehMin - zugangMin;
+    let best: { k: (typeof gehweg.kand)[number]; geh: number; puffer: number } | null = null;
+    gehweg.kand.forEach((k, i) => {
+      const geh = gehweg.vergleich[i]; if (geh === null || geh === undefined || k.haltId === naechsteFahrt.einstieg.haltId) return;
+      const puffer = (Date.parse((k.abfahrt ?? k.zeit)!) - jetztMs) / 60_000 - geh - zugangMin;
+      if (puffer < 1) return;
+      if (!(geh <= gehweg.gehMin - 2 || puffer0 < 0)) return;
+      if (!best || geh < best.geh) best = { k, geh, puffer };
+    });
+    return best as { k: (typeof gehweg.kand)[number]; geh: number; puffer: number } | null;
+  }, [gehweg, naechsteFahrt, zugangMin, Math.floor(jetzt / 30_000)]);
+  const [wechselt, setWechselt] = useState(false);
+  const [wechselFehler, setWechselFehler] = useState<string | null>(null);
+  async function einstiegWechseln() {
+    if (!besser || !naechsteFahrt || !letzteM || kFahrt < 0) return;
+    setWechselt(true); setWechselFehler(null);
+    try {
+      const [mf, gw] = await Promise.all([
+        mitFahrt({ fahrtId: naechsteFahrt.fahrtId, einstiegHaltId: besser.k.haltId!, ausstiegHaltId: naechsteFahrt.ausstieg.haltId }),
+        gehwegHolen({ lat: letzteM.lat, lon: letzteM.lon }, { lat: besser.k.lat, lon: besser.k.lon }, []),
+      ]);
+      const neueFahrt = mf.reisen[0]?.abschnitte.find((a) => a.art === "fahrt") as Fahrt | undefined;
+      if (!neueFahrt) throw new Error("Diese Fahrt ist dort nicht mehr erreichbar");
+      const start = new Date().toISOString();
+      const dauer = gw.weg?.gehMin ?? besser.geh;
+      const fuss: Reise["abschnitte"][number] = {
+        art: "fuss", von: { name: "Mein Standort", lat: letzteM.lat, lon: letzteM.lon }, nach: { name: neueFahrt.einstieg.name, lat: neueFahrt.einstieg.lat, lon: neueFahrt.einstieg.lon },
+        start, ende: new Date(Date.now() + dauer * 60_000).toISOString(), dauerMin: dauer, distanzM: gw.weg?.distanzM ?? 0,
+        verlauf: { polyline: gw.weg?.polyline ?? "", praezision: gw.weg?.praezision ?? 6 }, anweisungen: [],
+      };
+      const von = geplanterFuss >= 0 ? geplanterFuss : kFahrt;
+      const eingefuegt = geplanterFuss >= 0 ? 0 : 1;
+      const abschnitte = [...reise.abschnitte.slice(0, von), fuss, neueFahrt, ...reise.abschnitte.slice(kFahrt + 1)];
+      onReiseAendern?.({ ...reise, abschnitte, umstiegsbewertung: reise.umstiegsbewertung.map((u) => (u.nachAbschnitt >= kFahrt ? { ...u, nachAbschnitt: u.nachAbschnitt + eingefuegt } : u)) });
+    } catch (e) { setWechselFehler((e as Error).message); }
+    finally { setWechselt(false); }
+  }
+
+  // Karte: Messung, Anzeige (im Fahrzeug auf der Linie), echter Fußweg zum Einstieg (ersetzt den geplanten, wenn man davon abweicht)
   useEffect(() => {
     if (!letzteM) { onPosition?.(null); return; }
-    const naechsteFahrt = (phase === "fahrt" ? aktFahrt : (reise.abschnitte.slice(index).find((a) => a.art === "fahrt") as Fahrt | undefined)) ?? null;
-    const zuFuss = phase === "fussweg" || phase === "warten" || phase === "umstieg" || nichtImFahrzeug;
-    const ziel = zuFuss && naechsteFahrt ? naechsteFahrt.einstieg : null;
-    const nahAmZiel = ziel ? Math.hypot((letzteM.lon - ziel.lon) * 69_800, (letzteM.lat - ziel.lat) * 110_540) < 25 : true;
     const anzeige = imFahrzeug && aufStrecke && aufStrecke.abstandM <= 250 ? { lon: aufStrecke.punkt[0], lat: aufStrecke.punkt[1] } : { lat: letzteM.lat, lon: letzteM.lon };
+    const linie = abseits && gehweg && gehweg.ziel === (zielEin ? `${zielEin.lat},${zielEin.lon}` : "") && gehweg.linie.length > 1 ? gehweg.linie : null;
     onPosition?.({ lat: letzteM.lat, lon: letzteM.lon, genauigkeitM: letzteM.genauigkeitM, anzeige, imFahrzeug,
-      gehZiel: ziel && !nahAmZiel ? { lat: ziel.lat, lon: ziel.lon, name: ziel.name } : null });
-  }, [letzteM, phase, index, imFahrzeug, nichtImFahrzeug]);
+      gehZiel: zielEin && !nahAmZiel && abseits ? { lat: zielEin.lat, lon: zielEin.lon, name: zielEin.name } : null,
+      gehLinie: linie, fussErsetzt: linie && geplanterFuss >= 0 ? geplanterFuss : null });
+  }, [letzteM, phase, index, imFahrzeug, nichtImFahrzeug, gehweg, abseits, nahAmZiel]);
   useEffect(() => () => { onFigur?.({ zustand: "frei" }); simulationStoppen(); }, []);
   // Angekommen: Simulation endet, Begleitung schließt sich nach 2 Minuten von selbst (0037)
   const [autoEnde, setAutoEnde] = useState<number | null>(null);
@@ -471,6 +550,15 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         </div>
       )}
 
+      {besser && naechsteFahrt && (
+        <div className="hinweis besser-einstieg" role="status">
+          <strong>🚏 {gehweg && besser.geh <= gehweg.gehMin - 2 ? "Kürzer zu Fuß" : "So schaffst du es noch"}: in {besser.k.name} zusteigen</strong>
+          <span className="klein">{besser.geh} min zu Fuß{gehweg ? ` statt ${gehweg.gehMin} min` : ""} · die {naechsteFahrt.linie} fährt dort um {uhrzeit((besser.k.abfahrt ?? besser.k.zeit)!)} ab · {Math.floor(besser.puffer)} min Puffer</span>
+          <span className="fr-knoepfe"><button className="knopf" disabled={wechselt} onClick={() => void einstiegWechseln()}>{wechselt ? "Wird umgeplant …" : "Dort einsteigen"}</button>
+            <button className="knopf" onClick={() => kartenZeigen(besser.k.lat, besser.k.lon, besser.k.name)}>Auf der Karte</button></span>
+          {wechselFehler && <span className="klein warn">{wechselFehler}</span>}
+        </div>
+      )}
       <div className={`phase-karte phase-${phase}`} role="status" aria-live="polite">
         <span className="phase-name">{PHASE_TEXT[phase]}</span>
         {phase === "fussweg" && (

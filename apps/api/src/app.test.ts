@@ -33,6 +33,7 @@ function app(opts: { stand?: AktiverStand | null; motis?: Partial<Motis>; jetzt?
     orte: async () => [{ type: "STOP", id: "de_S2", name: "Testhausen Bahnhof", lat: 51.2, lon: 11.98, modes: ["BUS"] }],
     fahrzeuge: async () => [],
     gehzeiten: async (_v: unknown, z: unknown[]) => z.map((_, i) => (i === 0 ? 425 : null)),
+    gehweg: async () => ({ sek: 610, meter: 780, polyline: "_p~iF~ps|U_ulLnnqC", praezision: 5 }),
     ...opts.motis,
   } as unknown as Motis;
   const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: Boolean(opts.log), ...(opts.log ? { logStream: new Writable({ write(c, _e, cb) { opts.log!.push(String(c)); cb(); } }) } : {}), jetzt: () => new Date(opts.jetzt ?? "2026-12-07T07:00:00Z") });
@@ -165,6 +166,17 @@ describe("Paket 3: Orte, Reisen, Fahrzeuge", () => {
     const ok = await a.inject({ method: "POST", url: "/api/reisen/suche", payload: { von: { lat: 51.2, lon: 11.97 }, nach: { haltId: "de_S2" } } });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().fussweg).toEqual({ dauerMin: 12, distanzM: 900 });
+  });
+  it("gehweg (0040): echter Fußweg mit Verlauf und Gehzeiten zu Alternativen, Grenzen", async () => {
+    const { a } = app();
+    const r = await a.inject({ method: "POST", url: "/api/gehweg", payload: { von: { lat: 51.2, lon: 11.97 }, nach: { lat: 51.205, lon: 11.98 }, vergleich: [{ lat: 51.21, lon: 11.99 }, { lat: 51.22, lon: 11.99 }] } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ weg: { gehMin: 11, distanzM: 780, praezision: 5 }, vergleich: [8, null] });
+    expect(r.headers["cache-control"]).toBe("no-store");
+    expect((await a.inject({ method: "POST", url: "/api/gehweg", payload: { von: { lat: 51.2, lon: 11.97 }, nach: { lat: 51.4, lon: 11.97 } } })).statusCode).toBe(400); // > 3,5 km
+    expect((await a.inject({ method: "POST", url: "/api/gehweg", payload: { von: { lat: 51.2, lon: 11.97 }, nach: { lat: 51.2, lon: 11.97 }, vergleich: Array.from({ length: 9 }, () => ({ lat: 51.2, lon: 11.97 })) } })).statusCode).toBe(400);
+    const { a: b } = app({ motis: { gehweg: async () => { throw new RouterFehler("weg"); } } });
+    expect((await b.inject({ method: "POST", url: "/api/gehweg", payload: { von: { lat: 51.2, lon: 11.97 }, nach: { lat: 51.205, lon: 11.98 } } })).statusCode).toBe(503);
   });
   it("fahrzeuge: zu große Fläche abgelehnt, sonst Fahrplanposition", async () => {
     const { a } = app();

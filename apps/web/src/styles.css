@@ -1127,3 +1127,6 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .mf-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .mf-teilen { display: flex; gap: 0.4rem; align-items: center; }
 .fr-knoepfe .primaer, .fr-zeile .primaer { width: auto; padding: 0.55rem 1rem; }
+.reise-zugang { display: block; color: var(--leise); }
+.reise-weniger { display: inline-block; margin-top: 0.25rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, #16a34a 16%, transparent); color: #16a34a; font-size: 0.78rem; font-weight: 700; }
+.besser-einstieg { display: grid; gap: 0.3rem; border-left: 4px solid #16a34a; }

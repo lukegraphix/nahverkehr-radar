@@ -7,7 +7,7 @@ import {
   type OffiziellerHinweis, type OrteAntwort, type Quellenstatus, type Reise, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
 } from "@radar/contracts";
 import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
-import { dekodieren } from "./geometrie.ts";
+import { dekodieren, meter } from "./geometrie.ts";
 import { steigHinweis } from "./steigseite.ts";
 import { abgleichen, dbfStationsName, ersatzverkehrHinweise, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
@@ -85,6 +85,7 @@ const FahrzeugQuery = z.object({
 });
 
 const Koordinate = z.object({ lat: z.number().min(47).max(55.5), lon: z.number().min(5.5).max(15.5) }).strict();
+const GehwegBody = z.object({ von: Koordinate, nach: Koordinate, vergleich: z.array(Koordinate).max(8).optional() }).strict();
 const FusswegBody = z.object({ von: Koordinate, halte: z.array(z.string().min(1).max(64)).min(1).max(40) }).strict();
 const WacheBody = z.object({
   fahrtId: z.string().min(1).max(128), haltId: z.string().min(1).max(64), haltName: z.string().min(1).max(200), linie: z.string().max(40),
@@ -498,6 +499,31 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
       return { vertrag: VERTRAGSVERSION, wege: halte.map((h, i) => ({ haltId: h.id, gehMin: dauern[i] === null ? null : Math.ceil(dauern[i]! / 60) })) };
     } catch (e) {
       if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Fußwege derzeit nicht berechenbar"));
+      throw e;
+    }
+  });
+
+  // Echter Fußweg zum Einstieg (0040): Verlauf über Straßen/Wege bis zum Steig, dazu Gehzeiten zu Alternativ-Halten
+  const gehwegZaehler = new Map<string, { n: number; bis: number }>();
+  app.post("/api/gehweg", { logLevel: "warn" }, async (req, reply) => {
+    const p = GehwegBody.safeParse(req.body);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
+    const { von, nach } = p.data;
+    if (meter([von.lon, von.lat], [nach.lon, nach.lat]) > 3500) return reply.code(400).send(fehler("ungueltige_anfrage", "Ziel zu weit für einen Fußweg"));
+    const t = Date.now(), z0 = gehwegZaehler.get(req.ip);
+    if (z0 && z0.bis > t && z0.n >= 40) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Fußweg-Anfragen"));
+    gehwegZaehler.set(req.ip, z0 && z0.bis > t ? { n: z0.n + 1, bis: z0.bis } : { n: 1, bis: t + 60_000 });
+    if (gehwegZaehler.size > 5000) gehwegZaehler.clear();
+    try {
+      const [w, vergleich] = await Promise.all([
+        d.motis.gehweg(von, nach, jetzt()),
+        p.data.vergleich?.length ? d.motis.gehzeiten(von, p.data.vergleich) : Promise.resolve([] as (number | null)[]),
+      ]);
+      reply.header("cache-control", "no-store");
+      return { vertrag: VERTRAGSVERSION, weg: w ? { gehMin: Math.max(1, Math.ceil(w.sek / 60)), distanzM: w.meter, polyline: w.polyline, praezision: w.praezision } : null,
+        vergleich: vergleich.map((x) => (x === null ? null : Math.max(1, Math.ceil(x / 60)))) };
+    } catch (e) {
+      if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Fußweg derzeit nicht berechenbar"));
       throw e;
     }
   });

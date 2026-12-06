@@ -134,7 +134,11 @@ const BEWERTUNG: Record<Reise["bewertung"], { text: string; klasse: string }> = 
   nicht_erreichbar: { text: "Anschluss nicht erreichbar", klasse: "gefahr" },
 };
 
-function ReiseKarte({ r, aktiv, onWahl, meldungen }: { r: Reise; aktiv: boolean; onWahl: () => void; meldungen: Record<string, MeldungKurz> }) {
+/** Weg bis zum ersten Einstieg (Minuten) – für „weniger laufen“ (0040). */
+const zugangsweg = (r: Reise) => (r.abschnitte[0]?.art === "fuss" ? r.abschnitte[0].dauerMin : 0);
+const ersterHalt = (r: Reise) => r.abschnitte.find((a) => a.art === "fahrt");
+
+function ReiseKarte({ r, aktiv, onWahl, meldungen, wenigerLaufen }: { r: Reise; aktiv: boolean; onWahl: () => void; meldungen: Record<string, MeldungKurz>; wenigerLaufen?: string | null }) {
   const fahrten = r.abschnitte.filter((a) => a.art === "fahrt");
   const offiziell = fahrten.flatMap((a) => a.hinweise ?? []);
   const fahrgast = fahrten.map((a) => meldungen[a.fahrtId]).find(Boolean);
@@ -144,6 +148,8 @@ function ReiseKarte({ r, aktiv, onWahl, meldungen }: { r: Reise; aktiv: boolean;
       <button className={`reise-karte${aktiv ? " aktiv" : ""}`} onClick={onWahl}
         aria-label={`Ab ${uhrzeit(r.start)}, an ${uhrzeit(r.ende)}, ${r.dauerMin} Minuten, ${r.umstiege} Umstiege, ${b.text}`}>
         <span className="reise-zeit"><strong>{uhrzeit(r.start)} – {uhrzeit(r.ende)}</strong><span className="klein">{r.dauerMin} min · {r.umstiege} Umst. · {r.fussMin} min zu Fuß</span></span>
+        {(() => { const f = ersterHalt(r); return f && f.art === "fahrt" ? <span className="klein reise-zugang">🚶 {zugangsweg(r)} min bis {f.einstieg.name}</span> : null; })()}
+        {wenigerLaufen && <span className="reise-weniger">{wenigerLaufen}</span>}
         <span className="zeitleiste" aria-hidden>
           {r.abschnitte.map((a, i) => {
             const dauer = a.art === "fuss" ? a.dauerMin : Math.max(1, (Date.parse(a.ausstieg.zeit.geplant) - Date.parse(a.einstieg.zeit.geplant)) / 60_000);
@@ -311,7 +317,16 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
           {antwort.fussweg && <p className="hinweis info"><VmSymbol vm="fuss" groesse={18} /> Zu Fuß: {antwort.fussweg.dauerMin} min ({(antwort.fussweg.distanzM / 1000).toFixed(1)} km)</p>}
           {antwort.reisen.length === 0 && <p className="leer">Keine Verbindung gefunden.</p>}
           <ul className="reisen">
-            {antwort.reisen.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} meldungen={meldungen} onWahl={() => { setGewaehlt(r.id); onReise(r); }} />)}
+            {(() => {
+              // Weniger laufen (0040): Verbindung mit deutlich kürzerem Weg zur Haltestelle, die kaum später ankommt
+              const l = antwort.reisen;
+              const erste = l[0];
+              const frueh = Math.min(...l.map((x) => Date.parse(x.ende)));
+              const kandidat = l.length > 1 ? [...l].sort((a, b) => zugangsweg(a) - zugangsweg(b) || Date.parse(a.ende) - Date.parse(b.ende))[0] : null;
+              const hinweis = kandidat && erste && kandidat.id !== erste.id && zugangsweg(kandidat) <= zugangsweg(erste) - 4 && Date.parse(kandidat.ende) - frueh <= 10 * 60_000
+                ? `Weniger laufen: ${zugangsweg(kandidat)} statt ${zugangsweg(erste)} min bis zur Haltestelle${Date.parse(kandidat.ende) > frueh ? `, ${Math.round((Date.parse(kandidat.ende) - frueh) / 60_000)} min später da` : ""}` : null;
+              return l.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} meldungen={meldungen} wenigerLaufen={r.id === kandidat?.id ? hinweis : null} onWahl={() => { setGewaehlt(r.id); onReise(r); }} />);
+            })()}
           </ul>
           {gemerkt && (
             <div className="hinweis warnung">

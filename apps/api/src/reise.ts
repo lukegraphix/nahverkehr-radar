@@ -135,7 +135,8 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
         haltId: l.to.parentId ?? l.to.stopId ?? "", name: anzeigeName(l.to.name), lat: l.to.lat, lon: l.to.lon,
         steig: l.to.track ?? steig(l.to.stopId ?? ""), zeit: zeitwert(l.scheduledEndTime, l.endTime, echt, jetzt),
       },
-      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: anzeigeName(p.name), lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null })),
+      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: anzeigeName(p.name), lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null,
+        haltId: p.parentId ?? p.stopId ?? "", abfahrt: p.departure ?? p.scheduledDeparture ?? p.arrival ?? p.scheduledArrival ?? null })),
       ausfall: Boolean(l.cancelled),
       verlauf: { polyline: bereinigt.polyline, praezision: l.legGeometry.precision, herkunft: geroutet ? "geroutet" : "schematisch" },
     };

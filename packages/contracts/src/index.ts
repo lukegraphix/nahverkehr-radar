@@ -234,7 +234,8 @@ export interface Fahrtabschnitt {
   betreiber: string;
   einstieg: { haltId: string; name: string; lat: number; lon: number; steig: string | null; zeit: Zeitwert };
   ausstieg: { haltId: string; name: string; lat: number; lon: number; steig: string | null; zeit: Zeitwert };
-  zwischenhalte: { name: string; lat: number; lon: number; zeit: string | null }[];
+  /** haltId/abfahrt ab 0040 (für „früher/später zusteigen“); ältere gespeicherte Reisen haben sie nicht. */
+  zwischenhalte: { name: string; lat: number; lon: number; zeit: string | null; haltId?: string; abfahrt?: string | null }[];
   ausfall: boolean;
   verlauf: { polyline: string; praezision: number; herkunft: "geroutet" | "schematisch" };
   /** Offizielle Hinweise zum Zug am Einstieg (DBF, ≤ 3 h vor Abfahrt). */
