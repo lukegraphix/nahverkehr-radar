@@ -32,8 +32,16 @@ export function ostersonntag(jahr: number): Date {
 }
 
 const md = (d: Date) => (d.getMonth() + 1) * 100 + d.getDate();
-/** Alle Saisons, die an diesem Tag gelten (Jahreszeit + ggf. Fest). */
+/** Admin-Testmodus: Saison simulieren (null = echt). Wird beim Start gesetzt (0035). */
+let saisonSimulation: SaisonId[] | null = null;
+export function saisonSimulieren(s: SaisonId[] | null) { saisonSimulation = s; }
+export const saisonSimuliert = () => saisonSimulation;
+/** Alle Saisons, die an diesem Tag gelten (Jahreszeit + ggf. Fest). Im Testmodus ggf. simuliert. */
 export function saisonsAm(d: Date): SaisonId[] {
+  if (saisonSimulation) return [...saisonSimulation];
+  return saisonsEcht(d);
+}
+export function saisonsEcht(d: Date): SaisonId[] {
   const x = md(d);
   const aus: SaisonId[] = [];
   if (x >= 1124 || x <= 106) aus.push("weihnachten");

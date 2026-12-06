@@ -1016,3 +1016,4 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .figur.fz-warten .f-beine-sitz { display: inline; transform: translateY(1.5px); }
 .kiez-buehne .kz-katze { bottom: 20% !important; width: 6.5% !important; z-index: 3; }
 .kiez-schneeball { position: absolute; width: 2.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #e2e8f0); border: 1px solid #94a3b8; z-index: 7; pointer-events: none; }
+.einst-zeile-block { display: grid; gap: 0.5rem; justify-content: stretch; }

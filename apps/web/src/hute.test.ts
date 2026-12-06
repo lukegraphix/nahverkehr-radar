@@ -249,6 +249,18 @@ describe("Abhängigkeiten und Szenen-Details (0034)", () => {
     const k = { saisons: ["winter" as const], ortsMerkmale: [], heimat: null };
     expect(kiezSzene({}, k, false, { ort: "land" })).toContain('to="-360"');
     const ostsee = kiezSzene({}, k, false, { ort: "ostsee" });
-    expect(ostsee).toContain("kz-moewe"); expect(ostsee).toContain('to="60 0"');
+    expect(ostsee).toContain('attributeName="d"'); // Wellen heben und senken sich
+    expect(ostsee).toMatch(/type="rotate" values="0;30;/); // Möwenflügel schlagen
+    expect(kiezSzene({}, k, false, { ort: "stadt" })).toContain("stroke-dashoffset"); // Böen zeichnen sich
+  });
+});
+
+import { saisonSimulieren, saisonsAm as saisonsAm2 } from "./wirtschaft.ts";
+describe("Saison simulieren (0035)", () => {
+  it("Simulation überschreibt die echten Saisons, null stellt zurück", () => {
+    saisonSimulieren(["halloween", "herbst"]);
+    expect(saisonsAm2(new Date(2026, 11, 6))).toEqual(["halloween", "herbst"]);
+    saisonSimulieren(null);
+    expect(saisonsAm2(new Date(2026, 11, 6))).toEqual(["weihnachten", "winter"]);
   });
 });

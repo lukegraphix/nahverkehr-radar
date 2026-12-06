@@ -305,19 +305,63 @@ const SCHATTEN: Record<string, string> = {
 /** Teile, die vorne stehen (vor der Laufbahn der Figur) – alles andere ist Hintergrund. */
 const VORNE = new Set(["kiez.blumen", "kiez.fahrrad", "kiez.seil", "kiez.matte", "kiez.ball", "kiez.stand", "kiez.brunnen", "kiez.schneemann", "kiez.kuerbis", "kiez.ostereier", "kiez.hase", "kiez.huhn"]);
 
+// ---------- Naturanimationen (0035): Möwen mit Flügelschlag, Böen mit Wirbel, Wellen mit Schaum ----------
+/** Möwen: Flügel heben/senken sich um den Körper (Wechsel aus Schlagen und Gleiten), Flug quer über den Himmel. */
+function moewenSvg(): string {
+  return [[0, 46, 16, 0.95, 1.5], [-6, 30, 21, 0.75, 1.8], [-11, 58, 26, 1.1, 1.6]].map(([v, y, d, g, f]) => {
+    const fl = (seite: 1 | -1) => `<g><path d="M0 0 Q${-3 * seite} -2.6 ${-7.5 * seite} -0.8 Q${-4.2 * seite} -0.2 0 0.8 Z" fill="#f8fafc" stroke="#1f2937" stroke-width=".45" stroke-linejoin="round"/><path d="M${-6.2 * seite} -0.9 L${-7.5 * seite} -0.8" stroke="#1f2937" stroke-width=".9" stroke-linecap="round"/>
+      <animateTransform attributeName="transform" type="rotate" values="0;${30 * seite};${-16 * seite};${22 * seite};${-10 * seite};0;0" keyTimes="0;.12;.24;.36;.48;.6;1" dur="${f}s" repeatCount="indefinite"/></g>`;
+    return `<g><g transform="scale(${g})">${fl(1)}${fl(-1)}<path d="M-2 0.2 Q0 -1.1 2.6 0.1 Q0.4 1.2 -2 0.2 Z" fill="#f8fafc" stroke="#1f2937" stroke-width=".45"/><path d="M2.5 0 l1.1 .2 l-1.1 .3 Z" fill="#f59e0b"/></g>
+      <animateTransform attributeName="transform" type="translate" values="-20 ${y}; 100 ${y! - 7}; 220 ${y! + 3}; 300 ${y! - 4}; 380 ${y}" dur="${d}s" begin="${v}s" repeatCount="indefinite"/></g>`;
+  }).join("");
+}
+/** Windböen: Linie zeichnet sich und wandert; am rechten Ende dreht sich ein Wirbel gegenläufig ein und blendet aus. */
+function boeenSvg(nacht: boolean): string {
+  const farbe = nacht ? "#c7d2fe" : "#ffffff";
+  return [[66, 0, 1], [90, 0.5, 0.8], [76, 1.0, 0.9]].map(([y, v, g]) => `<g opacity="0">
+      <animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;.5;.56;.8;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="translate" values="-90 0;-90 0;250 0;250 0" keyTimes="0;.5;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
+      <g transform="translate(0 ${y}) scale(${g})">
+        <path d="M0 0 C14 -6 26 4 40 -1 S62 -5 74 -2" stroke="${farbe}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-dasharray="80 120" stroke-dashoffset="80">
+          <animate attributeName="stroke-dashoffset" values="80;80;0;-60;-60" keyTimes="0;.5;.66;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></path>
+        <path d="M8 6 C18 2 28 8 40 5" stroke="${farbe}" stroke-width="1" fill="none" stroke-linecap="round" opacity=".6" stroke-dasharray="36 80" stroke-dashoffset="36">
+          <animate attributeName="stroke-dashoffset" values="36;36;0;-40;-40" keyTimes="0;.52;.68;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></path>
+        <g transform="translate(74 -2)"><path d="M0 0 C4 -1 6 -5 3 -7 C0 -8.5 -3 -6 -2 -3.5 C-1.2 -1.8 1.2 -2 1.3 -3.6" stroke="${farbe}" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+          <animateTransform attributeName="transform" type="rotate" additive="sum" values="0 0 -3.5;0 0 -3.5;-40 0 -3.5;-260 0 -3.5;-260 0 -3.5" keyTimes="0;.62;.7;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.62;.7;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></g>
+      </g></g>`).join("");
+}
+/** Wellenlinie mit gleicher Befehlsfolge in zwei Höhen (für weiches Heben/Senken) – nahtlos verschiebbar um eine Periode. */
+const wellenPfad = (y: number, amp: number, periode: number, anzahl: number) =>
+  `M${-periode} ${y} ${Array.from({ length: anzahl }, () => `q${periode / 4} ${-amp} ${periode / 2} 0 q${periode / 4} ${amp} ${periode / 2} 0`).join(" ")}`;
+function wellenSvg(art: "ostsee" | "nordsee", nacht: boolean): string {
+  const zeilen = art === "ostsee" ? [[110, 2.2, 3.4, 60, 9, 0.75], [118, 1.6, 2.8, 60, 13, 0.55], [127, 1.4, 2.2, 60, 7, 0.5], [134, 1.2, 1.8, 60, 11, 0.45]]
+    : [[114, 3.6, 5.2, 40, 5, 0.85], [121, 3, 4.4, 40, 7, 0.7], [129, 2.6, 3.6, 40, 6, 0.6], [136, 2.2, 3, 40, 8, 0.5]];
+  const farbe = nacht ? "#c7d2fe" : "#f0f9ff";
+  const anz = Math.ceil(440 / zeilen[0]![3]!) + 2;
+  const linien = zeilen.map(([y, a1, a2, per, d, o], i) => `<path d="${wellenPfad(y!, a1!, per!, anz)}" stroke="${farbe}" stroke-width="${1.4 - i * 0.15}" fill="none" opacity="${o}" stroke-linecap="round">
+      <animate attributeName="d" values="${wellenPfad(y!, a1!, per!, anz)};${wellenPfad(y!, a2!, per!, anz)};${wellenPfad(y!, a1!, per!, anz)}" dur="${(3.2 + i * 0.7).toFixed(1)}s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="translate" values="0 0;${per! / 2} ${i % 2 ? 1 : -1};${per} 0" dur="${d}s" repeatCount="indefinite"/></path>`).join("");
+  // Schaumkronen: kurze helle Bögen, die auftauchen und vergehen
+  const schaum = [[40, 116, 0], [130, 124, 1.3], [210, 112, 2.1], [300, 128, 0.7], [90, 131, 2.8], [255, 120, 3.6]].map(([x, y, v]) =>
+    `<path d="M${x} ${y} q3 -2.4 6 0 q3 -1.6 5 0" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round" opacity="0"><animate attributeName="opacity" values="0;.9;0" dur="${art === "nordsee" ? 2.6 : 3.4}s" begin="${v}s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 0;5 -.6;9 0" dur="${art === "nordsee" ? 2.6 : 3.4}s" begin="${v}s" repeatCount="indefinite"/></path>`).join("");
+  return linien + schaum;
+}
+
 function kulisse(ort: Ortschaft, nacht: boolean, winter: boolean): string {
   const gruen = winter ? (nacht ? "#cbd5e1" : "#f1f5f9") : nacht ? "#14532d" : "#86efac";
   switch (ort) {
     case "berge": return `<path d="M-10 150 L50 70 L95 118 L150 52 L215 125 L262 80 L330 132 L370 98 V160 H-10 Z" fill="${nacht ? "#475569" : "#94a3b8"}" ${K}/>
       <path d="M50 70 L38 86 L48 84 L56 90 L64 81 Z M150 52 L134 72 L146 69 L155 76 L166 66 Z M262 80 L250 95 L260 93 L268 98 L275 91 Z" fill="#f8fafc"/>
       <path d="M0 140 Q60 128 120 138 T240 134 T360 140 V160 H0 Z" fill="${gruen}"/>${[[20, 140], [60, 136], [330, 142]].map(([x, y]) => `<path d="M${x} ${y} l6 -16 l6 16 Z" fill="#166534" ${K}/>`).join("")}`;
-    case "ostsee": return `<rect y="104" width="360" height="40" fill="${nacht ? "#1e3a8a" : "#38bdf8"}"/>${[[112, 1.2, 0.7, 9], [120, 1, 0.5, 13], [128, 0.9, 0.45, 7]].map(([y, w, o, d]) => `<path d="M-60 ${y} ${Array.from({ length: 8 }, () => "q15 -3 30 0 t30 0").join(" ")}" stroke="#e0f2fe" stroke-width="${w}" fill="none" opacity="${o}"><animateTransform attributeName="transform" type="translate" from="0 0" to="60 0" dur="${d}s" repeatCount="indefinite"/></path>`).join("")}
-      <path d="M0 140 Q90 128 180 136 T360 134 V160 H0 Z" fill="${nacht ? "#a8a29e" : "#fde68a"}"/><g transform="translate(330 116)"><path d="M0 22 V4 Q0 -2 7 -2 H13 V22 Z" fill="#fff" ${K}/><path d="M1 4 H13 V10 H1 Z" fill="#60a5fa"/><rect x="-1" y="20" width="16" height="3" fill="#a16207"/></g>
-      ${[[0, 46, 14, 0.9], [-6, 30, 19, 0.7], [-11, 58, 24, 1]].map(([v, y, d, g]) => `<g><g transform="scale(${g})"><g class="kz-moewe"><path d="M-6 0 Q-3 -3.5 0 0 Q3 -3.5 6 0" stroke="#1f2937" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M-6 0 Q-3 -3.5 0 0 Q3 -3.5 6 0" stroke="#f8fafc" stroke-width="1.4" fill="none" stroke-linecap="round"/></g></g><animateTransform attributeName="transform" type="translate" values="-20 ${y}; 120 ${y! - 6}; 240 ${y! + 4}; 380 ${y}" dur="${d}s" begin="${v}s" repeatCount="indefinite"/></g>`).join("")}`;
-    case "nordsee": return `<rect y="110" width="360" height="34" fill="${nacht ? "#1e3a8a" : "#0ea5e9"}"/>${[0, 1, 2].map((i) => `<path d="M-40 ${116 + i * 7} ${Array.from({ length: 11 }, () => "q10 -5 20 0 t20 0").join(" ")}" stroke="#fff" stroke-width="1.4" fill="none" opacity="${0.75 - i * 0.15}"><animateTransform attributeName="transform" type="translate" values="0 0; 20 -1; 40 0" dur="${5 + i * 2}s" repeatCount="indefinite"/></path>`).join("")}
+    case "ostsee": return `<rect y="104" width="360" height="40" fill="${nacht ? "#1e3a8a" : "#38bdf8"}"/>${wellenSvg("ostsee", nacht)}
+      <path d="M0 140 Q90 128 180 136 T360 134 V160 H0 Z" fill="${nacht ? "#a8a29e" : "#fde68a"}"/>
+      <path d="M0 139.5 Q90 127.5 180 135.5 T360 133.5" stroke="#fff" stroke-width="1.6" fill="none" opacity=".7"><animateTransform attributeName="transform" type="translate" values="0 0;0 -1.8;0 0" dur="4.5s" repeatCount="indefinite"/><animate attributeName="opacity" values=".7;.25;.7" dur="4.5s" repeatCount="indefinite"/></path><g transform="translate(330 116)"><path d="M0 22 V4 Q0 -2 7 -2 H13 V22 Z" fill="#fff" ${K}/><path d="M1 4 H13 V10 H1 Z" fill="#60a5fa"/><rect x="-1" y="20" width="16" height="3" fill="#a16207"/></g>
+      ${moewenSvg()}`;
+    case "nordsee": return `<rect y="110" width="360" height="34" fill="${nacht ? "#1e3a8a" : "#0ea5e9"}"/>${wellenSvg("nordsee", nacht)}
       <path d="M0 160 L0 132 Q90 116 180 124 T360 128 V160 Z" fill="${gruen}" ${K}/>
       <g transform="translate(150 50)"><path d="M4 76 L8 10 H18 L22 76 Z" fill="#fff" ${K}/><path d="M6.6 50 H19.4 L20.2 62 H5.8 Z M7.8 28 H18.2 L18.9 40 H7.1 Z" fill="#dc2626"/><rect x="6" y="2" width="14" height="9" rx="2" fill="#fde68a" ${K}/><path d="M5 2 L13 -6 L21 2 Z" fill="#dc2626" ${K}/>${nacht ? `<path d="M13 6 L-40 -6 L-40 18 Z" fill="#fde68a" opacity=".35" class="kz-leuchtfeuer"/>` : ""}</g>
-      ${[[0, 46, 14, 0.9], [-6, 30, 19, 0.7], [-11, 58, 24, 1]].map(([v, y, d, g]) => `<g><g transform="scale(${g})"><g class="kz-moewe"><path d="M-6 0 Q-3 -3.5 0 0 Q3 -3.5 6 0" stroke="#1f2937" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M-6 0 Q-3 -3.5 0 0 Q3 -3.5 6 0" stroke="#f8fafc" stroke-width="1.4" fill="none" stroke-linecap="round"/></g></g><animateTransform attributeName="transform" type="translate" values="-20 ${y}; 120 ${y! - 6}; 240 ${y! + 4}; 380 ${y}" dur="${d}s" begin="${v}s" repeatCount="indefinite"/></g>`).join("")}`;
+      ${moewenSvg()}`;
     case "land": return `<path d="M0 132 Q60 120 120 130 T240 126 T360 132 V160 H0 Z" fill="${gruen}"/>
       ${[0, 1, 2, 3].map((i) => `<path d="M${i * 95} ${136 + (i % 2) * 2} l90 -6 v8 l-90 6 Z" fill="${winter ? "#e2e8f0" : i % 2 ? "#facc15" : "#65a30d"}" opacity=".85"/>`).join("")}
       <g transform="translate(40 92)"><path d="M0 40 V14 L16 2 L32 14 V40 Z" fill="#b91c1c" ${K}/><path d="M10 40 V26 H22 V40" fill="#7f1d1d" ${K}/></g>
@@ -341,7 +385,7 @@ export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext,
   <rect width="360" height="160" fill="url(#kz-himmel)"/>
   ${nacht ? `<circle cx="320" cy="26" r="10" fill="#fef9c3"/><circle cx="316" cy="23" r="10" fill="#312e81"/>${[[40, 20], [90, 40], [200, 18], [250, 36], [150, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="#fff"/>`).join("")}` : `<circle cx="36" cy="30" r="13" fill="#fde047"/>`}
   ${kulisse(o.ort ?? "stadt", nacht, winter)}
-  <g class="kz-boeen">${[[62, 0], [88, 0.6], [74, 1.1]].map(([y, v]) => `<path class="kz-boe" style="animation-delay:${v}s" d="M0 ${y} q18 -5 36 0 q10 3 18 -2 q6 -4 2 -7 q-4 -2 -6 2" stroke="${nacht ? "#c7d2fe" : "#fff"}" stroke-width="1.4" fill="none" stroke-linecap="round" opacity="0"/>`).join("")}</g>
+  <g class="kz-boeen">${boeenSvg(nacht)}</g>
   <rect y="148" width="360" height="52" fill="${nacht ? "#57534e" : P.steinHell}"/>
   <rect y="148" width="360" height="14" fill="${nacht ? "#6b6460" : "#e7e5e4"}"/>${Array.from({ length: 24 }, (_, i) => `<path d="M${i * 15 + 7} 148 V162" stroke="${nacht ? "#57534e" : "#d6d3d1"}" stroke-width=".8"/>`).join("")}
   <path d="M0 162 H360" stroke="#a8a29e" stroke-width="2.4"/><path d="M0 196 H360" stroke="#78716c" stroke-width="2"/>`;

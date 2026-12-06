@@ -147,7 +147,8 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
 
     const ro = new ResizeObserver(() => alle.forEach(skalieren));
     ro.observe(b);
-    if (ruhig) return () => { aus = true; ro.disconnect(); [...alle].forEach(weg); };
+    // „Bewegung reduzieren“: auch die SVG-Animationen (Möwen, Wellen, Böen, Windrad) anhalten
+    if (ruhig) { b.querySelectorAll("svg").forEach((x) => (x as SVGSVGElement).pauseAnimations?.()); return () => { aus = true; ro.disconnect(); [...alle].forEach(weg); }; }
 
     // Passanten und Radfahrer in der hinteren Reihe
     const passanten = async () => {

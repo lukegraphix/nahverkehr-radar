@@ -28,6 +28,7 @@ export function testmodusSetzen(b: boolean) {
   try { localStorage.setItem(KEY, b ? "1" : "0"); } catch { /* privat */ }
   if (!b) {
     simulationStoppen();
+    try { localStorage.removeItem("radar.test.saison"); } catch { /* privat */ }
     // Test-Kieze existieren nur auf dem Gerät – beim Wechsel in den Livemodus löschen
     try { const l = JSON.parse(localStorage.getItem("radar.kiez.besuchbar") ?? "[]") as { kiez: { id: string } }[]; localStorage.setItem("radar.kiez.besuchbar", JSON.stringify(l.filter((x) => !x.kiez.id.startsWith("test-")))); } catch { /* privat */ }
   }
@@ -180,4 +181,28 @@ export function geoUmhuellen() {
   };
   g.clearWatch = (id) => { beobachter.delete(id); const e = echt.get(id); if (e !== undefined) { orig.clear(e); echt.delete(id); } };
   g.getCurrentPosition = (ok, fehler, opt) => { if (sim) setTimeout(() => ok(simPosition()), 50); else orig.get(ok, fehler ?? undefined, opt); };
+}
+
+// ---------- Saison simulieren (0035) ----------
+export const SAISON_SIMULATIONEN = [
+  { id: "echt", name: "Echt (heute)", saisons: null },
+  { id: "weihnachten", name: "Weihnachten", saisons: ["weihnachten", "winter"] },
+  { id: "halloween", name: "Halloween", saisons: ["halloween", "herbst"] },
+  { id: "ostern", name: "Ostern", saisons: ["ostern", "fruehling"] },
+  { id: "sommer", name: "Sommer", saisons: ["sommer"] },
+  { id: "fruehling", name: "Frühling", saisons: ["fruehling"] },
+  { id: "herbst", name: "Herbst", saisons: ["herbst"] },
+  { id: "winter", name: "Winter (ohne Fest)", saisons: ["winter"] },
+] as const;
+const SAISON_KEY = "radar.test.saison";
+export const testSaison = (): string => { try { return localStorage.getItem(SAISON_KEY) ?? "echt"; } catch { return "echt"; } };
+/** Beim Start: nur mit Testmodus-Flag wirksam (ohne Admin-Rolle wird das Flag beim Laden des Kontos zurückgesetzt). */
+export function saisonSimulationAnwenden(setzen: (s: string[] | null) => void) {
+  const e = SAISON_SIMULATIONEN.find((x) => x.id === testSaison());
+  setzen(an && e?.saisons ? [...e.saisons] : null);
+}
+export function testSaisonSetzen(id: string) {
+  if (!testmodusAktiv()) return;
+  try { localStorage.setItem(SAISON_KEY, id); } catch { /* privat */ }
+  location.reload();
 }

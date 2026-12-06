@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTestmodus } from "./testmodus.ts";
+import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
 import { statusHinweise, uhrzeit, VM_NAME } from "./format.ts";
@@ -287,7 +288,7 @@ export function App() {
   const test = useTestmodus();
   return (
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
-      {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand</div>}
+      {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand{saisonSimuliert() ? ` · Saison: ${saisonSimuliert()!.map((x) => SAISONS[x].name).join(" + ")}` : ""}</div>}
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}

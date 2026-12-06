@@ -5,13 +5,15 @@ import "./styles.css";
 import { themaAnwenden } from "./einstellungen.ts";
 import { syncStarten } from "./fahrtenSync.ts";
 import { spielSyncStarten } from "./spielSync.ts";
-import { geoUmhuellen } from "./testmodus.ts";
+import { geoUmhuellen, saisonSimulationAnwenden } from "./testmodus.ts";
+import { saisonSimulieren, type SaisonId } from "./wirtschaft.ts";
 import { spielAbonnieren, spielstand } from "./spiel.ts";
 import { antennenStufe } from "./kiez.ts";
 import { auraSetzen } from "./figur.ts";
 import { kiezBesuchStarten } from "./kiezBesuch.ts";
 
 themaAnwenden();
+saisonSimulationAnwenden((s) => saisonSimulieren(s as SaisonId[] | null));
 syncStarten();
 spielSyncStarten();
 geoUmhuellen();

@@ -12,7 +12,7 @@ import { uhrzeit } from "./format.ts";
 import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.ts";
 import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
 import { spielAbgleichen } from "./spielSync.ts";
-import { testmodusSetzen, testZuruecksetzen, useTestmodus } from "./testmodus.ts";
+import { SAISON_SIMULATIONEN, testmodusSetzen, testSaison, testSaisonSetzen, testZuruecksetzen, useTestmodus } from "./testmodus.ts";
 import { spielEreignis, spielstand, testAllesFreischalten, testNpcBesuch, testRucksackFuellen } from "./spiel.ts";
 import { ALLE_WAREN, standStufe } from "./kiez.ts";
 import { BEGLEITER, HUETE, MEILENSTEINE, UMHAENGE } from "./hute.ts";
@@ -80,6 +80,14 @@ function AdminTest() {
         <div className="einst-text"><span>🧪 Testmodus</span><span className="klein">{an ? "An: eigener Test-Spielstand, keine Konto-Sicherung. In der Begleitung kannst du eine Fahrt simulieren." : "Aus: Livemodus. Nur für Admins sichtbar."}</span></div>
         <div className="einst-wert"><Schalter label="Testmodus" an={an} onChange={(b) => testmodusSetzen(b)} /></div>
       </div>
+      {an && (
+        <div className="einst-zeile einst-zeile-block">
+          <div className="einst-text"><span>Saison simulieren</span><span className="klein">Feste und Jahreszeiten vorab ansehen: Laden, Deko, Stand-Produkte und Kiez verhalten sich wie zu dieser Zeit. Nur im Testmodus.</span></div>
+          <div className="ed-chips" role="radiogroup" aria-label="Saison simulieren">
+            {SAISON_SIMULATIONEN.map((x) => <button key={x.id} role="radio" aria-checked={testSaison() === x.id} className="ed-chip" onClick={() => testSaisonSetzen(x.id)}>{x.name}</button>)}
+          </div>
+        </div>
+      )}
       {an && (
         <div className="einst-zeile">
           <div className="einst-text"><span>Testmodus zurücksetzen</span><span className="klein">Test-Spielstand, Test-Figur und Test-Kieze löschen – danach startet der Test bei null. Live-Daten bleiben unberührt.</span></div>
