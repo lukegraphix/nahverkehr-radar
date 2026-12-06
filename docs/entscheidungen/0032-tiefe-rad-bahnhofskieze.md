@@ -8,7 +8,7 @@
 - **Radfahren:** echtes Rad als eigenes Bild unter der Figur (Speichen, Kurbel drehen), Figur sitzt tiefer, Beine treten abwechselnd, Arm am Lenker, Rad gespiegelt bei Fahrt nach links; kein Laufen auf dem Rad.
 - **Seitlich laufen:** Beine abwechselnd ±28° (ein Bein vor, eins zurück), Arm gegengleich, leichtes Wippen.
 - **Blumenkübel:** zwei Terrakotta-Kübel mit Blümchen statt Beet – keine Überschneidung mit Stand/Terrasse.
-- **Bahnhofs-Kieze (Livemodus):** an Bahnhöfen der Strecke (Zug-Ein-/Ausstiege oder „Hbf/Bahnhof“ im Namen, höchstens 4 je Fahrt), vom Radar betrieben, für denselben Bahnhof immer gleich (Saat = Bahnhofsname), nur auf dem Gerät erzeugt (Kennung ), auch ohne Konto. Sortiment: Saisonprodukt, regionale Spezialität, Andenken, Stadt-Frisur. Käufe nur im Spielstand, begrenzt auf 2 je Bahnhofs-Kiez und 10 je Tag.
+- **Bahnhofs-Kieze (Livemodus):** an Bahnhöfen der Strecke (Zug-Ein-/Ausstiege oder „Hbf/Bahnhof“ im Namen, höchstens 4 je Fahrt), vom Radar betrieben, für denselben Bahnhof immer gleich (Saat = Bahnhofsname), nur auf dem Gerät erzeugt (Kennung „npc-…“), auch ohne Konto. Sortiment: Saisonprodukt, regionale Spezialität, Andenken, Stadt-Frisur. Käufe nur im Spielstand, begrenzt auf 2 je Bahnhofs-Kiez und 10 je Tag.
 - **NPC-Besucher:** Ist im eigenen Kiez (mit Stand) niemand zu Besuch, schauen täglich wechselnde Nachbarn vorbei (nur Optik; ihr Kauf steckt bereits in den Stand-Einnahmen).
 - **Testmodus:** „Zurücksetzen“ löscht Test-Spielstand, Test-Figur und Test-Kieze; Test-Kieze weiterhin per Knopf besuchbar.
 
