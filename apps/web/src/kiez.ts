@@ -315,20 +315,24 @@ function moewenSvg(): string {
       <animateTransform attributeName="transform" type="translate" values="-20 ${y}; 100 ${y! - 7}; 220 ${y! + 3}; 300 ${y! - 4}; 380 ${y}" dur="${d}s" begin="${v}s" repeatCount="indefinite"/></g>`;
   }).join("");
 }
-/** Windböen: Linie zeichnet sich und wandert; am rechten Ende dreht sich ein Wirbel gegenläufig ein und blendet aus. */
+/**
+ * Windböen (0036): EINE durchgehende Linie, die weich in eine Spirale übergeht (kein Bruch zwischen Linie und Kreis).
+ * Ablauf je 11 s (zeitgleich mit dem Wiegen der Bäume): Linie zeichnet sich von links nach rechts und rollt sich am Ende ein,
+ * dann wird sie vom Schweif her ausgelöscht – die Spirale verschwindet zuletzt. Schweif blendet per Verlauf weich aus.
+ */
 function boeenSvg(nacht: boolean): string {
   const farbe = nacht ? "#c7d2fe" : "#ffffff";
-  return [[66, 0, 1], [90, 0.5, 0.8], [76, 1.0, 0.9]].map(([y, v, g]) => `<g opacity="0">
-      <animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;.5;.56;.8;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
-      <animateTransform attributeName="transform" type="translate" values="-90 0;-90 0;250 0;250 0" keyTimes="0;.5;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
-      <g transform="translate(0 ${y}) scale(${g})">
-        <path d="M0 0 C14 -6 26 4 40 -1 S62 -5 74 -2" stroke="${farbe}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-dasharray="80 120" stroke-dashoffset="80">
-          <animate attributeName="stroke-dashoffset" values="80;80;0;-60;-60" keyTimes="0;.5;.66;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></path>
-        <path d="M8 6 C18 2 28 8 40 5" stroke="${farbe}" stroke-width="1" fill="none" stroke-linecap="round" opacity=".6" stroke-dasharray="36 80" stroke-dashoffset="36">
-          <animate attributeName="stroke-dashoffset" values="36;36;0;-40;-40" keyTimes="0;.52;.68;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></path>
-        <g transform="translate(74 -2)"><path d="M0 0 C4 -1 6 -5 3 -7 C0 -8.5 -3 -6 -2 -3.5 C-1.2 -1.8 1.2 -2 1.3 -3.6" stroke="${farbe}" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-          <animateTransform attributeName="transform" type="rotate" additive="sum" values="0 0 -3.5;0 0 -3.5;-40 0 -3.5;-260 0 -3.5;-260 0 -3.5" keyTimes="0;.62;.7;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
-          <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.62;.7;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></g>
+  // Linie (leichtes S) mündet tangential in eine sich verengende Spirale um (72|-9)
+  const pfad = "M0 0 C12 -5 22 3 34 0 S52 -6 62 -4 C68 -3 74 -5 75 -9.5 C76 -14 70.5 -15.5 68 -12.5 C66 -10 68 -7.6 70.6 -8.6 C72.2 -9.3 72 -11.2 70.6 -11.4";
+  const begleit = "M10 7 C20 3 30 9 42 6 S56 3 62 4";
+  return [[64, 0, 1, 1.6], [92, 0.6, 0.75, 1.3], [78, 1.2, 0.9, 1.45]].map(([y, v, g, w], i) => `<g>
+      <defs><linearGradient id="kz-boe-${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="76" y2="0"><stop offset="0" stop-color="${farbe}" stop-opacity="0"/><stop offset=".45" stop-color="${farbe}" stop-opacity=".75"/><stop offset="1" stop-color="${farbe}" stop-opacity="1"/></linearGradient></defs>
+      <animateTransform attributeName="transform" type="translate" values="-70 ${y};-70 ${y};150 ${y! - 3};190 ${y! - 3};190 ${y! - 3}" keyTimes="0;.5;.78;.92;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
+      <g transform="scale(${g})">
+        <path d="${pfad}" pathLength="100" stroke="url(#kz-boe-${i})" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="100 200" stroke-dashoffset="100">
+          <animate attributeName="stroke-dashoffset" values="100;100;0;0;-100;-100" keyTimes="0;.5;.72;.76;.92;1" dur="11s" begin="${v}s" repeatCount="indefinite" calcMode="spline" keySplines="0 0 1 1;.4 0 .6 1;0 0 1 1;.5 0 .7 1;0 0 1 1"/></path>
+        <path d="${begleit}" pathLength="100" stroke="url(#kz-boe-${i})" stroke-width="${(w! * 0.6).toFixed(2)}" fill="none" stroke-linecap="round" opacity=".55" stroke-dasharray="100 200" stroke-dashoffset="100">
+          <animate attributeName="stroke-dashoffset" values="100;100;0;-100;-100" keyTimes="0;.53;.72;.88;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></path>
       </g></g>`).join("");
 }
 /** Wellenlinie mit gleicher Befehlsfolge in zwei Höhen (für weiches Heben/Senken) – nahtlos verschiebbar um eine Periode. */
