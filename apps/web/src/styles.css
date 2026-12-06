@@ -869,7 +869,8 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-szene .kz-teil.e-gucken .kz-gucker { opacity: 1; }
 .kiez-szene .kz-teil.e-wackeln { transform-box: fill-box; transform-origin: 50% 100%; animation: e-wackeln 0.6s ease-in-out; }
 .kiez-szene .kz-teil.e-hupf { transform-box: fill-box; transform-origin: 50% 100%; animation: e-hupf 0.9s cubic-bezier(.3,.7,.4,1) 2; }
-.kiez-szene .kz-teil.e-flackern { animation: e-flackern 1.2s steps(6); }
+/* Antippen der Laterne: nur Lichtschein und Glas flackern (0034) */
+.kiez-szene .kz-teil.e-flackern .kz-laternenlicht, .kiez-szene .kz-teil.e-flackern .kz-glas { animation: e-flackern 1.2s steps(6); }
 .kiez-szene .kz-teil.e-licht rect { filter: brightness(1.35); }
 @keyframes e-wackeln { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 @keyframes e-hupf { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-26px); } 70% { transform: translateY(0) scaleY(0.85); } }
@@ -999,3 +1000,19 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes f-arm-seite { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-30deg); } }
 @media (prefers-reduced-motion: reduce) { .kiez-akteur.faehrt *, .figur.fz-laufen .f-seite * { animation: none !important; } }
 .kiez-akteur.hinter-stand .f-begleiter, .kiez-akteur.hinter-stand .f-schatten { display: none; }
+
+/* Wind, Böen, Möwen (0034): Bäume wiegen sich alle 11 s, gleichzeitig zieht eine Böe durch */
+.kiez-szene .kz-wind { transform-box: fill-box; transform-origin: 50% 100%; animation: kz-wind 11s ease-in-out infinite; }
+@keyframes kz-wind { 0%, 58%, 100% { transform: skewX(0); } 64% { transform: skewX(-5deg); } 70% { transform: skewX(2.5deg); } 76% { transform: skewX(-2.5deg); } 84% { transform: skewX(0); } }
+.kiez-szene .kz-boe { animation: kz-boe 11s ease-in-out infinite; }
+@keyframes kz-boe { 0%, 52% { opacity: 0; transform: translateX(-90px); } 58% { opacity: 0.75; } 80% { opacity: 0.5; } 88%, 100% { opacity: 0; transform: translateX(400px); } }
+.kiez-szene .kz-moewe { transform-box: fill-box; transform-origin: 50% 100%; animation: kz-flap 0.45s ease-in-out infinite alternate; }
+@keyframes kz-flap { to { transform: scaleY(0.35); } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene .kz-wind, .kiez-szene .kz-boe, .kiez-szene .kz-moewe { animation: none !important; } .kiez-szene .kz-boe { opacity: 0; } }
+
+/* Sitzen (0034): eigene Sitzbeine (Knie vorne, Unterschenkel hängen), Körper tiefer – auf Bank und Café-Stuhl */
+.f-beine-sitz { display: none; }
+.figur.fz-warten .f-beine { display: none; }
+.figur.fz-warten .f-beine-sitz { display: inline; transform: translateY(1.5px); }
+.kiez-buehne .kz-katze { bottom: 20% !important; width: 6.5% !important; z-index: 3; }
+.kiez-schneeball { position: absolute; width: 2.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #e2e8f0); border: 1px solid #94a3b8; z-index: 7; pointer-events: none; }

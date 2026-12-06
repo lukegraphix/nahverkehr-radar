@@ -230,3 +230,25 @@ describe("Bahnhofs-Kieze und NPCs (0032)", () => {
     expect(npcBesucherHeute("A", "2026-12-06", 2)).not.toEqual(npcBesucherHeute("A", "2026-12-07", 2));
   });
 });
+
+import { imLaden as imLaden2 } from "./kiez.ts";
+describe("Abhängigkeiten und Szenen-Details (0034)", () => {
+  const schaedel = KIEZ.find((w) => w.id === "kiez.schaedel")!;
+  it("Schädel nur mit Wartehäuschen kaufbar und sichtbar", () => {
+    expect(imLaden2(schaedel, {}, ["halloween", "herbst"])).toBe(false);
+    expect(imLaden2(schaedel, { "kiez.haeuschen": 1 }, ["halloween", "herbst"])).toBe(true);
+    expect(sichtbar(schaedel, { "kiez.schaedel": 1 }, {}, ["halloween"])).toBe(false);
+    expect(sichtbar(schaedel, { "kiez.schaedel": 1, "kiez.haeuschen": 1 }, {}, ["halloween"])).toBe(true);
+  });
+  it("Saison-Deko nur in ihrer Saison (Halloween nicht an Weihnachten)", () => {
+    const k = KIEZ.find((w) => w.id === "kiez.kuerbis")!;
+    expect(sichtbar(k, { "kiez.kuerbis": 1 }, {}, ["weihnachten", "winter"])).toBe(false);
+    expect(sichtbar(k, { "kiez.kuerbis": 1 }, {}, ["halloween", "herbst"])).toBe(true);
+  });
+  it("Windrad dreht per SMIL gegen den Uhrzeigersinn, Möwen fliegen, Wellen laufen", () => {
+    const k = { saisons: ["winter" as const], ortsMerkmale: [], heimat: null };
+    expect(kiezSzene({}, k, false, { ort: "land" })).toContain('to="-360"');
+    const ostsee = kiezSzene({}, k, false, { ort: "ostsee" });
+    expect(ostsee).toContain("kz-moewe"); expect(ostsee).toContain('to="60 0"');
+  });
+});

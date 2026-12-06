@@ -342,6 +342,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     ${rucksack ? antenne([37, 13], [31.5, 29], stufe) : ""}
     <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
     <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
+    <g class="f-beine-sitz">${[17.6, 24.6].map((x) => `<rect x="${x}" y="45.5" width="5.8" height="6" rx="2.6" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><rect x="${x + 0.3}" y="50" width="5.2" height="6.6" rx="2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.1} 55.6 h6.2 v1.2 q0 1.5 -1.5 1.5 h-3.2 q-1.5 0 -1.5 -1.5 Z" fill="#1f2937"/>`).join("")}</g>
     ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}${gurte}
     ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>${a.schalMuster === "fan" ? `<path d="M19 33 l1.4 3.4 M23 34.2 l0.4 3.6 M27 34 l-0.6 3.6 M30.5 32.6 l-1.2 3.3" stroke="#fff" stroke-width="1.6"/><path d="M29 34 l1.5 8 l2.6 -0.6 l-1.6 -7.6 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/><path d="M29.6 37 l2.2 -.5 M30.2 39.6 l2.2 -.5" stroke="#fff" stroke-width="1"/>` : ""}` : ""}
     ${anstecker(a)}

@@ -216,13 +216,13 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           await hineingehen(ich, 61, "kiez.cafe");
           await pause(1600);
           await herauskommen(ich, "kiez.cafe", true);
-          await gehe(ich, 22, 50, "hinten");
-          ich.f.blick("vorne"); ich.f.zustand("warten");
+          await gehe(ich, 37, 50, "hinten");
+          ich.f.blick("vorne"); setzen(ich, 37, 0, "hinten", 5); ich.f.zustand("warten");
           effekt("kiez.cafe", "e-tasse", true);
           blase(ich, "☕ Mmh!", 1800);
           await pause(4200);
           effekt("kiez.cafe", "e-tasse", false);
-          ich.f.zustand("frei");
+          ich.f.zustand("frei"); setzen(ich, 37, 0, "hinten"); await pause(450);
           await gehe(ich, 70, 50, "hinten");
           setzen(ich, ich.x, 0, "mitte");
         });
@@ -245,10 +245,30 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         // Auf der Bank sitzen
         if (teil("kiez.bank")) moeglich.push(async () => {
           await gehe(ich, 220, 60, "hinten");
-          ich.f.blick("vorne"); ich.f.zustand("warten");
+          // Hüfte auf Sitzhöhe der Bank: etwas anheben, dann Sitzhaltung
+          ich.f.blick("vorne"); setzen(ich, 220, 0, "hinten", 6.5); ich.f.zustand("warten");
           await pause(4500);
-          ich.f.zustand("frei");
+          ich.f.zustand("frei"); setzen(ich, 220, 0, "hinten");
+          await pause(450);
           await gehe(ich, 236, 50, "hinten"); setzen(ich, ich.x, 0, "mitte");
+        });
+        // Schneemann: Schneeball formen und nach hinten oder zur Seite werfen
+        if (teil("kiez.schneemann")) moeglich.push(async () => {
+          await gehe(ich, 212);
+          ich.f.blick("vorne"); ich.f.aktion("kniebeuge");
+          blase(ich, "❄️", 1200); await pause(1400);
+          const richtung = zufall(["hinten", "links", "rechts"] as const);
+          ich.f.blick(richtung);
+          await pause(250);
+          const ball = document.createElement("div");
+          ball.className = "kiez-schneeball";
+          Object.assign(ball.style, { left: `${(ich.x / 360) * 100}%`, bottom: "26%" });
+          b.appendChild(ball);
+          const w = b.clientWidth, h = b.clientHeight;
+          const [dx, dy, sc] = richtung === "hinten" ? [w * 0.05, -h * 0.28, 0.4] : richtung === "links" ? [-w * 0.35, -h * 0.05, 0.8] : [w * 0.35, -h * 0.05, 0.8];
+          await ball.animate([{ transform: "translate(0,0) scale(1)", opacity: 1 }, { transform: `translate(${dx / 2}px, ${dy - h * 0.2}px) scale(${(1 + sc) / 2})`, opacity: 1, offset: 0.45 }, { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0 }], { duration: 1000, easing: "ease-out" }).finished.catch(() => {});
+          ball.remove();
+          ich.f.blick("vorne"); await pause(800);
         });
         // Sport mit Gerät: Gerät verschwindet, Figur nutzt es an seiner Stelle
         const sp = daten.current.sport().filter((x) => GERAET[x] && g[GERAET[x]!.id]);
