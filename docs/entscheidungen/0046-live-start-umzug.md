@@ -21,5 +21,11 @@ Erster Live-Betrieb auf einem Coolify-Server mit 16 GB RAM und ~110 GB freiem Pl
 - Import in eine frisch migrierte leere Datenbank mit vorher per `ADMIN_EMAIL` angelegtem Konto: alle Zeilen da, Konto-ID der Quelle, Stand aktiv; zweiter Import ohne Fehler.
 - Integration `konten.test.ts` 14/14 (neu: `ADMIN_EMAIL`), Typprüfung API ohne Fehler, `docker compose config` gültig.
 
+## Live-Start (gemessen)
+- Erster Stand direkt auf dem Server gebaut statt übertragen (Upload ~0,8 MB/s hätte ~11 h gedauert): OSM-Download im Rechenzentrum in Sekunden, Import 1:03:38 h, Spitze 10,9 GB RSS (Grenze 11 GB), `data/` 24 GB. Gleicher GTFS-Feed und Stand-Name wie auf der Quelle, damit `export-stand` passt.
+- Coolify legte für `${ROUTER_DATA_DIR}` zuerst ein benanntes Volume an (Router ohne Daten, Deploy fehlgeschlagen). Speicher-Eintrag gelöscht, Volume entfernt, neu deployt: Bind-Mount korrekt.
+- Coolify legt im Anwendungsverzeichnis nur `docker-compose.yaml` ab; `$RADAR_COMPOSE ps/exec/run` funktionieren als root trotzdem (Passwort im Worker vorhanden).
+- Stand- und Konto-Import über `docker exec … psql`; `/api/status` bereit, Timer aktiv, `--pruefen` ok.
+
 ## Offen
-- Erste Prüfung der root-Units und von `RADAR_COMPOSE` auf dem echten Coolify-Server (`$RADAR_COMPOSE ps`, `run --rm worker`).
+- Erster nächtlicher Update-Lauf auf dem Server (Protokoll `<daten>/protokoll/auto-update.log`).

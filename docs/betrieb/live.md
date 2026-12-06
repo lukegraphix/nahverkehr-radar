@@ -28,6 +28,8 @@ Auf dem Server prüfen: `free -h`, `df -h <daten>`, `nproc`, `docker compose ver
 4. Umgebungsvariablen (Abschnitt 4), dann erst „Deploy“, wenn der Fahrplanstand liegt (Abschnitt 3). Sonst legt Docker für `ROUTER_DATA_DIR` ein leeres Verzeichnis an.
 5. Automatisches Deployment bei jedem Push nur einschalten, wenn der Branch ausschließlich freigegebene Stände bekommt; sonst per Knopf „Deploy“.
 - Der Dienst `migrate` läuft einmal und beendet sich (Exit 0); der Status der Anwendung kann deshalb „degraded“ zeigen. Das ist beabsichtigt.
+- **Router-Datenordner prüfen:** Hat Coolify für `ROUTER_DATA_DIR` ein Volume `<id>_router-data-dir` angelegt (Warnung im Deploy-Log, Router meldet „kein Datenstand unter /data“), den Eintrag unter „Persistent Storage“ löschen, das leere Volume entfernen (`docker volume rm <id>_router-data-dir`) und neu deployen. Danach zeigt `docker inspect` beim Router `bind <daten>/aktiv/data -> /data`.
+- „Healthcheck not configured“ in Coolify betrifft nur den zusätzlichen Check der Anwendung; die Dienste haben eigene Healthchecks.
 - Persistente Daten: Volumes `db-data` (Datenbank) und `db-backups` (Sicherungen) legt Compose an; der Router liest den Fahrplanstand per Bind-Mount aus `ROUTER_DATA_DIR`.
 
 **Ohne Coolify:** Repository klonen, `.env` aus `.env.example` anlegen, `docker compose up -d --build`, Reverse-Proxy (TLS) auf den Container `api`, Port 3000.
@@ -104,7 +106,7 @@ VAPID-Schlüssel einmalig erzeugen: `docker compose run --rm worker node_modules
 
 1. Eine Kopie des Repositorys auf den Server legen (nur für die Skripte), z. B. `/opt/nahverkehr-radar`: per `git clone`, oder von einem Rechner mit Zugriff `git archive <branch> | ssh <server> 'tar -x -C /opt/nahverkehr-radar'`.
 2. `infra/betrieb/host.env.example` ausfüllen. **Coolify:** `RADAR_COMPOSE="docker compose -f /data/coolify/applications/<id>/docker-compose.yaml -p <id>"`; dieses Verzeichnis darf nur root lesen, deshalb laufen die Skripte dort als root: Datei nach `/etc/nahverkehr-radar/host.env` (Rechte 600) und die Units aus `infra/router/systemd/system/` nach `/etc/systemd/system/`. **Ohne Coolify** unter einem eigenen Benutzer: `~/.config/nahverkehr-radar/host.env` und die Benutzer-Units aus `infra/router/systemd/` (`WorkingDirectory` anpassen, `loginctl enable-linger`).
-3. Probe: `infra/router/auto-update.sh --pruefen` (als root: `RADAR_HOST_ENV=/etc/nahverkehr-radar/host.env` davor) und einmal `$RADAR_COMPOSE ps`.
+3. Probe (Coolify legt im Anwendungsverzeichnis nur `docker-compose.yaml` ab, die Werte übergibt es trotzdem; prüfen mit `$RADAR_COMPOSE run --rm -T worker node -v`): `infra/router/auto-update.sh --pruefen` (als root: `RADAR_HOST_ENV=/etc/nahverkehr-radar/host.env` davor) und einmal `$RADAR_COMPOSE ps`.
 4. Timer aktivieren: `systemctl enable --now radar-fahrplan-update.timer` (Benutzer-Unit: `systemctl --user …`).
 
 Während des Imports ist der Router aus; die App zeigt „Update läuft“ (Wartung, kein Fehler). Bei Weg B (Import woanders) stattdessen den neuen Stand übertragen und `infra/router/stand-umschalten.sh <stand>` auf dem Server ausführen.
