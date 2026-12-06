@@ -12,7 +12,7 @@ import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./ko
 import { anmeldeText, type MailSender } from "./mail.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
-import { funkenPlausibel, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
+import { funkenPlausibel, HEIMAT_SYNC, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
 import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 import type { Umgebung } from "./umgebung.ts";
 import type { Freunde } from "./freunde.ts";
@@ -167,7 +167,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.put("/api/konto/spiel", { bodyLimit: SPIEL_MAX_BYTES + 10_000, logLevel: "warn" }, async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       const p = z.object({
-        daten: z.object({ spiel: z.record(z.string(), z.unknown()), figur: z.object({ aussehen: z.record(z.string(), z.unknown()), um: z.number().int().min(0) }).strict() }).strict(),
+        daten: z.object({ spiel: z.record(z.string(), z.unknown()), figur: z.object({ aussehen: z.record(z.string(), z.unknown()), um: z.number().int().min(0) }).strict(), heimat: HEIMAT_SYNC.optional() }).strict(),
         geaendert: z.number().int().positive(),
       }).strict().safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand ungültig"));
@@ -175,7 +175,11 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const vorher = await ks.funkenStand(k.id);
       const plausibel = funkenPlausibel(vorher.funken, p.data.daten.spiel.funken, d.jetzt().getTime() - vorher.um);
       if (plausibel) { app.log.warn({ konto: k.id.slice(0, 8) }, "Spielstand abgelehnt (unplausibel)"); return reply.code(409).send(fehler("ungueltige_anfrage", plausibel)); }
-      await ks.speichern(k.id, p.data.daten, p.data.geaendert);
+      // Heimathalte (0043): nur Plätze, die zur serverseitigen Monatsregel passen – die Sicherung ist kein Weg daran vorbei
+      const daten = p.data.daten.heimat && d.heimatOrte
+        ? { ...p.data.daten, heimat: { ...p.data.daten.heimat, plaetze: await d.heimatOrte.passende(k.id, p.data.daten.heimat.plaetze) } }
+        : p.data.daten;
+      await ks.speichern(k.id, daten, p.data.geaendert);
       return { ok: true };
     });
     app.delete("/api/konto/spiel", async (req, reply) => {

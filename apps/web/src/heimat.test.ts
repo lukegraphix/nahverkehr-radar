@@ -32,3 +32,25 @@ describe("Heimathalte (2 fest + 1 temporär, 1 Änderung/Monat)", () => {
     expect(aktiv(s, new Date("2026-12-11T08:00:00")).temp).toBeUndefined();
   });
 });
+
+describe("Heimathalte in der Konto-Sicherung (0043)", () => {
+  it("geht ohne lokale Messwerte ins Konto; neuerer Kontostand wird ohne Änderungszählung übernommen", async () => {
+    const { heimatFuerKonto, heimatUebernehmen, heimatStand, heimatGeaendert } = await import("./heimat.ts");
+    const lokal = { plaetze: { fest1: { ...halt("A"), seit: 5, verkehr: { abf: 4, um: 1 }, umgebung: { merkmale: [], um: 1 } } }, benutzt: ["fest1" as const], letzteAenderung: 5, geaendert: 5 };
+    expect(heimatFuerKonto(lokal)).toEqual({ plaetze: { fest1: { name: "A", zusatz: null, lat: 51.3, lon: 12.4, seit: 5 } }, benutzt: ["fest1"], letzteAenderung: 5, geaendert: 5 });
+    // außerhalb Deutschlands: bleibt auf dem Gerät, statt die ganze Sicherung scheitern zu lassen
+    expect(heimatFuerKonto({ ...lokal, plaetze: { fest1: { ...lokal.plaetze.fest1, lat: 48.2, lon: 16.37 } } }).plaetze).toEqual({});
+    // neues Gerät (leer) übernimmt; die Monatsregel-Daten kommen mit, es entsteht keine neue Änderung
+    const konto = heimatFuerKonto(lokal);
+    expect(heimatUebernehmen(konto)).toBe(true);
+    expect(heimatStand().plaetze.fest1?.name).toBe("A");
+    expect(heimatStand().letzteAenderung).toBe(5);
+    expect(heimatGeaendert()).toBe(5);
+    // älterer oder gleich alter Stand ändert nichts
+    expect(heimatUebernehmen({ ...konto, plaetze: {}, geaendert: 5 })).toBe(false);
+    expect(heimatStand().plaetze.fest1?.name).toBe("A");
+    // Entfernen auf einem anderen Gerät (neuer) kommt an
+    expect(heimatUebernehmen({ ...konto, plaetze: {}, geaendert: 9 })).toBe(true);
+    expect(heimatStand().plaetze.fest1).toBeUndefined();
+  });
+});

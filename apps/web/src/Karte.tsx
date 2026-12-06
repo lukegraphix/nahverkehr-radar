@@ -447,7 +447,7 @@ export function Karte(p: Props) {
   }, [freundSchluessel]);
   useEffect(() => () => { for (const x of freundMarker.current.values()) { x.f.stoppen(); x.m.remove(); } freundMarker.current.clear(); }, []);
 
-  // Heimathalte (0023): kleines Haus, nur auf diesem Gerät; Tipp zeigt den Namen
+  // Heimathalte (0023): kleines Haus (lokal gezeichnet, mit Konto-Sicherung auf allen Geräten, 0043); Tipp zeigt den Namen
   const heimat = useHeimat();
   const heimatMarker = useRef<Marker[]>([]);
   useEffect(() => {

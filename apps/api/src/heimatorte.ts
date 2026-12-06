@@ -60,6 +60,20 @@ export class HeimatOrte {
     } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
   }
 
+  /**
+   * Sicherung (0043): nur Heimathalte behalten, deren gerundeter Ort zum Server-Eintrag passt. So lässt sich die
+   * Monatsregel nicht über die Konto-Sicherung umgehen; neu Setzen läuft immer über PUT /api/konto/heimat/:platz.
+   */
+  async passende<T extends { lat: number; lon: number }>(kontoId: string, plaetze: Partial<Record<HeimatPlatz, T>>): Promise<Partial<Record<HeimatPlatz, T>>> {
+    const r = await this.db.query<{ platz: HeimatPlatz; lat: number | null; lon: number | null }>("SELECT platz, lat, lon FROM konto_heimat WHERE konto_id = $1", [kontoId]);
+    const aus: Partial<Record<HeimatPlatz, T>> = {};
+    for (const p of PLATZ) {
+      const h = plaetze[p]; const s = r.rows.find((z) => z.platz === p);
+      if (h && s && s.lat !== null && s.lon !== null && Math.abs(runde(h.lat) - s.lat) < 1e-6 && Math.abs(runde(h.lon) - s.lon) < 1e-6) aus[p] = h;
+    }
+    return aus;
+  }
+
   /** Orte (aktive, ohne abgelaufenes „unterwegs“) und ob die Person von der Entfernungsregel ausgenommen ist. */
   private async info(kontoId: string, rolle: string, jetzt: Date) {
     const c = this.cache.get(kontoId);

@@ -1152,3 +1152,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .freunde .fr-code strong { font-size: clamp(1.1rem, 5vw, 1.5rem); }
 .gps-punkt { width: 12px; height: 12px; border-width: 2.5px; pointer-events: none; }
 .freunde .fr-feld > .knopf { background: var(--hg); border: 1px solid var(--linie); padding: 0.55rem 1rem; border-radius: 12px; font-weight: 700; }
+
+/* 0043: Konto-Daten auf neuem Gerät übernehmen */
+.ku-knoepfe { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ku-knoepfe .knopf { min-height: 44px; }

@@ -96,7 +96,7 @@ function Heimathalte() {
   return (
     <>
       <h3 className="pr-titel">Heimathalte</h3>
-      <p className="klein">Bis zu 2 feste und 1 für unterwegs (z. B. Urlaub). Sie erscheinen als Schnellwahl bei Start und Ziel. Ändern geht einmal im Monat{ab ? ` – wieder ab ${ab.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}` : ""}. Name und genaue Lage bleiben auf diesem Gerät; mit Konto kennt der Server nur den Ort auf etwa 5 km genau (für die Monatsregel).</p>
+      <p className="klein">Bis zu 2 feste und 1 für unterwegs (z. B. Urlaub). Sie erscheinen als Schnellwahl bei Start und Ziel. Ändern geht einmal im Monat{ab ? ` – wieder ab ${ab.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}` : ""}. Mit Konto kennt der Server den Ort auf etwa 5 km genau (für die Monatsregel). Name und genaue Lage gehen nur ins Konto, wenn „Mein Radar mit Konto sichern“ an ist – dann bekommt sie auch dein nächstes Gerät.</p>
       {hwFehler && <p className="klein warn" role="alert">{hwFehler}</p>}
       <ul className="hw-plaetze">
         {PLAETZE.map((p) => {

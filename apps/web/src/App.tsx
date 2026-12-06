@@ -1,4 +1,5 @@
 import { heimatAnKontoMelden } from "./heimat.ts";
+import { KontoUebernehmen } from "./KontoUebernehmen.tsx";
 import { beidseitig, useFreunde } from "./freunde.ts";
 import type { KartenPosition } from "./Begleitung.tsx";
 import { positionMerken } from "./standort.ts";
@@ -328,10 +329,13 @@ export function App() {
   const freundeStandLokal = useFreunde();
   const freundeAufKarte = freundeStandLokal.freunde.filter((f) => f.standort).map((f) => ({ id: f.id, spitzname: f.spitzname, figur: f.figur, lat: f.standort!.lat, lon: f.standort!.lon, partner: f.beziehung === "partner" }));
   const teileMit = freundeStandLokal.freunde.filter(beidseitig);
+  // Alle Hooks vor dem frühen Return: sonst stürzt React ab, sobald der Kontostatus „nicht angemeldet“ eintrifft (leere Seite)
+  const test = useTestmodus();
   if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
 
-  const test = useTestmodus();
   return (
+    <>
+    <KontoUebernehmen />
     <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}${zeigeBegleitung ? " modus-begleitung" : tab === "route" ? " modus-planen" : ""}`}>
       {kartenHinweis && (
         <div className="karten-hinweis" role="status">
@@ -478,5 +482,6 @@ export function App() {
       </aside>
       <Einfuehrung offen={anleitung} onSchliessen={() => setAnleitung(false)} />
     </div>
+    </>
   );
 }

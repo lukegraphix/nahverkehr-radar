@@ -1,9 +1,28 @@
 /**
  * Spielstand + Figur mit dem Konto sichern (G2, 0023, Opt-in). Nur der Kontoinhaber liest und schreibt.
  * Das Gerät führt Server- und Gerätestand zusammen und lädt das Ergebnis hoch; der Server speichert nur.
- * Heimathalte werden nicht übertragen.
+ * Heimathalte (0043): mit Name und Lage, damit ein neues Gerät sie übernimmt (vorher nur auf dem Gerät – auf einem
+ * zweiten Gerät war der Platz dann wegen der Monatsregel gesperrt). Nur Haltestellen, nie Adressen; Ausschalten der
+ * Sicherung oder Kontolöschung entfernt die Kopie. Lokale Zwischenstände (Verkehr, Umgebung) werden nicht übertragen.
  */
 import type pg from "pg";
+import { z } from "zod";
+
+const HEIMAT_HALT = z.object({
+  name: z.string().min(1).max(120),
+  zusatz: z.string().max(120).nullable(),
+  lat: z.number().min(47).max(55.2),
+  lon: z.number().min(5.5).max(15.5),
+  seit: z.number().int().min(0),
+  bis: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+}).strict();
+export const HEIMAT_SYNC = z.object({
+  plaetze: z.object({ fest1: HEIMAT_HALT.optional(), fest2: HEIMAT_HALT.optional(), temp: HEIMAT_HALT.optional() }).strict(),
+  benutzt: z.array(z.enum(["fest1", "fest2", "temp"])).max(3),
+  letzteAenderung: z.number().int().min(0).nullable(),
+  geaendert: z.number().int().min(0),
+}).strict();
+export type HeimatSync = z.infer<typeof HEIMAT_SYNC>;
 
 export const SPIEL_MAX_BYTES = 200_000;
 /**

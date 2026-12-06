@@ -48,14 +48,14 @@ function FahrtenSichern() {
   );
 }
 
-/** Opt-in: Funken, Stempel, Kiez und Figur mit dem Konto sichern (0023). Heimathalte bleiben auf dem Gerät. */
+/** Opt-in: Funken, Stempel, Kiez, Figur und Heimathalte mit dem Konto sichern (0023, Heimathalte seit 0043). */
 function SpielSichern() {
   const e = useEinstellungen();
   const [hinweis, setHinweis] = useState<string | null>(null);
   return (
     <>
       <div className="einst-zeile">
-        <div className="einst-text"><span>Mein Radar mit Konto sichern</span><span className="klein">Funken, Stempelheft, Kiez und Figur – auch auf anderen Geräten. Heimathalte bleiben nur auf diesem Gerät.</span></div>
+        <div className="einst-text"><span>Mein Radar mit Konto sichern</span><span className="klein">Funken, Stempelheft, Kiez, Figur und deine Heimathalte (Haltestelle, keine Adresse) – auch auf anderen Geräten. Ausschalten löscht die Kopie im Konto.</span></div>
         <div className="einst-wert">
           <Schalter label="Mein Radar mit Konto sichern" an={e.spielSync} onChange={async (b) => {
             setHinweis(null);

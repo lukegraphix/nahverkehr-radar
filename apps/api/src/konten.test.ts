@@ -365,6 +365,25 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect(await sicht(p2.cookie)).toEqual([]);
   });
 
+  it("Heimathalte in der Konto-Sicherung (0043): nur zum Server passende Halte, falsche Felder abgelehnt", async () => {
+    const a = await app("offen");
+    const code = await new Konten(db).einladungErstellen({ maxNutzungen: 1 });
+    const p = await anmelden(a, "hs@example.org", code);
+    const req = (method: "GET" | "PUT", url: string, payload?: unknown) => a.inject({ method, url, headers: { cookie: p.cookie, origin: ORIGIN }, ...(payload !== undefined ? { payload: payload as object } : {}) });
+    expect((await req("PUT", "/api/konto/heimat/fest1", { lat: 51.1585, lon: 11.9688 })).statusCode).toBe(200);
+    const halt = (lat: number, lon: number) => ({ name: "Testhalt", zusatz: null, lat, lon, seit: 1 });
+    const heimat = { plaetze: { fest1: halt(51.1585, 11.9688), fest2: halt(52.52, 13.4) }, benutzt: ["fest1", "fest2"], letzteAenderung: null, geaendert: 20 };
+    const daten = { spiel: { funken: 1, verdient: { g: 1 } }, figur: { aussehen: {}, um: 1 }, heimat };
+    expect((await req("PUT", "/api/konto/spiel", { daten, geaendert: 20 })).statusCode).toBe(200);
+    // fest2 kennt der Server nicht (an der Monatsregel vorbei) -> nicht gespeichert; fest1 bleibt mit Name und Lage
+    const gelesen = (await req("GET", "/api/konto/spiel")).json() as { daten: { heimat: typeof heimat } };
+    expect(Object.keys(gelesen.daten.heimat.plaetze)).toEqual(["fest1"]);
+    expect(gelesen.daten.heimat.plaetze.fest1).toEqual(halt(51.1585, 11.9688));
+    // lokale Messwerte oder unbekannte Felder werden nicht angenommen
+    const mitVerkehr = { ...daten, heimat: { ...heimat, plaetze: { fest1: { ...halt(51.1585, 11.9688), verkehr: { abf: 3, um: 1 } } } } };
+    expect((await req("PUT", "/api/konto/spiel", { daten: mitVerkehr, geaendert: 21 })).statusCode).toBe(400);
+  });
+
   it("Heimatorte (0041): 1 Änderung je Monat auch serverseitig, grob gerundet; Pause bei vielen fernen Anfragen, Admin-Freunde ausgenommen", async () => {
     const a = await app("offen");
     const k = new Konten(db);

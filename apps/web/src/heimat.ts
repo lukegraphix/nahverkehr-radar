@@ -1,7 +1,8 @@
 /**
  * Heimathalte (G2, 0023): bis zu 2 feste + 1 temporärer (z. B. Urlaub).
- * - Datenschutz: immer eine Haltestelle, keine Adresse; Name und genaue Lage bleiben auf dem Gerät. Mit Konto kennt der
- *   Server nur den auf ~5 km gerundeten Ort (Änderungs- und Entfernungsregel, 0041).
+ * - Datenschutz: immer eine Haltestelle, keine Adresse. Mit Konto kennt der Server den auf ~5 km gerundeten Ort
+ *   (Änderungs- und Entfernungsregel, 0041). Name und genaue Lage gehen nur mit eingeschalteter Konto-Sicherung
+ *   („Mein Radar mit Konto sichern“, 0043) ins Konto, damit ein neues Gerät sie übernimmt.
  * - Erstes Belegen eines Platzes ist frei; danach höchstens eine Änderung in 30 Tagen (über alle Plätze, 0041).
  * - Entfernen geht immer (eigene Daten löschen darf nie warten), zählt aber nicht als Änderung –
  *   ein erneutes Belegen desselben Platzes ist dann eine Änderung.
@@ -20,7 +21,9 @@ export const TEMP_MAX_TAGE = 60;
 export interface HeimatHalt { name: string; zusatz: string | null; lat: number; lon: number; seit: number; bis?: string; /** Abfahrten/Stunde (für die Kiez-Kundschaft), lokal gemessen */ verkehr?: { abf: number; um: number };
   /** Umgebung (OSM, 0027): Kino, Stadion, Hochschule … im Umkreis von 800 m */
   umgebung?: { merkmale: { art: string; name: string | null; abstandM: number }[]; um: number } }
-export interface HeimatStand { plaetze: Partial<Record<Platz, HeimatHalt>>; benutzt: Platz[]; letzteAenderung: number | null }
+export interface HeimatStand { plaetze: Partial<Record<Platz, HeimatHalt>>; benutzt: Platz[]; letzteAenderung: number | null;
+  /** 0043: Zeitpunkt der letzten eigenen Änderung (Setzen/Entfernen) – für die Konto-Sicherung, neuere gewinnt */
+  geaendert?: number }
 export const HEIMAT_LEER: HeimatStand = { plaetze: {}, benutzt: [], letzteAenderung: null };
 
 /** Abgelaufenen temporären Halt ausblenden. */
@@ -101,10 +104,45 @@ export async function heimatAnKontoMelden(): Promise<void> {
 export function heimatAendern(platz: Platz, halt: Omit<HeimatHalt, "seit"> | null): string | null {
   const r = heimatSetzen(stand, platz, halt, new Date());
   if (!r.ok) return r.grund;
-  stand = r.stand;
+  stand = { ...r.stand, geaendert: Date.now() };
   try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
   hoerer.forEach((h) => h());
   return null;
+}
+
+// ---------- Konto-Sicherung (0043) ----------
+export type HeimatSync = { plaetze: Partial<Record<Platz, Omit<HeimatHalt, "verkehr" | "umgebung">>>; benutzt: Platz[]; letzteAenderung: number | null; geaendert: number };
+/** Stand vor 0043 kennt kein „geaendert“: dann zählt die letzte bekannte Belegung. */
+export const heimatGeaendert = (s: HeimatStand = stand) =>
+  s.geaendert ?? Math.max(s.letzteAenderung ?? 0, ...Object.values(s.plaetze).map((h) => h?.seit ?? 0), 0);
+/** Was ins Konto geht: nur Halt, Lage, Zeiten – lokale Messwerte (Verkehr, Umgebung) bleiben auf dem Gerät. */
+export function heimatFuerKonto(s: HeimatStand = stand): HeimatSync {
+  const plaetze: HeimatSync["plaetze"] = {};
+  for (const p of PLAETZE) {
+    const h = s.plaetze[p]; if (!h) continue;
+    // gleiche Grenzen wie der Server (Deutschland) – ein Halt außerhalb würde sonst die ganze Sicherung ablehnen lassen
+    if (!(h.lat >= 47 && h.lat <= 55.2 && h.lon >= 5.5 && h.lon <= 15.5) || !h.name) continue;
+    plaetze[p] = { name: h.name.slice(0, 120), zusatz: h.zusatz ? h.zusatz.slice(0, 120) : null, lat: h.lat, lon: h.lon, seit: Math.round(h.seit), ...(h.bis ? { bis: h.bis } : {}) };
+  }
+  return { plaetze, benutzt: [...s.benutzt], letzteAenderung: s.letzteAenderung, geaendert: heimatGeaendert(s) };
+}
+/**
+ * Stand aus dem Konto übernehmen, wenn er neuer ist. Das ist keine Änderung im Sinne der Monatsregel (der Server kennt
+ * die Halte schon) – daher ohne heimatSetzen und ohne Serveraufruf. Lokale Messwerte bleiben beim selben Halt erhalten.
+ */
+export function heimatUebernehmen(k: HeimatSync): boolean {
+  if (!k || typeof k.geaendert !== "number" || k.geaendert <= heimatGeaendert()) return false;
+  const plaetze: HeimatStand["plaetze"] = {};
+  for (const p of PLAETZE) {
+    const h = k.plaetze?.[p]; if (!h) continue;
+    const alt = stand.plaetze[p];
+    const gleich = alt && Math.abs(alt.lat - h.lat) < 1e-6 && Math.abs(alt.lon - h.lon) < 1e-6;
+    plaetze[p] = { ...h, ...(gleich && alt.verkehr ? { verkehr: alt.verkehr } : {}), ...(gleich && alt.umgebung ? { umgebung: alt.umgebung } : {}) };
+  }
+  stand = { plaetze, benutzt: PLAETZE.filter((p) => k.benutzt?.includes(p)), letzteAenderung: k.letzteAenderung ?? null, geaendert: k.geaendert };
+  try { localStorage.setItem(KEY, JSON.stringify(stand)); } catch { /* privat */ }
+  hoerer.forEach((h) => h());
+  return true;
 }
 /** Verkehr am Heimathalt merken (keine Änderung im Sinne der Wochenregel). */
 export function heimatVerkehrSetzen(platz: Platz, abf: number) {
