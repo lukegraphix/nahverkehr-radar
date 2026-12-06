@@ -1141,3 +1141,14 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
   20% { opacity: 1; transform: translate(calc(var(--x) * .6), -34px) rotate(calc(var(--r) * .3)); }
   100% { opacity: 0; transform: translate(var(--x), 46px) rotate(var(--r)); }
 }
+
+/* Freunde (0042): nichts ragt über den Rand – Code-Feld und Knopf brechen um */
+.freunde, .freunde .fr-hinzu, .freunde .fr-feld, .freunde .fr-karte, .freunde .fr-text { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.freunde .fr-zeile { flex-wrap: wrap; }
+.freunde .fr-zeile input { flex: 1 1 9rem; width: 100%; max-width: 16rem; letter-spacing: 0.08em; }
+.freunde .fr-zeile .primaer { flex: 0 0 auto; }
+.freunde .fr-knoepfe .knopf, .freunde .fr-feld > .knopf { justify-self: start; }
+.freunde .fr-code { min-width: 0; }
+.freunde .fr-code strong { font-size: clamp(1.1rem, 5vw, 1.5rem); }
+.gps-punkt { width: 12px; height: 12px; border-width: 2.5px; pointer-events: none; }
+.freunde .fr-feld > .knopf { background: var(--hg); border: 1px solid var(--linie); padding: 0.55rem 1rem; border-radius: 12px; font-weight: 700; }

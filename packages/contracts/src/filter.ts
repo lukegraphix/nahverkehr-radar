@@ -16,7 +16,7 @@ const ANFANG = [
   "pisser", "pissnelke", "hackfresse", "huso", "hurensohn", "wixer", "wixxer", "schwanzlutsch",
   "scheiss", "scheis ", "kacke", "verpiss",
   // abwertende Begriffe für Gruppen
-  "neger", "kanake", "kanacke", "zigeuner", "schwuchtel", "transe ", "judensau", "kameltreiber", "polacke", "fidschi",
+  "nazi", "neonazi", "neger", "kanake", "kanacke", "zigeuner", "schwuchtel", "transe ", "judensau", "kameltreiber", "polacke", "fidschi",
   // englisch, häufig
   "fuck", "shit", "bitch", "cunt", "asshole", "nigg", "faggot", "retard",
   // anzüglich / sexuell (0041) – deutsch

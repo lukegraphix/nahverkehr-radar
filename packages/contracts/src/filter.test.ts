@@ -16,7 +16,7 @@ describe("Wortfilter (0039)", () => {
     for (const t of ["Schwanenteich", "Dickes Lob an den Fahrer", "Ausblasen der Kerze", "Blasewitz", "Sexten", "Busenfreund", "Hosenträger", "Sexualkunde im Bus", "Linie 64 Dickhäuterweg", "Bummeln", "Popcorn"]) expect(textPruefen(t), t).toBeNull();
   });
   it("findet strafbare Parolen und Drohungen", () => {
-    for (const t of ["Sieg Heil", "heil hitler", "Ausländer raus", "ich bring dich um"]) expect(textPruefen(t), t).not.toBeNull();
+    for (const t of ["Nazis", "du Nazi", "N4zi", "Sieg Heil", "heil hitler", "Ausländer raus", "ich bring dich um"]) expect(textPruefen(t), t).not.toBeNull();
   });
   it("vereinheitlicht", () => {
     expect(filterNormal("Größe ÄÖÜ")).toBe(" groesse aeoeue ");

@@ -316,14 +316,45 @@ export function Karte(p: Props) {
     });
   }, [p.zentrieren]);
 
+  // ---------- Figur auf der GPS-Position (0042) ----------
+  // Die Figur steht MITTIG auf der echten Position (gemessen, nicht geschätzt). Liegen dort Haltestellen-Symbole,
+  // rückt sie zur Seite und ein kleiner Punkt markiert die echte Position. Im Fahrzeug sitzt die Fahrzeugmitte auf der Linie.
+  type FigurMarker = { m: Marker; f: FigurSteuerung; punkt?: Marker | null };
+  const mitteVersatz = useRef(new Map<string, [number, number]>());
+  const platzieren = (mk: FigurMarker, fahrzeug: boolean, ausweichenErlaubt = true) => {
+    const map = karte.current; if (!map) return;
+    const schluessel = fahrzeug ? "fahrzeug" : "figur";
+    const anwenden = () => {
+      const basis = mitteVersatz.current.get(schluessel); if (!basis) return;
+      const pt = map.project(mk.m.getLngLat());
+      const ebenen = ["halte", "reisehalte", "reisezwischen", "fahrthalte"].filter((x) => map.getLayer(x));
+      const nah = !fahrzeug && ausweichenErlaubt && ebenen.length > 0 && map.queryRenderedFeatures([[pt.x - 22, pt.y - 22], [pt.x + 22, pt.y + 22]], { layers: ebenen }).length > 0;
+      mk.m.setOffset(nah ? [basis[0] + 34, basis[1] - 6] : basis);
+      if (nah) {
+        if (!mk.punkt) { const el = document.createElement("div"); el.className = "suchpunkt-klein gps-punkt"; el.setAttribute("aria-hidden", "true"); mk.punkt = new Marker({ element: el }).setLngLat(mk.m.getLngLat()).addTo(map); }
+        else mk.punkt.setLngLat(mk.m.getLngLat());
+      } else if (mk.punkt) { mk.punkt.remove(); mk.punkt = null; }
+    };
+    if (mitteVersatz.current.has(schluessel)) { anwenden(); return; }
+    mk.m.setOffset([0, 0]);
+    requestAnimationFrame(() => {
+      const g = mk.f.el.querySelector<SVGElement>(fahrzeug ? ".f-fahrzeug-svg" : ".f-svg");
+      const r = g?.getBoundingClientRect();
+      if (!r || !r.height) return;
+      const pt = map.project(mk.m.getLngLat()), cr = map.getCanvas().getBoundingClientRect();
+      mitteVersatz.current.set(schluessel, [Math.round((cr.left + pt.x) - (r.left + r.width / 2)), Math.round((cr.top + pt.y) - (r.top + r.height / 2))]);
+      anwenden();
+    });
+  };
+
   // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
-  const punktMarker = useRef<{ m: Marker; f: FigurSteuerung; art: string } | null>(null);
+  const punktMarker = useRef<(FigurMarker & { art: string }) | null>(null);
   useEffect(() => {
     const m = karte.current;
     const pt = p.punkt;
     // Während einer Begleitung zeigt nur die Figur der Begleitung die Position; der Suchpunkt ist dann ein kleiner Punkt (0037)
     const art = pt ? (pt.quelle === "gps" ? (p.eigenePosition ? "punkt" : "mensch") : "pin") : null;
-    if (punktMarker.current && (!pt || punktMarker.current.art !== art)) { punktMarker.current.f.stoppen(); punktMarker.current.m.remove(); punktMarker.current = null; }
+    if (punktMarker.current && (!pt || punktMarker.current.art !== art)) { punktMarker.current.f.stoppen(); punktMarker.current.m.remove(); punktMarker.current.punkt?.remove(); punktMarker.current = null; }
     if (!m || !pt || !art) return;
     if (!punktMarker.current && art === "punkt") {
       const el = document.createElement("div"); el.className = "suchpunkt-klein"; el.setAttribute("aria-label", "Standort für „In der Nähe“");
@@ -332,17 +363,16 @@ export function Karte(p: Props) {
       const f = figurErzeugen(art as "mensch" | "pin", art === "mensch" ? "Dein Standort" : "Gewählter Punkt");
       punktMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([pt.lon, pt.lat]).addTo(m), f, art };
     } else punktMarker.current.m.setLngLat([pt.lon, pt.lat]);
+    if (art === "mensch") platzieren(punktMarker.current, false);
   }, [p.punkt?.lat, p.punkt?.lon, p.punkt?.quelle, Boolean(p.eigenePosition)]);
-  useEffect(() => () => { punktMarker.current?.f.stoppen(); punktMarker.current?.m.remove(); }, []);
+  useEffect(() => () => { punktMarker.current?.f.stoppen(); punktMarker.current?.m.remove(); punktMarker.current?.punkt?.remove(); }, []);
 
   // Eigene Position in der Begleitung: ebenfalls die Figur (Genauigkeitskreis bleibt als Ebene)
-  const ichMarker = useRef<{ m: Marker; f: FigurSteuerung } | null>(null);
-  /** Versatz, damit die Fahrzeugmitte auf dem Punkt liegt (einmal gemessen, gilt für alle Zoomstufen). */
-  const fahrzeugVersatz = useRef<[number, number] | null>(null);
+  const ichMarker = useRef<FigurMarker | null>(null);
   useEffect(() => {
     const m = karte.current;
     const e = p.eigenePosition;
-    if (!e) { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); ichMarker.current = null; return; }
+    if (!e) { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); ichMarker.current?.punkt?.remove(); ichMarker.current = null; return; }
     if (!m) return;
     const a = e.anzeige ?? e;
     if (!ichMarker.current) {
@@ -350,22 +380,19 @@ export function Karte(p: Props) {
       ichMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([a.lon, a.lat]).addTo(m), f };
       if (rueck.current.ichZustand) f.zustand(rueck.current.ichZustand.zustand, rueck.current.ichZustand.farbe);
     } else ichMarker.current.m.setLngLat([a.lon, a.lat]);
-    // Im Fahrzeug: Mitte des gezeichneten Fahrzeugs genau AUF dem Punkt der Linie – einmal im Browser nachgemessen (0041),
-    // weil das Fahrzeugbild innerhalb der Figur nicht mittig liegt. Zu Fuß: Füße am Punkt; an einer Haltestelle daneben.
-    const mk = ichMarker.current;
-    if (e.imFahrzeug) {
-      if (fahrzeugVersatz.current === null) requestAnimationFrame(() => {
-        const fz = mk.f.el.querySelector<SVGElement>(".f-fahrzeug-svg");
-        const r = fz?.getBoundingClientRect();
-        if (!r || !r.height || !karte.current) return;
-        const pt = karte.current.project(mk.m.getLngLat()), cr = karte.current.getCanvas().getBoundingClientRect();
-        const alt = mk.m.getOffset();
-        fahrzeugVersatz.current = [alt.x + (cr.left + pt.x) - (r.left + r.width / 2), alt.y + (cr.top + pt.y) - (r.top + r.height / 2)];
-        mk.m.setOffset(fahrzeugVersatz.current);
-      });
-      else mk.m.setOffset(fahrzeugVersatz.current);
-    } else mk.m.setOffset(e.amHalt ? [24, 0] : [0, 0]);
+    // Figur mittig auf der Position, im Fahrzeug die Fahrzeugmitte auf der Linie; an Haltestellen daneben mit Punkt (0042)
+    platzieren(ichMarker.current, Boolean(e.imFahrzeug));
   }, [p.eigenePosition?.anzeige?.lat, p.eigenePosition?.anzeige?.lon, p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.imFahrzeug, p.eigenePosition?.amHalt, p.ichZustand?.zustand]);
+  // Beim Zoomen neu prüfen, ob Symbole unter der Figur liegen
+  useEffect(() => {
+    const m = karte.current; if (!m) return;
+    const neu = () => {
+      if (ichMarker.current) platzieren(ichMarker.current, Boolean(rueck.current.eigenePosition?.imFahrzeug));
+      if (punktMarker.current?.art === "mensch") platzieren(punktMarker.current, false);
+    };
+    m.on("zoomend", neu); m.on("moveend", neu);
+    return () => { m.off("zoomend", neu); m.off("moveend", neu); };
+  }, [Boolean(karte.current)]);
   // Gestrichelte Gehlinie vom Standort zum nächsten Einstieg (0039)
   useEffect(() => {
     const m = karte.current; if (!m) return;
@@ -396,7 +423,7 @@ export function Karte(p: Props) {
     const t1 = setTimeout(regnen, 3200), t2 = setTimeout(regnen, 6400);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [p.ichZustand?.zustand]);
-  useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
+  useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); ichMarker.current?.punkt?.remove(); }, []);
 
   // Freunde auf der Karte (0039): ihre Figur mit Spitzname – nur bei beidseitiger Freigabe vom Server geliefert
   const freundMarker = useRef(new Map<string, { m: Marker; f: FigurSteuerung; el: HTMLDivElement }>());
