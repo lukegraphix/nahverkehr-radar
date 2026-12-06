@@ -87,7 +87,9 @@ services:
     # Aktiver Datenstand (Link "aktiv" aus infra/router/aktivieren.sh). Nach dem Umschalten:
     #   docker compose restart router
     volumes:
-      - ${ROUTER_DATA_DIR:?}:/data   # z. B. <daten>/aktiv/data; beschreibbar: LMDB (Kacheln, Linienverläufe) legt Lock-Dateien an
+      # ROUTER_DATA_DIR (Pflicht) = <daten>/aktiv/data. Beschreibbar: LMDB (Kacheln, Linienverläufe) legt Lock-Dateien an.
+      # Ohne „:?“, weil Coolify Sonderzeichen in Volume-Quellen ablehnt; fehlt der Wert, scheitert der Start an der leeren Quelle.
+      - ${ROUTER_DATA_DIR}:/data
     read_only: true
     tmpfs:
       - /tmp
