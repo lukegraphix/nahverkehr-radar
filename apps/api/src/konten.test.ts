@@ -12,6 +12,7 @@ import { KontoSpiel } from "./kontospiel.ts";
 import { KiezBesuche } from "./kiezbesuch.ts";
 import { Umgebung } from "./umgebung.ts";
 import { Freunde } from "./freunde.ts";
+import { HeimatOrte } from "./heimatorte.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -27,7 +28,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -42,7 +43,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, freund_code, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -362,5 +363,39 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect((await req(p2.cookie, "DELETE", `/api/freunde/${lea}`)).json()).toEqual({ ok: true });
     expect((await req(p1.cookie, "GET", "/api/freunde")).json().freunde).toEqual([]);
     expect(await sicht(p2.cookie)).toEqual([]);
+  });
+
+  it("Heimatorte (0041): 1 Änderung je Monat auch serverseitig, grob gerundet; Pause bei vielen fernen Anfragen, Admin-Freunde ausgenommen", async () => {
+    const a = await app("offen");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 2 });
+    const adminCode = await k.einladungErstellen({ email: "chef@example.org", rolle: "admin" });
+    const p1 = await anmelden(a, "h1@example.org", code), p2 = await anmelden(a, "h2@example.org", code), chef = await anmelden(a, "chef@example.org", adminCode);
+    const req = (c: string, method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown) => a.inject({ method, url, headers: { cookie: c, origin: ORIGIN }, ...(payload !== undefined ? { payload: payload as object } : {}) });
+    expect((await req(p1.cookie, "PUT", "/api/konto/heimat/fest1", { lat: 51.3173, lon: 12.2901 })).statusCode).toBe(200);
+    expect((await req(p1.cookie, "PUT", "/api/konto/heimat/fest2", { lat: 51.05, lon: 13.74 })).statusCode).toBe(200); // erstes Belegen frei
+    const gesp = (await db.query("SELECT lat, lon FROM konto_heimat WHERE platz = 'fest1'")).rows[0];
+    expect(gesp.lat).toBeCloseTo(51.3, 5); expect(gesp.lon).toBeCloseTo(12.3, 5); // auf 0,05° gerundet
+    expect((await req(p1.cookie, "PUT", "/api/konto/heimat/fest1", { lat: 51.34, lon: 12.37 })).statusCode).toBe(200); // erste Änderung
+    const zweite = await req(p1.cookie, "PUT", "/api/konto/heimat/fest2", { lat: 52.52, lon: 13.4 });
+    expect(zweite.statusCode).toBe(409); expect(zweite.json().fehler).toMatch(/einmal im Monat/);
+    // Entfernen und neu belegen zählt als Änderung
+    expect((await req(p1.cookie, "DELETE", "/api/konto/heimat/fest2")).statusCode).toBe(200);
+    expect((await req(p1.cookie, "PUT", "/api/konto/heimat/fest2", { lat: 52.52, lon: 13.4 })).statusCode).toBe(409);
+    expect((await req(p1.cookie, "GET", "/api/konto/heimat")).json().naechsteAenderung).toBeTruthy();
+    // Entfernungsregel: 10 ferne Anfragen ok, die 11. pausiert; nah bleibt erlaubt? (Pause gilt dann für alles)
+    const fern = (c: string) => req(c, "GET", "/api/nearby?lat=48.14&lon=11.58&radius=500&minuten=30");
+    for (let i = 0; i < 10; i++) expect((await fern(p1.cookie)).statusCode).not.toBe(429);
+    const elf = await fern(p1.cookie);
+    expect(elf.statusCode).toBe(429); expect(elf.json().fehler).toMatch(/Pause/); expect(Number(elf.headers["retry-after"])).toBeGreaterThan(200);
+    expect((await req(p1.cookie, "GET", "/api/nearby?lat=51.34&lon=12.37&radius=500&minuten=30")).statusCode).toBe(429); // während der Pause
+    // Ohne Heimatort keine Regel; Admin-Freund ausgenommen
+    for (let i = 0; i < 12; i++) expect((await fern(p2.cookie)).statusCode).not.toBe(429);
+    await req(p2.cookie, "PUT", "/api/konto/heimat/fest1", { lat: 51.34, lon: 12.37 });
+    await req(chef.cookie, "PUT", "/api/freunde/profil", { spitzname: "Chef", figur: null });
+    await req(p2.cookie, "PUT", "/api/freunde/profil", { spitzname: "Mia", figur: null });
+    const fc = (await req(chef.cookie, "POST", "/api/freunde/code")).json().code;
+    await req(p2.cookie, "POST", "/api/freunde/einloesen", { code: fc });
+    for (let i = 0; i < 14; i++) expect((await fern(p2.cookie)).statusCode).not.toBe(429);
   });
 });

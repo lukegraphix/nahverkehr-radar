@@ -131,6 +131,8 @@ function uhrStellen(simStart: number, faktor: number) {
 }
 function uhrZurueck() { uhr = null; (globalThis as { Date: DateConstructor }).Date = EchtDate; }
 export const simFaktor = () => uhr?.faktor ?? 1;
+/** Simulierte Uhrzeit für die Anzeige (nur Testmodus, 0041): null, wenn keine Zeitraffer-Uhr läuft. */
+export const simUhrzeit = (): { ms: number; faktor: number } | null => (uhr ? { ms: simJetzt(), faktor: uhr.faktor } : null);
 /** Testmodus: Wartezeit überspringen – Uhr springt kurz vor den nächsten Abschnitt (Abfahrt/Fußweg). */
 export function simSpringen() {
   if (!sim) return;
@@ -171,9 +173,11 @@ export function simulationStarten(r: Reise, faktor = 1) {
   takt = setInterval(() => { if (sim) { const p = simPosition(); beobachter.forEach((cb) => cb(p)); } }, faktor > 1 ? 1000 : 2000);
   simHoerer.forEach((h) => h());
 }
-export function simulationStoppen() {
+/** uhrBehalten: bei der Ankunft bleibt die simulierte Zeit stehen, bis die Begleitung schließt (0041) – sonst sprängen
+ *  Live-Leiste und Phasen zurück in die echte (frühere) Zeit. */
+export function simulationStoppen(uhrBehalten = false) {
   sim = null;
-  uhrZurueck();
+  if (!uhrBehalten) uhrZurueck();
   if (takt) { clearInterval(takt); takt = null; }
   simHoerer.forEach((h) => h());
 }

@@ -1130,3 +1130,14 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .reise-zugang { display: block; color: var(--leise); }
 .reise-weniger { display: inline-block; margin-top: 0.25rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, #16a34a 16%, transparent); color: #16a34a; font-size: 0.78rem; font-weight: 700; }
 .besser-einstieg { display: grid; gap: 0.3rem; border-left: 4px solid #16a34a; }
+.sim-uhr { font-variant-numeric: tabular-nums; font-weight: 800; }
+
+/* Konfetti bei der Ankunft (0041) */
+.konfetti { position: absolute; left: 50%; top: -6px; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.konfetti i { position: absolute; left: 0; top: 0; width: var(--w); height: calc(var(--w) * 1.6); background: var(--f); border-radius: 1px; opacity: 0;
+  animation: konfetti-fall 2.2s cubic-bezier(.2, .6, .4, 1) var(--d) forwards; }
+@keyframes konfetti-fall {
+  0% { opacity: 1; transform: translate(0, -4px) rotate(0); }
+  20% { opacity: 1; transform: translate(calc(var(--x) * .6), -34px) rotate(calc(var(--r) * .3)); }
+  100% { opacity: 0; transform: translate(var(--x), 46px) rotate(var(--r)); }
+}

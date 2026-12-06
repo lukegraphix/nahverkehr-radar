@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { kiezSchliessen, kiezVeroeffentlichen, type OeffentlicherKiez, type SortimentEintrag } from "./api.ts";
 import { aussehen, aussehenAbonnieren } from "./figur.ts";
-import { aktiverHeimat, heimatAbonnieren, heimatStand } from "./heimat.ts";
+import { aktiverHeimat, heimatAbonnieren, heimatListe, heimatStand } from "./heimat.ts";
 import { KIEZ, platzWahl, sichtbar, standStufe } from "./kiez.ts";
 import { frischerRucksack, spielAbonnieren, spielstand, type Spielstand } from "./spiel.ts";
 import { abstandM, friseurFrisur, PRODUKTE, saisonsAm, sortiment, spezialitaet, type Produkt } from "./wirtschaft.ts";
@@ -36,9 +36,13 @@ export function kiezHeimat() {
 }
 
 /** Handelsware, die gerade angeboten werden darf (im Rucksack, frisch, weit genug her). */
-export function handelErlaubt(s: Spielstand, heimat: { lat: number; lon: number } | null): string[] {
+/** Ware aus dem Umkreis eines EIGENEN Heimathalts (15 km) ist kein Handel – sonst handelt man mit sich selbst (0041). */
+export const EIGENER_UMKREIS_KM = 15;
+export function handelErlaubt(s: Spielstand, heimat: { lat: number; lon: number } | null, eigeneOrte: { lat: number; lon: number }[] = heimatListe(heimatStand()).map((x) => x.halt)): string[] {
   const r = frischerRucksack(s.rucksack);
-  return Object.entries(r).filter(([id, w]) => PRODUKT_NACH_ID.has(id) && PRODUKT_NACH_ID.get(id)!.art !== "andenken" && heimat && abstandM(w.herkunft, heimat) >= HANDEL.mindestKm * 1000).map(([id]) => id);
+  return Object.entries(r).filter(([id, w]) => PRODUKT_NACH_ID.has(id) && PRODUKT_NACH_ID.get(id)!.art !== "andenken" && heimat
+    && abstandM(w.herkunft, heimat) >= HANDEL.mindestKm * 1000
+    && !eigeneOrte.some((o) => abstandM(w.herkunft, o) < EIGENER_UMKREIS_KM * 1000)).map(([id]) => id);
 }
 
 /** Was öffentlich angeboten wird: eigenes Sortiment + (ab Markthalle) bis zu 2 Handelswaren. */

@@ -1,8 +1,9 @@
+import { heimatAnKontoMelden } from "./heimat.ts";
 import { beidseitig, useFreunde } from "./freunde.ts";
 import type { KartenPosition } from "./Begleitung.tsx";
 import { positionMerken } from "./standort.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { testFlag, useTestmodus } from "./testmodus.ts";
+import { simulation, simUhrzeit, testFlag, useTestmodus } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
@@ -78,6 +79,16 @@ function LiveLeiste({ live, jetzt, onOeffnen }: { live: LiveStatus; jetzt: numbe
   );
 }
 
+/** Testmodus: simulierte Uhrzeit der Begleit-Simulation (nur Admins sehen den Testmodus, 0041). */
+function SimUhr() {
+  const [, neu] = useState(0);
+  useEffect(() => { const i = setInterval(() => neu((n) => n + 1), 500); return () => clearInterval(i); }, []);
+  const u = simUhrzeit();
+  if (!u && !simulation()) return null;
+  const t = new Date(u ? u.ms : Date.now());
+  return <span className="sim-uhr" aria-label="Simulierte Uhrzeit"> · 🕒 {t.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}{u && u.faktor > 1 ? ` · ${u.faktor}×` : ""}</span>;
+}
+
 export function App() {
   const breit = useBreit();
   const [nachUpd] = useState(() => nachUpdate<{ tab: Tab }>());
@@ -133,6 +144,8 @@ export function App() {
   // Kurzanleitung: einmal beim ersten Start (nach Anmeldung bzw. im offenen Modus), sonst über Einstellungen
   const [anleitung, setAnleitung] = useState(false);
   useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
+  // Heimathalte einmalig beim Server nachtragen (Monatsregel gilt geräteübergreifend, 0041)
+  useEffect(() => { if (konto.stand?.angemeldet) void heimatAnKontoMelden(); }, [konto.stand?.angemeldet]);
   const [moderation, setModeration] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);
   const [freundeStart, setFreundeStart] = useState(0);
@@ -327,7 +340,7 @@ export function App() {
           <button className="knopf" aria-label="Hinweis schließen" onClick={() => setKartenHinweis(null)}>✕</button>
         </div>
       )}
-      {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand{saisonSimuliert() ? ` · Saison: ${saisonSimuliert()!.map((x) => SAISONS[x].name).join(" + ")}` : ""}</div>}
+      {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand{saisonSimuliert() ? ` · Saison: ${saisonSimuliert()!.map((x) => SAISONS[x].name).join(" + ")}` : ""}<SimUhr /></div>}
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}

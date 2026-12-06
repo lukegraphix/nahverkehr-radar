@@ -12,10 +12,11 @@ import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./ko
 import { anmeldeText, type MailSender } from "./mail.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
-import { SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
+import { funkenPlausibel, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
 import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 import type { Umgebung } from "./umgebung.ts";
 import type { Freunde } from "./freunde.ts";
+import { HEIMAT_REGELN, type HeimatOrte } from "./heimatorte.ts";
 
 export interface KontoDeps {
   konten: Konten;
@@ -24,6 +25,7 @@ export interface KontoDeps {
   kontoSpiel?: KontoSpiel;
   kiezBesuche?: KiezBesuche;
   freunde?: Freunde;
+  heimatOrte?: HeimatOrte;
   umgebung?: Umgebung;
   mail: MailSender | null;
   zugang: "invite" | "offen";
@@ -170,6 +172,9 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       }).strict().safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand ungültig"));
       if (JSON.stringify(p.data.daten).length > SPIEL_MAX_BYTES) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand zu groß"));
+      const vorher = await ks.funkenStand(k.id);
+      const plausibel = funkenPlausibel(vorher.funken, p.data.daten.spiel.funken, d.jetzt().getTime() - vorher.um);
+      if (plausibel) { app.log.warn({ konto: k.id.slice(0, 8) }, "Spielstand abgelehnt (unplausibel)"); return reply.code(409).send(fehler("ungueltige_anfrage", plausibel)); }
       await ks.speichern(k.id, p.data.daten, p.data.geaendert);
       return { ok: true };
     });
@@ -441,6 +446,56 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const p = z.object({ annehmen: z.boolean() }).strict().safeParse(req.body);
       if (!p.success || !uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "annehmen: true/false"));
       return (await fr.fahrtAntwort(k.id, req.params.id, p.data.annehmen)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Fahrt unbekannt"));
+    });
+  }
+
+  // ---- Heimatorte auf dem Server (0041): Änderungsregel und Entfernungsregel ----
+  if (d.heimatOrte) {
+    const ho = d.heimatOrte;
+    const PLAETZE_H = ["fest1", "fest2", "temp"] as const;
+    app.get("/api/konto/heimat", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const ab = await ho.naechsteAenderung(k.id, d.jetzt());
+      return { plaetze: await ho.liste(k.id), naechsteAenderung: ab ? ab.toISOString() : null, regeln: HEIMAT_REGELN };
+    });
+    app.put<{ Params: { platz: string } }>("/api/konto/heimat/:platz", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const platz = PLAETZE_H.find((x) => x === req.params.platz);
+      const p = z.object({ lat: z.number().min(47).max(55.2), lon: z.number().min(5.5).max(15.5), bis: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }).strict().safeParse(req.body);
+      if (!platz || !p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Platz oder Ort ungültig"));
+      const r = await ho.setzen(k.id, platz, p.data, d.jetzt());
+      if (!r.ok) return reply.code(409).send({ ...fehler("ungueltige_anfrage", `Heimathalte lassen sich nur einmal im Monat ändern – wieder ab ${r.ab.toLocaleDateString("de-DE", { day: "numeric", month: "long", timeZone: "Europe/Berlin" })}.`), ab: r.ab.toISOString() });
+      return { ok: true };
+    });
+    app.delete<{ Params: { platz: string } }>("/api/konto/heimat/:platz", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const platz = PLAETZE_H.find((x) => x === req.params.platz);
+      if (!platz) return reply.code(400).send(fehler("ungueltige_anfrage", "Platz ungültig"));
+      await ho.setzen(k.id, platz, null, d.jetzt());
+      return { ok: true };
+    });
+    // Entfernungsregel: nur Erkundungs-Anfragen mit Ort; Begleitung (Fußwege, Tafel) zählt nie
+    const punktAus = (req: FastifyRequest): { lat: number; lon: number } | null => {
+      const pfad = req.url.split("?")[0]!;
+      const q = (req.query ?? {}) as Record<string, string>;
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const zahl = (x: unknown) => (typeof x === "number" ? x : typeof x === "string" ? Number(x) : NaN);
+      const ort = (o: unknown) => { const x = o as { lat?: unknown; lon?: unknown } | undefined; const lat = zahl(x?.lat), lon = zahl(x?.lon); return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null; };
+      if (pfad === "/api/nearby") return ort(q);
+      if (pfad === "/api/fahrzeuge" && typeof q.bbox === "string") { const v = q.bbox.split(",").map(Number); return v.length === 4 && v.every(Number.isFinite) ? { lat: (v[0]! + v[2]!) / 2, lon: (v[1]! + v[3]!) / 2 } : null; }
+      if (pfad === "/api/reisen/suche") return ort(b.von) ?? ort(b.nach);
+      if (pfad === "/api/kiez/am-halt" && Array.isArray(b.halte)) return ort(b.halte[0]);
+      return null;
+    };
+    app.addHook("preHandler", async (req, reply) => {
+      if (!req.konto) return;
+      const pkt = punktAus(req);
+      if (!pkt) return;
+      const pause = await ho.anfrage(req.konto.id, req.konto.rolle, pkt, d.jetzt());
+      if (pause !== null) {
+        reply.header("retry-after", String(pause));
+        return reply.code(429).send(fehler("ungueltige_anfrage", `Kurze Pause: viele Anfragen weit weg (über ${HEIMAT_REGELN.fernKm} km) von deinen Heimathalten. In ${Math.ceil(pause / 60)} min geht es weiter. Tipp: Für Reisen einen Halt „unterwegs“ anlegen.`));
+      }
     });
   }
 }

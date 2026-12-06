@@ -3,6 +3,7 @@
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
 import { kartenZeigen } from "./kartenfokus.ts";
+import { gpsPruefen } from "./gpsPruefung.ts";
 import { fahrtMitFreund, gehwegHolen, mitFahrt, standortFreigeben } from "./api.ts";
 import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
@@ -23,7 +24,7 @@ import { abstandM, ANTENNE, fundOrte, fundePruefen, fundWert } from "./wirtschaf
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
 import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
-import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
+import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testFlag, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
 import { fundStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
@@ -51,7 +52,8 @@ export interface LiveMeldung { schritt: LiveSchritt | null; erinnerungUm: string
 
 /** Was die Karte zeigt (0039): echte Messung (Genauigkeitskreis), Figur-Position (im Fahrzeug auf die Linie gezogen) und Gehziel. */
 export interface KartenPosition { lat: number; lon: number; genauigkeitM: number; anzeige: { lat: number; lon: number }; imFahrzeug: boolean; gehZiel: { lat: number; lon: number; name: string } | null;
-  /** echter Fußweg ab der Position (0040) und welcher geplante Fußweg dafür ausgeblendet wird */ gehLinie?: [number, number][] | null; fussErsetzt?: number | null }
+  /** echter Fußweg ab der Position (0040) und welcher geplante Fußweg dafür ausgeblendet wird */ gehLinie?: [number, number][] | null; fussErsetzt?: number | null;
+  /** zu Fuß an einer Haltestelle: Figur steht neben dem Symbol (0041) */ amHalt?: boolean }
 /** Nächster Punkt auf einer Linie (für die Anzeige im Fahrzeug). */
 function aufLinie(linie: LonLat[], p: LonLat): { punkt: LonLat; abstandM: number } {
   let best = { punkt: p, abstandM: Infinity };
@@ -209,6 +211,13 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
 
   // ---------- Gamification G1 (0022) ----------
   const aktFahrt = reise.abschnitte[index]?.art === "fahrt" ? (reise.abschnitte[index] as Fahrt) : null;
+  // GPS-Plausibilität (0041): Fake-GPS und Sprünge bringen keine Funken. Ein einmal erkannter Verdacht gilt für die ganze Fahrt.
+  const [gpsVerdacht, setGpsVerdacht] = useState<string | null>(null);
+  useEffect(() => {
+    if (gpsVerdacht || testFlag()) return;
+    const g = gpsPruefen(messungen, phase === "fahrt" && aktFahrt ? aktFahrt.verkehrsmittel : null);
+    if (g) setGpsVerdacht(g);
+  }, [messungen]);
   // Wo bin ich wirklich? (0039) Laut Fahrplan „in der Bahn“, aber weit weg von ihrer Strecke -> noch zu Fuß unterwegs.
   const fahrtLinie = useMemo((): LonLat[] => {
     if (!aktFahrt) return [];
@@ -309,14 +318,15 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const linie = abseits && gehweg && gehweg.ziel === (zielEin ? `${zielEin.lat},${zielEin.lon}` : "") && gehweg.linie.length > 1 ? gehweg.linie : null;
     onPosition?.({ lat: letzteM.lat, lon: letzteM.lon, genauigkeitM: letzteM.genauigkeitM, anzeige, imFahrzeug,
       gehZiel: zielEin && !nahAmZiel && abseits ? { lat: zielEin.lat, lon: zielEin.lon, name: zielEin.name } : null,
-      gehLinie: linie, fussErsetzt: linie && geplanterFuss >= 0 ? geplanterFuss : null });
+      gehLinie: linie, fussErsetzt: linie && geplanterFuss >= 0 ? geplanterFuss : null,
+      amHalt: !imFahrzeug && (phase === "warten" || phase === "umstieg" || phase === "beendet" || (zielEin !== null && nahAmZiel) || Boolean(zielEin && Math.hypot((letzteM.lon - zielEin.lon) * 69_800, (letzteM.lat - zielEin.lat) * 110_540) < 45)) });
   }, [letzteM, phase, index, imFahrzeug, nichtImFahrzeug, gehweg, abseits, nahAmZiel]);
   useEffect(() => () => { onFigur?.({ zustand: "frei" }); simulationStoppen(); }, []);
   // Angekommen: Simulation endet, Begleitung schließt sich nach 2 Minuten von selbst (0037)
   const [autoEnde, setAutoEnde] = useState<number | null>(null);
   useEffect(() => {
     if (phase !== "beendet") { setAutoEnde(null); return; }
-    simulationStoppen();
+    simulationStoppen(true);
     const bis = Date.now() + 120_000;
     setAutoEnde(bis);
     const t = setTimeout(() => { void begleitungBeenden(reise.id).then(onBeenden); }, 120_000);
@@ -326,7 +336,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const belohnt = useRef(new Set<number>());
   const ausgestempelt = useRef(new Set<number>());
   useEffect(() => {
-    if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || belohnt.current.has(index)) return;
+    if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || belohnt.current.has(index) || gpsVerdacht) return;
     belohnt.current.add(index);
     spielEreignis({
       art: "einstieg", schluessel: `${reise.id}|${index}`,
@@ -363,7 +373,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     return fundOrte(halte, tagKey(new Date()), `${reise.id}|${geraetId}`);
   }, [aktFahrt]);
   useEffect(() => {
-    if (phase !== "fahrt" || kurs !== "auf_kurs" || !letzteMessung || !fundOrteHeute.length) return;
+    if (phase !== "fahrt" || kurs !== "auf_kurs" || !letzteMessung || !fundOrteHeute.length || gpsVerdacht) return;
     const st = spielstand();
     const tag = tagKey(new Date());
     const schon = st.funde.tag === tag ? st.funde.keys : [];
@@ -398,7 +408,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [checkin, setCheckin] = useState<{ fahrtId: string; haltName: string; um: number } | null>(null);
   const letzterCheckin = useRef<{ fahrtId: string; bei: number }>({ fahrtId: "", bei: 0 });
   useEffect(() => {
-    if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || checkin) return;
+    if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || checkin || gpsVerdacht) return;
     const l = letzterCheckin.current.fahrtId === aktFahrt.fahrtId ? letzterCheckin.current.bei : 0;
     if (passiert.length - l >= (l === 0 ? 2 : 3) && passiert.length < aktHalte.length) {
       letzterCheckin.current = { fahrtId: aktFahrt.fahrtId, bei: passiert.length };
@@ -462,6 +472,18 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   }, [liveTextSchluessel]);
   useEffect(() => { merken(`radar.live.${reise.id}`, null); fahrtAendern(reise.id, { liveAn }); }, [liveAn, reise.id]);
 
+  // Einstieg gewechselt (0041): eine aktive Losgeh-Erinnerung zieht automatisch mit – gleiches Push-Abo, neuer Halt/neue Zeit
+  const ersteSchluessel = erste ? `${erste.fahrtId}|${erste.einstieg.haltId}|${erste.einstieg.zeit.geplant}` : "";
+  const wacheFuer = useRef<string | null>(null);
+  const umstellen = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (!wache || !erste) return;
+    if (wacheFuer.current === null) { wacheFuer.current = ersteSchluessel; return; }
+    if (wacheFuer.current === ersteSchluessel || wache.daten.status !== "geplant") return;
+    wacheFuer.current = ersteSchluessel;
+    void umstellen.current?.();
+  }, [ersteSchluessel, wache?.id]);
+
   if (!erste) return <p className="leer">Diese Verbindung hat keine Fahrt zum Begleiten.</p>;
   const abfahrt = erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant;
   const gehAnnahme = gehMin ?? reise.abschnitte.filter((a) => a.art === "fuss" && Date.parse(a.ende) <= Date.parse(abfahrt) + 60_000).reduce((s, a) => s + (a.art === "fuss" ? a.dauerMin : 0), 0);
@@ -489,6 +511,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         abfahrtGeplant: erste!.einstieg.zeit.geplant, abfahrtErwartet: erste!.einstieg.zeit.erwartet,
         gehMin: gehAnnahme, zugangMin, reserveMin, reiseEnde: reise.ende, abo: { endpoint: j.endpoint, keys: j.keys },
       });
+      wacheFuer.current = `${erste!.fahrtId}|${erste!.einstieg.haltId}|${erste!.einstieg.zeit.geplant}`;
       setWache({ id: d.id, token: d.token!, daten: d });
       if (liveAn) {
         const zukunft = schritte.filter((x) => Date.parse(x.zeit) > Date.now());
@@ -498,6 +521,25 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       setPushHinweis(`Erinnerung konnte nicht eingerichtet werden: ${(e as Error).message}`);
     }
   }
+    const alt = wache;
+    umstellen.current = async () => {
+      if (!alt) return;
+      try {
+        const abo = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+        if (!abo) throw new Error("kein Push-Abo");
+        const j = abo.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+        await wacheLive(alt.id, alt.token, false, []).catch(() => {});
+        await wacheLoeschen(alt.id, alt.token).catch(() => {});
+        const d = await wacheAnlegen({
+          fahrtId: erste.fahrtId, haltId: erste.einstieg.haltId, haltName: erste.einstieg.name, linie: erste.linie,
+          abfahrtGeplant: erste.einstieg.zeit.geplant, abfahrtErwartet: erste.einstieg.zeit.erwartet,
+          gehMin: gehAnnahme, zugangMin, reserveMin, reiseEnde: reise.ende, abo: { endpoint: j.endpoint, keys: j.keys },
+        });
+        setWache({ id: d.id, token: d.token!, daten: d });
+        if (liveAn) await wacheLive(d.id, d.token!, true, schritte.filter((x) => Date.parse(x.zeit) > Date.now()).map(({ zeit, titel, text }) => ({ zeit, titel, text }))).catch(() => {});
+        setPushHinweis(`Erinnerung auf ${erste.einstieg.name} umgestellt.`);
+      } catch (e) { setWache(null); setPushHinweis(`Erinnerung konnte nicht umgestellt werden (${(e as Error).message}) – bitte neu aktivieren.`); }
+    };
   async function liveUmschalten(an: boolean) {
     setLiveAn(an);
     if (!wache) return;
@@ -550,6 +592,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         </div>
       )}
 
+      {gpsVerdacht && <p className="hinweis warnung" role="status">⚠️ {gpsVerdacht}. Für diese Fahrt gibt es deshalb keine Funken. Standort-Fälschungen sind nicht erlaubt.</p>}
       {besser && naechsteFahrt && (
         <div className="hinweis besser-einstieg" role="status">
           <strong>🚏 {gehweg && besser.geh <= gehweg.gehMin - 2 ? "Kürzer zu Fuß" : "So schaffst du es noch"}: in {besser.k.name} zusteigen</strong>

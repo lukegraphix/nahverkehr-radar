@@ -111,7 +111,8 @@ export class Meldungen {
     // Kommentare (Grund) nur von dir selbst und deinen Freunden – mit Spitzname (0039); öffentlich nie
     const sichtbar = new Set([...(kontoId ? [kontoId] : []), ...freundIds]);
     const namen = new Map<string, string>();
-    const mitGrund = r.rows.filter((z) => z.grund && sichtbar.has(z.konto_id));
+    // Alte, vor einer Filter-Erweiterung gespeicherte Texte werden beim Ausliefern ebenfalls geprüft (0041)
+    const mitGrund = r.rows.filter((z) => z.grund && sichtbar.has(z.konto_id) && !textPruefen(z.grund));
     if (mitGrund.length) for (const z of (await this.db.query<{ konto_id: string; spitzname: string }>("SELECT konto_id, spitzname FROM konto_profil WHERE konto_id = ANY($1)", [[...new Set(mitGrund.map((x) => x.konto_id))]])).rows) namen.set(z.konto_id, z.spitzname);
     const gruppen = new Map<Kategorie, typeof r.rows>();
     for (const z of r.rows) gruppen.set(z.kategorie, [...(gruppen.get(z.kategorie) ?? []), z]);
@@ -126,7 +127,7 @@ export class Meldungen {
         meldungIds: l.map((x) => x.id), eigene: kontoId !== null && l.some((x) => x.konto_id === kontoId),
         eigeneStimme: (l.map((x) => x.eigene_stimme).find((x) => x !== null) ?? 0) as -1 | 0 | 1,
         antworten: antw.filter((a) => l.some((x) => x.id === a.meldung_id)).map((a) => ({ absender: a.absender, text: a.text, um: a.erstellt_um.toISOString() })),
-        kommentare: l.filter((x) => x.grund && sichtbar.has(x.konto_id)).map((x) => ({ von: x.konto_id === kontoId ? "Du" : namen.get(x.konto_id) ?? "Freund", text: x.grund!, um: x.beobachtet_um.toISOString() })),
+        kommentare: l.filter((x) => x.grund && sichtbar.has(x.konto_id) && !textPruefen(x.grund)).map((x) => ({ von: x.konto_id === kontoId ? "Du" : namen.get(x.konto_id) ?? "Freund", text: x.grund!, um: x.beobachtet_um.toISOString() })),
       };
     }).sort((a, b) => b.personen - a.personen);
   }

@@ -1,7 +1,8 @@
 /**
  * Heimathalte (G2, 0023): bis zu 2 feste + 1 temporärer (z. B. Urlaub).
- * - Datenschutz: immer eine Haltestelle, keine Adresse; bleibt nur auf diesem Gerät (keine Konto-Sicherung).
- * - Erstes Belegen eines Platzes ist frei; danach höchstens eine Änderung pro Woche (über alle Plätze).
+ * - Datenschutz: immer eine Haltestelle, keine Adresse; Name und genaue Lage bleiben auf dem Gerät. Mit Konto kennt der
+ *   Server nur den auf ~5 km gerundeten Ort (Änderungs- und Entfernungsregel, 0041).
+ * - Erstes Belegen eines Platzes ist frei; danach höchstens eine Änderung in 30 Tagen (über alle Plätze, 0041).
  * - Entfernen geht immer (eigene Daten löschen darf nie warten), zählt aber nicht als Änderung –
  *   ein erneutes Belegen desselben Platzes ist dann eine Änderung.
  * - Der temporäre Platz endet automatisch (höchstens 60 Tage).
@@ -11,7 +12,9 @@ import { useSyncExternalStore } from "react";
 export const PLAETZE = ["fest1", "fest2", "temp"] as const;
 export type Platz = (typeof PLAETZE)[number];
 export const PLATZ_NAME: Record<Platz, string> = { fest1: "Heimathalt 1", fest2: "Heimathalt 2", temp: "Unterwegs-Heimat" };
-export const WOCHE_MS = 7 * 86_400_000;
+export const MONAT_MS = 30 * 86_400_000;
+/** @deprecated alter Name */
+export const WOCHE_MS = MONAT_MS;
 export const TEMP_MAX_TAGE = 60;
 
 export interface HeimatHalt { name: string; zusatz: string | null; lat: number; lon: number; seit: number; bis?: string; /** Abfahrten/Stunde (für die Kiez-Kundschaft), lokal gemessen */ verkehr?: { abf: number; um: number };
@@ -30,7 +33,7 @@ export function aktiv(s: HeimatStand, jetzt: Date): Partial<Record<Platz, Heimat
 /** Ab wann wieder geändert werden darf (null = jetzt). */
 export function naechsteAenderung(s: HeimatStand, jetzt: Date): Date | null {
   if (s.letzteAenderung === null) return null;
-  const ab = s.letzteAenderung + WOCHE_MS;
+  const ab = s.letzteAenderung + MONAT_MS;
   return ab > jetzt.getTime() ? new Date(ab) : null;
 }
 
@@ -70,6 +73,31 @@ const KEY = "radar.heimat";
 let stand: HeimatStand = (() => { try { return { ...HEIMAT_LEER, ...(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {}) }; } catch { return { ...HEIMAT_LEER }; } })();
 const hoerer = new Set<() => void>();
 export const heimatStand = () => stand;
+/** Mit Konto (0041): zuerst der Server (verbindliche Monatsregel), dann das Gerät. Ohne Konto nur das Gerät. */
+export async function heimatAendernMitKonto(platz: Platz, halt: Omit<HeimatHalt, "seit"> | null, angemeldet: boolean): Promise<string | null> {
+  const lokal = halt ? heimatSetzen(stand, platz, halt, new Date()) : null;
+  if (lokal && !lokal.ok) return lokal.grund;
+  if (angemeldet) {
+    try {
+      const r = await fetch(`/api/konto/heimat/${platz}`, halt
+        ? { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ lat: halt.lat, lon: halt.lon, ...(halt.bis ? { bis: halt.bis } : {}) }) }
+        : { method: "DELETE" });
+      if (!r.ok) { const j = (await r.json().catch(() => null)) as { fehler?: string } | null; return j?.fehler ?? "Heimathalt konnte nicht gespeichert werden."; }
+    } catch { return "Keine Verbindung – Heimathalte lassen sich nur online ändern."; }
+  }
+  return heimatAendern(platz, halt);
+}
+/** Beim Anmelden: lokale Heimathalte, die der Server noch nicht kennt, einmalig nachtragen (erstes Belegen ist frei). */
+export async function heimatAnKontoMelden(): Promise<void> {
+  try {
+    const r = await fetch("/api/konto/heimat"); if (!r.ok) return;
+    const d = (await r.json()) as { plaetze: { platz: Platz; gesetzt: boolean }[] };
+    for (const { platz, halt } of heimatListe()) {
+      if (d.plaetze.some((x) => x.platz === platz)) continue;
+      await fetch(`/api/konto/heimat/${platz}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ lat: halt.lat, lon: halt.lon, ...(halt.bis ? { bis: halt.bis } : {}) }) }).catch(() => {});
+    }
+  } catch { /* später erneut */ }
+}
 export function heimatAendern(platz: Platz, halt: Omit<HeimatHalt, "seit"> | null): string | null {
   const r = heimatSetzen(stand, platz, halt, new Date());
   if (!r.ok) return r.grund;

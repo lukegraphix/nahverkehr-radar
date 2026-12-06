@@ -19,6 +19,16 @@ const ANFANG = [
   "neger", "kanake", "kanacke", "zigeuner", "schwuchtel", "transe ", "judensau", "kameltreiber", "polacke", "fidschi",
   // englisch, häufig
   "fuck", "shit", "bitch", "cunt", "asshole", "nigg", "faggot", "retard",
+  // anzüglich / sexuell (0041) – deutsch
+  "penis", "vagina", "muschi", "pimmel", "schwanz ", "schwaenz", "pussy", "titten", "tittchen", "moepse", "brueste ", "busen ", "arschbacken",
+  "bumsen", "bums ", "poppen", "voegeln", "vogeln", "rammeln", "blasen ", "lutsch", "wichs", "sperma", "orgasm", "erektion", "steifer ", "latte ",
+  "porno", "porn", "sexy", "sex ", "nackt", "nacktbild", "nudes", "dildo", "vibrator", "kondom", "puff ", "bordell", "stripper", "nutt", "hure",
+  "geil auf", "notgeil", "spermien", "eier lecken", "lecken ",
+  // anzüglich / sexuell – englisch
+  "dick ", "dicks", "cock", "boob", "tits", "titty", "nude", "naked", "horny", "blowjob", "handjob", "cum ", "cumm", "jerk off", "wank", "slut", "whore", "milf", "anal ", "dildo",
+  // Abkürzungen (deutsch/englisch)
+  "wtf", "stfu", "gtfo", "fml", "omfg", "fck", "fcking", "fuk", "fking", "mf ", "mfs ", "kys", "hdf", "hdgdl ", "hs ", "lmfao", "nsfw", "dafuq", "biatch", "b1tch",
+  "v*gina", "p*nis",
 ];
 /** Wendungen und Teilwörter, die überall im Text gelten (auch in Zusammensetzungen). */
 const UEBERALL = [
@@ -27,6 +37,9 @@ const UEBERALL = [
   "siegheil", "heilhitler", "sieg heil", "heil hitler", "juden raus", "judenraus", "auslaender raus", "auslaenderraus",
   "ichbringdichum", "ich bring dich um", "bring dich um", "umbringen", "abstechen", "vergasen", "aufhaengen",
   "abknallen", "totschlagen",
+  // anzüglich, auch in Zusammensetzungen (0041)
+  "penis", "vagina", "pimmel", "titten", "muschi", "porno", "blowjob", "handjob", "motherfuck", "fickt", "gefickt", "wichser", "vollpfosten",
+  "halt die fresse", "haltdiefresse", "halts maul", "haltsmaul", "fresse halten", "verpiss dich", "kill yourself", "killyourself",
 ];
 
 const ERSATZ: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "€": "e", "!": "i", "|": "i" };

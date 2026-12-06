@@ -11,6 +11,10 @@ describe("Wortfilter (0039)", () => {
   it("findet Beleidigungen, auch verschleiert", () => {
     for (const t of ["Du Arschloch", "F1CK dich", "f.i.c.k", "fiiiick", "Hurens0hn", "So ein Idiot", "scheiss bahn", "Scheiße", "a r s c h l o c h", "w1chser", "Drecks4u"]) expect(textPruefen(t), t).not.toBeNull();
   });
+  it("findet anzügliche Wörter und Abkürzungen (0041)", () => {
+    for (const t of ["Geile Sache ihr Penis", "P3N1S", "zeig titten", "Porno im Bus", "nice dick", "wtf", "STFU", "hdf", "kys", "halt die Fresse", "voll sexy hier", "nudes?", "Fahrer ist ein Vollpfosten"]) expect(textPruefen(t), t).not.toBeNull();
+    for (const t of ["Schwanenteich", "Dickes Lob an den Fahrer", "Ausblasen der Kerze", "Blasewitz", "Sexten", "Busenfreund", "Hosenträger", "Sexualkunde im Bus", "Linie 64 Dickhäuterweg", "Bummeln", "Popcorn"]) expect(textPruefen(t), t).toBeNull();
+  });
   it("findet strafbare Parolen und Drohungen", () => {
     for (const t of ["Sieg Heil", "heil hitler", "Ausländer raus", "ich bring dich um"]) expect(textPruefen(t), t).not.toBeNull();
   });

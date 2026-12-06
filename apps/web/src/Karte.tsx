@@ -36,7 +36,7 @@ interface Props {
   onFahrzeugStatus?: (s: { anzahl: number; hinweis: string | null }) => void;
   /** Nur lokal gezeichnet (Begleitung), wird nie übertragen. */
   /** Begleitung (0039): Messung für den Genauigkeitskreis; anzeige = Figur (im Fahrzeug auf der Linie); gehZiel = gestrichelte Gehlinie. */
-  eigenePosition?: { lat: number; lon: number; genauigkeitM: number; anzeige?: { lat: number; lon: number }; imFahrzeug?: boolean; gehZiel?: { lat: number; lon: number; name: string } | null; gehLinie?: [number, number][] | null; fussErsetzt?: number | null } | null;
+  eigenePosition?: { lat: number; lon: number; genauigkeitM: number; anzeige?: { lat: number; lon: number }; imFahrzeug?: boolean; gehZiel?: { lat: number; lon: number; name: string } | null; gehLinie?: [number, number][] | null; fussErsetzt?: number | null; amHalt?: boolean } | null;
   /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
   kamera?: { art: "strecke" | "ich"; n: number } | null;
   /** Zustand der eigenen Figur in der Begleitung (laufen/warten/fahrt/ankunft) und Fahrzeugfarbe (0022). */
@@ -337,6 +337,8 @@ export function Karte(p: Props) {
 
   // Eigene Position in der Begleitung: ebenfalls die Figur (Genauigkeitskreis bleibt als Ebene)
   const ichMarker = useRef<{ m: Marker; f: FigurSteuerung } | null>(null);
+  /** Versatz, damit die Fahrzeugmitte auf dem Punkt liegt (einmal gemessen, gilt für alle Zoomstufen). */
+  const fahrzeugVersatz = useRef<[number, number] | null>(null);
   useEffect(() => {
     const m = karte.current;
     const e = p.eigenePosition;
@@ -348,11 +350,22 @@ export function Karte(p: Props) {
       ichMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([a.lon, a.lat]).addTo(m), f };
       if (rueck.current.ichZustand) f.zustand(rueck.current.ichZustand.zustand, rueck.current.ichZustand.farbe);
     } else ichMarker.current.m.setLngLat([a.lon, a.lat]);
-    // Im Fahrzeug sitzt das Fahrzeug mittig AUF der Linie (wie die anderen Fahrzeuge), zu Fuß stehen die Füße am Punkt
-    const fz = ichMarker.current.f.el.querySelector<SVGElement>(".f-fahrzeug-svg");
-    const h = e.imFahrzeug && fz ? fz.getBoundingClientRect().height : 0;
-    ichMarker.current.m.setOffset([0, e.imFahrzeug ? Math.round((h || 40) / 2) : 0]);
-  }, [p.eigenePosition?.anzeige?.lat, p.eigenePosition?.anzeige?.lon, p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.imFahrzeug, p.ichZustand?.zustand]);
+    // Im Fahrzeug: Mitte des gezeichneten Fahrzeugs genau AUF dem Punkt der Linie – einmal im Browser nachgemessen (0041),
+    // weil das Fahrzeugbild innerhalb der Figur nicht mittig liegt. Zu Fuß: Füße am Punkt; an einer Haltestelle daneben.
+    const mk = ichMarker.current;
+    if (e.imFahrzeug) {
+      if (fahrzeugVersatz.current === null) requestAnimationFrame(() => {
+        const fz = mk.f.el.querySelector<SVGElement>(".f-fahrzeug-svg");
+        const r = fz?.getBoundingClientRect();
+        if (!r || !r.height || !karte.current) return;
+        const pt = karte.current.project(mk.m.getLngLat()), cr = karte.current.getCanvas().getBoundingClientRect();
+        const alt = mk.m.getOffset();
+        fahrzeugVersatz.current = [alt.x + (cr.left + pt.x) - (r.left + r.width / 2), alt.y + (cr.top + pt.y) - (r.top + r.height / 2)];
+        mk.m.setOffset(fahrzeugVersatz.current);
+      });
+      else mk.m.setOffset(fahrzeugVersatz.current);
+    } else mk.m.setOffset(e.amHalt ? [24, 0] : [0, 0]);
+  }, [p.eigenePosition?.anzeige?.lat, p.eigenePosition?.anzeige?.lon, p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.imFahrzeug, p.eigenePosition?.amHalt, p.ichZustand?.zustand]);
   // Gestrichelte Gehlinie vom Standort zum nächsten Einstieg (0039)
   useEffect(() => {
     const m = karte.current; if (!m) return;
@@ -367,6 +380,22 @@ export function Karte(p: Props) {
     });
   }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.gehZiel?.lat, p.eigenePosition?.gehZiel?.lon, p.eigenePosition?.gehLinie, p.eigenePosition?.fussErsetzt]);
   useEffect(() => { if (p.ichZustand) ichMarker.current?.f.zustand(p.ichZustand.zustand, p.ichZustand.farbe); }, [p.ichZustand?.zustand, p.ichZustand?.farbe]);
+  // Angekommen (0041): Konfetti regnet über dem Kopf der Figur – sofort und noch zweimal
+  useEffect(() => {
+    if (p.ichZustand?.zustand !== "ankunft") return;
+    if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const farben = ["#f43f5e", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#facc15"];
+    const regnen = () => {
+      const el = ichMarker.current?.f.el; if (!el) return;
+      const k = document.createElement("div"); k.className = "konfetti"; k.setAttribute("aria-hidden", "true");
+      k.innerHTML = Array.from({ length: 22 }, (_, i) => `<i style="--x:${(Math.random() * 90 - 45).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--d:${(i * 0.04).toFixed(2)}s;--f:${farben[i % farben.length]};--w:${(4 + Math.random() * 3).toFixed(1)}px"></i>`).join("");
+      el.appendChild(k);
+      setTimeout(() => k.remove(), 2600);
+    };
+    regnen();
+    const t1 = setTimeout(regnen, 3200), t2 = setTimeout(regnen, 6400);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [p.ichZustand?.zustand]);
   useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
 
   // Freunde auf der Karte (0039): ihre Figur mit Spitzname – nur bei beidseitiger Freigabe vom Server geliefert
@@ -614,7 +643,7 @@ export function Karte(p: Props) {
       ac = new AbortController();
       ladeFahrzeuge([c.lat - halbLat, c.lng - halbLon, c.lat + halbLat, c.lng + halbLon], m.getZoom(), ac.signal)
         .then((d) => { fz.current = d.abschnitte.map(vorbereiten); })
-        .catch((e) => { if ((e as Error).name !== "AbortError") rueck.current.onFahrzeugStatus?.({ anzahl: 0, hinweis: "Fahrzeuge derzeit nicht verfügbar" }); });
+        .catch((e) => { if ((e as Error).name !== "AbortError") rueck.current.onFahrzeugStatus?.({ anzahl: 0, hinweis: (e as { status?: number }).status === 429 ? (e as Error).message : "Fahrzeuge derzeit nicht verfügbar" }); });
     };
     const verzoegert = () => { if (timer) clearTimeout(timer); timer = setTimeout(laden, 350); };
     wennBereit(() => { m.on("moveend", verzoegert); laden(); });

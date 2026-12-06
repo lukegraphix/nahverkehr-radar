@@ -9,7 +9,7 @@ import { nearby, orte, umgebungLesen } from "./api.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { npcBesucherHeute, oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
 import { ANTENNEN, fundStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
-import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
+import { aktiv, heimatAendern, heimatAendernMitKonto, heimatStand, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
 import { ANTENNE, funkenJeFund, funkenJe20Halte, MAX_FUNDSTUFE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { bekanntSeit } from "./kiezBekannt.ts";
@@ -38,6 +38,9 @@ function HaltWahl({ platz, onFertig }: { platz: Platz; onFertig: () => void }) {
   const [liste, setListe] = useState<Ort[]>([]);
   const [bis, setBis] = useState(() => tagIso(new Date(Date.now() + 7 * 86_400_000)));
   const [fehler, setFehler] = useState<string | null>(null);
+  const [gewaehlt, setGewaehlt] = useState<Ort | null>(null);
+  const [speichert, setSpeichert] = useState(false);
+  const { stand: konto } = useKonto();
   useEffect(() => {
     if (text.trim().length < 2) { setListe([]); return; }
     const ac = new AbortController();
@@ -56,12 +59,26 @@ function HaltWahl({ platz, onFertig }: { platz: Platz; onFertig: () => void }) {
       {fehler && <p className="klein warn" role="alert">{fehler}</p>}
       <ul className="hw-liste">
         {liste.map((o, i) => (
-          <li key={`${o.name}-${i}`}><button className="knopf" onClick={() => {
-            const f = heimatAendern(platz, { name: o.name, zusatz: o.zusatz, lat: o.lat, lon: o.lon, ...(platz === "temp" ? { bis } : {}) });
-            if (f) setFehler(f); else onFertig();
-          }}>{o.name}{o.zusatz && <span className="klein"> · {o.zusatz}</span>}</button></li>
+          <li key={`${o.name}-${i}`}><button className="knopf" aria-pressed={gewaehlt === o} onClick={() => { setGewaehlt(o); setFehler(null); }}>{o.name}{o.zusatz && <span className="klein"> · {o.zusatz}</span>}</button></li>
         ))}
       </ul>
+      {gewaehlt && (
+        <div className="hw-bestaetigen" role="alertdialog" aria-label="Heimathalt festlegen">
+          <strong>{gewaehlt.name} als {PLATZ_NAME[platz]} festlegen?</strong>
+          <span className="klein">{istAenderung(heimatStand(), platz)
+            ? "Das ist eine Änderung: Danach kannst du deine Heimathalte erst in 30 Tagen wieder ändern."
+            : "Wähle mit Bedacht: Das erste Festlegen ist frei – danach lassen sich Heimathalte nur einmal im Monat ändern (auch Entfernen und neu Wählen zählt)."}</span>
+          <span className="fr-knoepfe">
+            <button className="knopf kl-kaufen" disabled={speichert} onClick={async () => {
+              setSpeichert(true);
+              const f = await heimatAendernMitKonto(platz, { name: gewaehlt.name, zusatz: gewaehlt.zusatz, lat: gewaehlt.lat, lon: gewaehlt.lon, ...(platz === "temp" ? { bis } : {}) }, Boolean(konto?.angemeldet));
+              setSpeichert(false);
+              if (f) setFehler(f); else onFertig();
+            }}>{speichert ? "Speichert …" : "Ja, festlegen"}</button>
+            <button className="knopf" onClick={() => setGewaehlt(null)}>Andere wählen</button>
+          </span>
+        </div>
+      )}
       <button className="link" onClick={onFertig}>Abbrechen</button>
     </div>
   );
@@ -69,6 +86,8 @@ function HaltWahl({ platz, onFertig }: { platz: Platz; onFertig: () => void }) {
 
 function Heimathalte() {
   const h = useHeimat();
+  const { stand: kontoH } = useKonto();
+  const [hwFehler, setHwFehler] = useState<string | null>(null);
   const jetzt = new Date();
   const a = aktiv(h, jetzt);
   const ab = naechsteAenderung(h, jetzt);
@@ -77,7 +96,8 @@ function Heimathalte() {
   return (
     <>
       <h3 className="pr-titel">Heimathalte</h3>
-      <p className="klein">Bis zu 2 feste und 1 für unterwegs (z. B. Urlaub). Sie erscheinen als Schnellwahl bei Start und Ziel. Ändern geht einmal pro Woche{ab ? ` – wieder ab ${ab.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}` : ""}. Sie bleiben nur auf diesem Gerät.</p>
+      <p className="klein">Bis zu 2 feste und 1 für unterwegs (z. B. Urlaub). Sie erscheinen als Schnellwahl bei Start und Ziel. Ändern geht einmal im Monat{ab ? ` – wieder ab ${ab.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}` : ""}. Name und genaue Lage bleiben auf diesem Gerät; mit Konto kennt der Server nur den Ort auf etwa 5 km genau (für die Monatsregel).</p>
+      {hwFehler && <p className="klein warn" role="alert">{hwFehler}</p>}
       <ul className="hw-plaetze">
         {PLAETZE.map((p) => {
           const halt = a[p];
@@ -91,12 +111,12 @@ function Heimathalte() {
                   : <span className="leise">frei</span>}
               </div>
               <div className="hw-knoepfe">
-                <button className="knopf" disabled={gesperrt} onClick={() => setWahl(p)} title={gesperrt ? "Diese Woche schon geändert" : undefined}>{halt ? "Ändern" : "Wählen"}</button>
+                <button className="knopf" disabled={gesperrt} onClick={() => setWahl(p)} title={gesperrt ? "In den letzten 30 Tagen schon geändert" : undefined}>{halt ? "Ändern" : "Wählen"}</button>
                 {halt && <button className="knopf" aria-label={`${PLATZ_NAME[p]} entfernen`} onClick={() => setFrage(p)}>✕</button>}
               </div>
               {frage === p && (
-                <p className="fk-frage hw-frage">Entfernen? {istAenderung(h, p) ? "Neu wählen zählt dann als Änderung der Woche." : ""}
-                  <button className="knopf warn" onClick={() => { heimatAendern(p, null); setFrage(null); }}>Entfernen</button>
+                <p className="fk-frage hw-frage">Entfernen? Ein neuer Halt an diesem Platz zählt dann als Änderung – möglich nur einmal im Monat{ab ? ` (frühestens ab ${ab.toLocaleDateString("de-DE", { day: "numeric", month: "long" })})` : ""}.
+                  <button className="knopf warn" onClick={async () => { const f = await heimatAendernMitKonto(p, null, Boolean(kontoH?.angemeldet)); setFrage(null); if (f) setHwFehler(f); }}>Entfernen</button>
                   <button className="knopf" onClick={() => setFrage(null)}>Behalten</button></p>
               )}
               {wahl === p && <HaltWahl platz={p} onFertig={() => setWahl(null)} />}

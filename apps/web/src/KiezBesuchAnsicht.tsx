@@ -8,8 +8,9 @@ import { ApiFehler, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } fr
 import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, ORTSCHAFTEN, standStufe } from "./kiez.ts";
 import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, npcKaufZaehlen, spielEreignis, useSpiel } from "./spiel.ts";
-import { HANDEL, istNpcKiez, NPC_GRENZEN, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
-import { dauerhaft, GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
+import { EIGENER_UMKREIS_KM, HANDEL, istNpcKiez, NPC_GRENZEN, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
+import { abstandM, dauerhaft, GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
+import { heimatListe, heimatStand } from "./heimat.ts";
 
 export const WARENART: Record<Warenart, string> = { getraenk: "Getränk · 3 Tage frisch", essen: "Essen · 7 Tage frisch", suess: "Süßes · 21 Tage frisch", blumen: "Blumen · 4 Tage frisch", andenken: "Andenken · für immer", frisur: "Frisur · für immer, nur beim Friseur" };
 import { useKonto } from "./konto.ts";
@@ -154,7 +155,7 @@ export function KiezBesucheBereich() {
                     onClick={() => spielEreignis({ art: "geniessen", produkt: id })}>{p.art === "blumen" ? "Aufstellen" : "Genießen"}</button>
                   {markthalle && darf ? <button className={`knopf${an ? " kl-kaufen" : ""}`} aria-pressed={an} disabled={!an && sp.handel.length >= HANDEL.plaetze}
                       onClick={() => handelSetzen(an ? sp.handel.filter((x) => x !== id) : [...sp.handel, id])}>{an ? `Im Stand · ${handelsPreis(p)} ✦` : "Anbieten"}</button>
-                    : <span className="klein">{markthalle ? `Handel ab ${HANDEL.mindestKm} km` : "Handel mit Markthalle"}</span>}
+                    : <span className="klein">{!markthalle ? "Handel mit Markthalle" : heimatListe(heimatStand()).some(({ halt }) => abstandM(w.herkunft, halt) < EIGENER_UMKREIS_KM * 1000) ? "Aus deiner eigenen Heimat – kein Handel mit dir selbst" : `Handel ab ${HANDEL.mindestKm} km`}</span>}
                 </span>
               </li>
             );
