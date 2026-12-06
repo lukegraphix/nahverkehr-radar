@@ -95,8 +95,13 @@ export const KIEZ: Ware[] = [
       <path d="M283 84 L297 84 L295 98 L285 98 Z" fill="${k.nacht ? "#fde68a" : "#fef9c3"}" ${K}/><path d="M281 84 L299 84 L290 77 Z" fill="${P.metall}" ${K}/><circle cx="290" cy="76" r="1.6" fill="${P.metall}"/>` },
   { id: "kiez.baum", art: "kiez", name: "Baum", preis: 40, platz: "gruen1", effekte: [{ art: "wohlfuehl", prozent: 3 }], ebene: 3, text: "Schatten und ein bisschen Grün.",
     svg: () => `<path d="M149 160 L150.5 114 Q152 110 153.5 114 L155 160 Z" fill="#92400e" ${K}/><path d="M152 130 L143 121 M153 124 L161 117" stroke="#92400e" stroke-width="2.2" stroke-linecap="round"/>${krone([[140, 104, 11], [152, 92, 14], [165, 103, 11], [146, 112, 10], [159, 113, 10], [152, 104, 12]], P.gruen)}` },
-  { id: "kiez.blumen", art: "kiez", name: "Blumenbeet", preis: 40, platz: "gruen2", effekte: [{ art: "wohlfuehl", prozent: 3 }], ebene: 7, text: "Bunte Blumen am Gehweg.",
-    svg: () => `<g transform="translate(-6 0)">${kasten(10, 178, 48, 10, P.holz, 2)}${[16, 25, 34, 43, 52].map((x, i) => `<path d="M${x} 178 V168" stroke="${P.gruenDunkel}" stroke-width="1.6"/><path d="M${x} 170 q-4 -1 -3 -4" stroke="${P.gruenDunkel}" stroke-width="1.2" fill="none"/><circle cx="${x}" cy="166" r="3.6" fill="${["#f43f5e", P.gelb, P.lila, P.orange, "#38bdf8"][i]}" ${K}/><circle cx="${x}" cy="166" r="1.2" fill="#fff7"/>`).join("")}</g>` },
+  { id: "kiez.blumen", art: "kiez", name: "Blumenkübel", preis: 40, platz: "gruen2", effekte: [{ art: "wohlfuehl", prozent: 3 }], ebene: 7, text: "Zwei Kübel mit bunten Blumen am Gehweg.",
+    // Zwei Terrakotta-Kübel statt Beet – überschneiden sich nicht mit Stand/Terrasse (0032)
+    svg: () => [[14, ["#f43f5e", P.gelb, P.lila]], [34, [P.orange, "#38bdf8", "#f43f5e"]]].map(([x, farben]) => {
+      const cx = x as number;
+      const bl = (farben as string[]).map((c, i) => { const bx = cx - 4 + i * 4, by = 166 - (i % 2) * 3; return `<path d="M${bx} ${by + 2} Q${bx + (i - 1) * 0.6} ${by + 6} ${cx - 1 + i} 176" stroke="${P.gruenDunkel}" stroke-width="1.2" fill="none"/><path d="M${bx - 1.6} ${by + 5} q1.6 -1.4 2.4 .6" fill="${P.gruen}"/>${[0, 72, 144, 216, 288].map((w) => `<ellipse cx="${(bx + Math.cos((w * Math.PI) / 180) * 1.7).toFixed(1)}" cy="${(by + Math.sin((w * Math.PI) / 180) * 1.7).toFixed(1)}" rx="1.3" ry="1.3" fill="${c}"/>`).join("")}<circle cx="${bx}" cy="${by}" r="1" fill="#fde047"/>`; }).join("");
+      return `${bl}<path d="M${cx - 7.5} 175 H${cx + 7.5} L${cx + 5.5} 189 H${cx - 5.5} Z" fill="#c2410c" ${K}/><rect x="${cx - 8.5}" y="173.4" width="17" height="3.4" rx="1.2" fill="#9a3412" ${K}/><path d="M${cx + 2.5} 178 L${cx + 1.8} 187" stroke="#9a3412" stroke-width="1.2" opacity=".6"/>`;
+    }).join("") },
   { id: "kiez.fahrrad", art: "kiez", name: "Fahrradständer", preis: 60, platz: "fahrrad", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 7, text: "Mit dem Rad zur Haltestelle.",
     svg: () => `<path d="M250 189.5 H292" stroke="${P.metall}" stroke-width="2.6" stroke-linecap="round"/><path d="M262 189 V178 Q262 174 266 174 Q270 174 270 178 V189" fill="none" stroke="${P.metall}" stroke-width="2"/>
       <g fill="none" stroke="#1f2937" stroke-width="1.8"><circle cx="257" cy="180" r="7"/><circle cx="281" cy="180" r="7"/></g><g stroke="#94a3b8" stroke-width=".6"><path d="M257 173 V187 M250 180 H264 M281 173 V187 M274 180 H288"/></g>
@@ -319,11 +324,13 @@ export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext,
   <rect width="360" height="160" fill="url(#kz-himmel)"/>
   ${nacht ? `<circle cx="320" cy="26" r="10" fill="#fef9c3"/><circle cx="316" cy="23" r="10" fill="#312e81"/>${[[40, 20], [90, 40], [200, 18], [250, 36], [150, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="#fff"/>`).join("")}` : `<circle cx="36" cy="30" r="13" fill="#fde047"/>`}
   ${kulisse(o.ort ?? "stadt", nacht, winter)}
-  <rect y="158" width="360" height="42" fill="${nacht ? "#57534e" : P.steinHell}"/>
-  <path d="M0 160 H360" stroke="#a8a29e" stroke-width="2"/><path d="M0 196 H360" stroke="#78716c" stroke-width="2"/>`;
+  <rect y="148" width="360" height="52" fill="${nacht ? "#57534e" : P.steinHell}"/>
+  <rect y="148" width="360" height="14" fill="${nacht ? "#6b6460" : "#e7e5e4"}"/>${Array.from({ length: 24 }, (_, i) => `<path d="M${i * 15 + 7} 148 V162" stroke="${nacht ? "#57534e" : "#d6d3d1"}" stroke-width=".8"/>`).join("")}
+  <path d="M0 162 H360" stroke="#a8a29e" stroke-width="2.4"/><path d="M0 196 H360" stroke="#78716c" stroke-width="2"/>`;
   return `<svg viewBox="0 0 360 200" class="kiez-szene${nacht ? " nacht" : ""}${schicht === "vorne" ? " kiez-vorne" : ""}" ${schicht === "vorne" ? 'aria-hidden="true"' : `role="img" aria-label="Dein Kiez mit ${teile.length} Teilen"`}>
   <defs><radialGradient id="kz-glow${schicht === "vorne" ? "-v" : ""}"><stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset=".45" stop-color="#fde68a" stop-opacity=".35"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient></defs>
   ${hintergrund}
-  ${teile.map((w) => `<g class="kz-teil" data-id="${w.id}">${w.svg(zk)}</g>`).join("\n  ")}
+  <g class="kz-hintergrund" transform="translate(0 -12)">${teile.filter((w) => !VORNE.has(w.id)).map((w) => `<g class="kz-teil" data-id="${w.id}">${w.svg(zk)}</g>`).join("\n  ")}</g>
+  ${teile.filter((w) => VORNE.has(w.id)).map((w) => `<g class="kz-teil" data-id="${w.id}">${w.svg(zk)}</g>`).join("\n  ")}
 </svg>`.replace(schicht === "vorne" ? /url\(#kz-glow\)/g : /$^/, "url(#kz-glow-v)");
 }

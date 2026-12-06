@@ -60,6 +60,8 @@ export interface Spielstand {
   staerkungen: number[];
   /** 0029: Welches Gebäude auf welchem Platz steht (mehrere je Platz möglich, z. B. Café oder Friseur am Eckhaus) */
   platziert?: Record<string, string>;
+  /** 0032: Käufe in Bahnhofs-Kiezen (je Tag begrenzt) */
+  npcKaeufe?: { tag: string; je: Record<string, number> };
   /** 0030: gewählte Ortschaft des Kiez (Stadt, Land, Berge, Ostsee, Nordsee) */
   ort?: string;
   /** 0028: NPC-Besuche im Testmodus (für die Kiez-Szene) */
@@ -429,6 +431,16 @@ export function testNpcBesuch(name: string, figur: unknown, produkt: string, pre
   ablegen(neu, true);
 }
 
+/** Kauf in einem Bahnhofs-Kiez zählen; false = Tagesgrenze erreicht. */
+export function npcKaufZaehlen(kiezId: string, jeKiez: number, jeTag: number): string | null {
+  const tag = tagKey(new Date());
+  const k = stand.npcKaeufe?.tag === tag ? stand.npcKaeufe : { tag, je: {} as Record<string, number> };
+  const summe = Object.values(k.je).reduce((a, n) => a + n, 0);
+  if (summe >= jeTag) return `Höchstens ${jeTag} Käufe am Tag in Bahnhofs-Kiezen`;
+  if ((k.je[kiezId] ?? 0) >= jeKiez) return "Hier hast du heute schon eingekauft – morgen wieder";
+  ablegen({ ...stand, npcKaeufe: { tag, je: { ...k.je, [kiezId]: (k.je[kiezId] ?? 0) + 1 } } }, true);
+  return null;
+}
 /** Ortschaft wählen (nur freigeschaltete). */
 export function ortWaehlen(ort: string) { ablegen({ ...stand, ort, geaendert: Date.now() }, true); }
 /** Gebäude auf einen Platz stellen (Kiez-Inventar). */

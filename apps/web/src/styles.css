@@ -896,7 +896,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-akteur .figur { flex: none; width: calc(46px * var(--s, 1.25)); height: calc(59px * var(--s, 1.25)); pointer-events: auto; }
 .kiez-akteur .figur > svg { width: 100%; height: auto; filter: none; }
 .kiez-akteur .f-puls { display: none; }
-.kiez-akteur.faehrt .figur::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -4px; height: 22px;
+.kiez-akteur.faehrt-alt .figur::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -4px; height: 22px;
   background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 24'><g fill='none' stroke='%231f2937' stroke-width='2.4'><circle cx='12' cy='14' r='8'/><circle cx='48' cy='14' r='8'/></g><path d='M12 14 L24 3 L40 3 L48 14 M24 3 L30 14 L12 14' fill='none' stroke='%232563eb' stroke-width='2.6' stroke-linejoin='round'/></svg>") center / contain no-repeat; }
 
 .kb-name { position: absolute; bottom: calc(var(--s, 1.25) * 60px); transform: none; font-size: 0.62rem; font-weight: 700; background: rgb(255 255 255 / 0.85); color: #1f2937; padding: 0 0.3rem; border-radius: 6px; white-space: nowrap; }
@@ -968,8 +968,30 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .f-hut-ruecken .hv { display: none; }
 
 /* 0031: Fahrrad am Boden mitskaliert, Namensschilder versetzt, Café-Tasse, Friseurmeister */
-.kiez-akteur.faehrt .figur::after { left: calc(-7px * var(--s, 1)); right: calc(-7px * var(--s, 1)); bottom: calc(-6px * var(--s, 1)); height: calc(22px * var(--s, 1)); }
+
 .kb-name { font-size: 0.6rem; }
 .kb-name-tief { bottom: calc(var(--s, 1.25) * 50px) !important; }
 .kiez-szene .kz-tasse { opacity: 0; transition: opacity 0.4s; }
 .kiez-szene .kz-teil.e-tasse .kz-tasse { opacity: 1; }
+
+/* Rad fahren (0032): echtes Rad unter der Figur, sitzende Haltung, Treten, Räder drehen */
+.kiez-akteur .kiez-rad { position: absolute; bottom: calc(-5px * var(--s, 1)); width: calc(58px * var(--s, 1)); height: calc(33px * var(--s, 1)); left: calc(-29px * var(--s, 1)); z-index: 0; }
+.kiez-akteur .figur { position: relative; z-index: 1; }
+.kiez-akteur.faehrt .figur { margin-bottom: calc(9px * var(--s, 1)); }
+.kiez-akteur.faehrt .f-beine { transform: translateY(-4px); }
+.kiez-akteur.faehrt .f-bein-l { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; }
+.kiez-akteur.faehrt .f-bein-r { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; animation-delay: -0.275s; }
+.kiez-akteur.faehrt .f-arm-seite { transform: rotate(-55deg); }
+.kiez-akteur.faehrt .f-schatten { display: none; }
+.kiez-akteur.faehrt .rad-rad { animation: f-strudel 0.6s linear infinite; transform-box: view-box; }
+.kiez-akteur.faehrt .rad-kurbel { animation: f-strudel 0.55s linear infinite; transform-box: view-box; }
+.figur.f-blick-links ~ .kiez-rad, .kiez-akteur:has(.f-blick-links) .kiez-rad { transform: scaleX(-1); }
+@keyframes f-pedal { 0% { transform: rotate(-35deg) scaleY(0.78); } 50% { transform: rotate(20deg) scaleY(0.95); } 100% { transform: rotate(-35deg) scaleY(0.78); } }
+/* Seitlich laufen: ein Bein vor, eins zurück, Arme gegengleich */
+.figur.fz-laufen .f-seite .f-bein-l { animation: f-schritt-seite 0.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-seite .f-bein-r { animation: f-schritt-seite 0.6s ease-in-out infinite; animation-delay: -0.3s; transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-seite .f-arm-seite { animation: f-arm-seite 0.6s ease-in-out infinite; animation-delay: -0.3s; }
+.figur.fz-laufen .f-seite .f-koerper { animation: f-wippen 0.3s ease-in-out infinite; }
+@keyframes f-schritt-seite { 0%, 100% { transform: rotate(28deg); } 50% { transform: rotate(-28deg); } }
+@keyframes f-arm-seite { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-30deg); } }
+@media (prefers-reduced-motion: reduce) { .kiez-akteur.faehrt *, .figur.fz-laufen .f-seite * { animation: none !important; } }

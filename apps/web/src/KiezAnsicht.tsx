@@ -6,10 +6,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
 import { testmodusAktiv } from "./testmodus.ts";
-import { oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
+import { npcBesucherHeute, oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
 import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
-import { aktiveStaerkungen, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
 import { ANTENNE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
 import { kiezIch } from "./api.ts";
@@ -237,7 +237,13 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       </div>
       <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "hinten" })} vorne={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "vorne", symbole: standSymbole })} onAntippen={kiezAntippen} gekauft={sp.gekauft}
         sport={() => sportArten(spielstand().gekauft)} plaetze={besucherPlaetze}
-        besucher={[...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher]} />
+        besucher={(() => {
+          const echte = [...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher];
+          // Kleine Runde: ist niemand da, schauen täglich wechselnde Nachbarn (NPC) vorbei – nur Optik
+          const npc = sp.gekauft["kiez.stand"] && echte.length < 2 ? npcBesucherHeute(heim?.name ?? "kiez", tagKey(new Date()), 2 - echte.length)
+            .map((n) => ({ ...n, produkt: sorti[0]?.id ?? "" })) : [];
+          return [...echte, ...npc];
+        })()} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">
         <div className="kk-text">
           <strong>Kasse: {k.betrag} ✦</strong>

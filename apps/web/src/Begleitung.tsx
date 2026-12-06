@@ -17,7 +17,7 @@ import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
 import { abstandM, ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
-import { testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
+import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
 import { antennenStufe } from "./kiez.ts";
@@ -242,11 +242,15 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [kiezBesuch, setKiezBesuch] = useState<OeffentlicherKiez | null>(null);
   const gemeldeteKieze = useRef(new Set<string>());
   useEffect(() => {
-    if (!kontoStand()?.angemeldet) return;
     const halte = reise.abschnitte.flatMap((a) => (a.art === "fahrt" ? [a.einstieg, ...a.zwischenhalte, a.ausstieg] : [])).map((h) => ({ lat: h.lat, lon: h.lon })).slice(0, 80);
     const alleHalte = reise.abschnitte.flatMap((a) => (a.art === "fahrt" ? [a.einstieg, ...a.zwischenhalte, a.ausstieg] : []));
+    const zugArten = new Set<string>(["fernzug", "regionalzug", "s_bahn"]);
+    const bahnhof = bahnhofsKiezeFuer(reise.abschnitte.flatMap((a) => (a.art === "fahrt" ? [{ ...a.einstieg, zug: zugArten.has(a.verkehrsmittel) }, ...a.zwischenhalte.map((z) => ({ ...z, zug: false })), { ...a.ausstieg, zug: zugArten.has(a.verkehrsmittel) }] : []))
+      .map((h) => ({ name: h.name, lat: h.lat, lon: h.lon, zug: h.zug })));
     const test = testmodusAktiv() ? testKiezeErzeugen([1, 3, 5].map((i) => alleHalte[Math.min(alleHalte.length - 1, i)]!).filter(Boolean).map((h) => ({ name: h.name, lat: h.lat, lon: h.lon }))) : [];
-    if (halte.length) kiezeAmHalt(halte).then((r) => setKiezeStrecke([...r.kieze, ...test])).catch(() => setKiezeStrecke(test));
+    // Bahnhofs-Kieze gibt es auch ohne Konto (nur auf dem Gerät); Kieze anderer Fahrgäste nur angemeldet
+    if (halte.length && kontoStand()?.angemeldet) kiezeAmHalt(halte).then((r) => setKiezeStrecke([...r.kieze, ...bahnhof, ...test])).catch(() => setKiezeStrecke([...bahnhof, ...test]));
+    else setKiezeStrecke([...bahnhof, ...test]);
   }, [reise.id]);
   useEffect(() => {
     if (!letzteMessung || !kiezeStrecke.length) return;

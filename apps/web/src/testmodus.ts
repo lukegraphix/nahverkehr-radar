@@ -35,6 +35,18 @@ export function testmodusSetzen(b: boolean) {
   // Spielstand wechselt zwischen live/test: sauber neu laden
   location.reload();
 }
+/** Testmodus zurücksetzen: Test-Spielstand, Test-Figur und Test-Kieze löschen (um Funktionen einzeln zu testen). */
+export function testZuruecksetzen() {
+  if (!testmodusAktiv()) return;
+  simulationStoppen();
+  try {
+    localStorage.removeItem("radar.spiel.test");
+    localStorage.removeItem("radar.figur.test");
+    const l = JSON.parse(localStorage.getItem("radar.kiez.besuchbar") ?? "[]") as { kiez: { id: string } }[];
+    localStorage.setItem("radar.kiez.besuchbar", JSON.stringify(l.filter((x) => !x.kiez.id.startsWith("test-"))));
+  } catch { /* privat */ }
+  location.reload();
+}
 export function testmodusAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
 export const useTestmodus = () => useSyncExternalStore(testmodusAbonnieren, testmodusAktiv, testmodusAktiv);
 /** Speicher-Schlüssel des Spielstands: im Testmodus getrennt (Rolle wird beim Laden noch nicht sicher gekannt → nur Flag). */

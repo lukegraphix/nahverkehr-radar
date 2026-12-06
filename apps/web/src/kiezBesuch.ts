@@ -132,3 +132,46 @@ export function testKiezeErzeugen(orte: { name: string; lat: number; lon: number
   });
 }
 export const istTestKiez = (id: string) => id.startsWith("test-");
+
+// ---------- Bahnhofs-Kieze und NPCs (0032, auch im Livemodus) ----------
+/** Kleine Runde: Familie und Freunde – damit es trotzdem überall etwas zu entdecken gibt, betreibt das Radar
+ *  an Bahnhöfen eigene Kieze (gleich für denselben Bahnhof, nur auf dem Gerät erzeugt, Kennung „npc-…“). */
+function saatZufall(text: string) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return () => { h = (h + 0x6d2b79f5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export const NPC_GRENZEN = { jeKiezJeTag: 2, jeTag: 10 } as const;
+export const istNpcKiez = (id: string) => id.startsWith("npc-");
+export const istBahnhof = (name: string) => /\b(Hbf|Hauptbahnhof|Bahnhof|Bf\.?)\b/i.test(name);
+const BETREIBER = ["Bahnhofsbäckerin Berta", "Kioskwirt Kalle", "Schaffner a. D. Siggi", "Imbiss-Ilse", "Gleis-Gerd", "Fahrkarten-Frieda", "Bahnhofsmissions-Moni", "Rangierer Rudi"];
+export function bahnhofsKiez(h: { name: string; lat: number; lon: number }): OeffentlicherKiez {
+  const r = saatZufall(h.name);
+  const z = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)]!;
+  const saison = sortiment(1, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: h })[0]!;
+  const spezial = spezialitaet(h);
+  const and = z(PRODUKTE.filter((p) => p.art === "andenken"));
+  const fr = friseurFrisur(h);
+  const { spitzname: _s, ...figur } = (() => { const alt = Math.random; Math.random = r; try { return zufallsAussehen(); } finally { Math.random = alt; } })();
+  return {
+    id: `npc-${h.name.replace(/[^a-z0-9]/gi, "").slice(0, 24).toLowerCase()}`,
+    haltName: h.name, lat: h.lat, lon: h.lon, spitzname: z(BETREIBER), figur,
+    teile: ["kiez.schild", "kiez.stand", "kiez.stand.2", "kiez.stand.3", "kiez.friseur", "kiez.haeuschen", "kiez.depot", "kiez.laterne", "kiez.baum", "kiez.bank", "kiez.funkturm", "kiez.kiosk"],
+    sortiment: [{ id: saison.id, preis: saison.preis }, { id: spezial.id, preis: spezial.preis }, { id: and.id, preis: and.preis }, { id: fr.id, preis: fr.preis }],
+  };
+}
+/** Bahnhofs-Kieze an einer Reise: Ein-/Ausstiege von Zügen und Halte mit „Hbf/Bahnhof“ im Namen (höchstens 4). */
+export function bahnhofsKiezeFuer(halte: { name: string; lat: number; lon: number; zug: boolean }[]): OeffentlicherKiez[] {
+  const gesehen = new Set<string>();
+  return halte.filter((h) => (h.zug || istBahnhof(h.name)) && !gesehen.has(h.name) && gesehen.add(h.name)).slice(0, 4).map(bahnhofsKiez);
+}
+/** Täglich wechselnde NPC-Besucher für den eigenen Kiez (nur Optik; ihr Einkauf steckt schon in den Stand-Einnahmen). */
+export function npcBesucherHeute(heimat: string, tag: string, anzahl: number): { name: string; figur: unknown; produkt: string }[] {
+  const r = saatZufall(`${heimat}|${tag}`);
+  const namen = ["Pendlerin Paula", "Nachtbus-Nick", "Tram-Toni", "S-Bahn-Sam", "Opa Otto", "Radlerin Rike", "Schülerin Sophie", "Fernzug-Fritz"];
+  return Array.from({ length: anzahl }, (_, i) => {
+    const alt = Math.random; Math.random = r;
+    try { const { spitzname: _x, ...figur } = zufallsAussehen(); return { name: namen[Math.floor(r() * namen.length)]!, figur, produkt: "" }; }
+    finally { Math.random = alt; void i; }
+  });
+}

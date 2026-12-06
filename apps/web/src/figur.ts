@@ -288,7 +288,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     const sack = rucksack ? `<g class="f-rucksack"><rect x="11.5" y="31" width="7.5" height="13" rx="3" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="12.5" y="37" width="5.5" height="4" rx="1.2" fill="#92400e"/></g>${antenne([9, 18], [13.5, 31], stufe)}` : "";
     return rahmen(`<g class="f-koerper">
     ${umhang}${langHinten}${zopf}
-    <g class="f-beine">${bein(20.5, "f-bein-l")}${bein(22.5, "f-bein-r")}</g>
+    <g class="f-beine">${bein(20, "f-bein-l")}${bein(22.8, "f-bein-r")}</g>
     ${koerper}${huefte(18, 30.5)}${rock(18, 30.5)}${sack}
     ${a.schal ? `<path d="M18.5 31 Q25 34.5 31 30.5 L31 34 Q25 38 18.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
     <g class="f-arm f-arm-r f-arm-seite"><path d="M24.5 33 L26.5 44" stroke="${armFarbe}"/><circle cx="26.8" cy="44.6" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>

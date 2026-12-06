@@ -7,8 +7,8 @@ import { createPortal } from "react-dom";
 import { ApiFehler, kiezAbholen, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } from "./api.ts";
 import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, ORTSCHAFTEN, standStufe } from "./kiez.ts";
-import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, spielEreignis, useSpiel } from "./spiel.ts";
-import { HANDEL, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
+import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, npcKaufZaehlen, spielEreignis, useSpiel } from "./spiel.ts";
+import { HANDEL, istNpcKiez, NPC_GRENZEN, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
 import { dauerhaft, GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
 
 export const WARENART: Record<Warenart, string> = { getraenk: "Getränk · 3 Tage frisch", essen: "Essen · 7 Tage frisch", suess: "Süßes · 21 Tage frisch", blumen: "Blumen · 4 Tage frisch", andenken: "Andenken · für immer", frisur: "Frisur · für immer, nur beim Friseur" };
@@ -37,8 +37,10 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
       const ich = aussehenJetzt();
       const { spitzname, ...figur } = ich;
       const basis = kiez.sortiment.find((x) => x.id === id)?.preis ?? preis;
-      const r = istTestKiez(kiez.id)
-        ? { preis: menge === 5 ? basis * KISTE.preisFaktor : basis, menge, haltName: kiez.haltName, lat: kiez.lat, lon: kiez.lon } // Test-Kiez: nur auf dem Gerät
+      const lokal = istTestKiez(kiez.id) || istNpcKiez(kiez.id);
+      if (istNpcKiez(kiez.id)) { const f = npcKaufZaehlen(kiez.id, NPC_GRENZEN.jeKiezJeTag, NPC_GRENZEN.jeTag); if (f) throw new ApiFehler({ fehler: f, code: "ungueltige_anfrage" }, 409); }
+      const r = lokal
+        ? { preis: menge === 5 ? basis * KISTE.preisFaktor : basis, menge, haltName: kiez.haltName, lat: kiez.lat, lon: kiez.lon } // Test-/Bahnhofs-Kiez: nur auf dem Gerät
         : await kiezKaufen(kiez.id, id, menge, spitzname ? { spitzname, figur } : undefined);
       spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, menge: r.menge ?? menge, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
       const p = PRODUKT_NACH_ID.get(id)!;
@@ -49,7 +51,7 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
   return createPortal(
     <div className="modal-hg" role="dialog" aria-modal="true" aria-labelledby="kb-titel" onClick={onZu}>
       <div className="modal kiez-besuch" onClick={(e) => e.stopPropagation()}>
-        <div className="kb-kopf"><strong id="kb-titel">Kiez von {kiez.spitzname}</strong><span className="klein">am {kiez.haltName}</span>
+        <div className="kb-kopf"><strong id="kb-titel">{istNpcKiez(kiez.id) ? "🚉 Bahnhofs-Kiez" : "Kiez"} von {kiez.spitzname}</strong><span className="klein">am {kiez.haltName}{istNpcKiez(kiez.id) ? " · vom Radar betrieben" : ""}</span>
           <button className="knopf" onClick={onZu} aria-label="Schließen">✕</button></div>
         <div className="kiez-buehne">
           <div dangerouslySetInnerHTML={{ __html: szene }} />
@@ -140,7 +142,7 @@ export function KiezBesucheBereich() {
       {besuchbar.length > 0 && <>
         <h3 className="pr-titel">Unterwegs vorbeigefahren</h3>
         <ul className="kb-liste">{besuchbar.map((b) => (
-          <li key={b.kiez.id}><button className="knopf" onClick={() => setBesuch(b.kiez)}>{istTestKiez(b.kiez.id) ? "🧪" : "🏠"} {b.kiez.spitzname}<span className="klein"> · {b.kiez.haltName}</span></button></li>
+          <li key={b.kiez.id}><button className="knopf" onClick={() => setBesuch(b.kiez)}>{istTestKiez(b.kiez.id) ? "🧪" : istNpcKiez(b.kiez.id) ? "🚉" : "🏠"} {b.kiez.spitzname}<span className="klein"> · {b.kiez.haltName}</span></button></li>
         ))}</ul>
         <p className="klein">Besuchbar bis 24 h nach dem Vorbeifahren.</p>
       </>}

@@ -205,3 +205,28 @@ describe("Test-Kieze und Stand-Stufen (0031)", () => {
     expect(kiezSzene({ "kiez.stand": 1, "kiez.stand.2": 1, "kiez.stand.3": 1 }, k, false, { schicht: "vorne", symbole: ["🍪", "🥧", "🍿", "🥐"] })).toContain("🥐");
   });
 });
+
+import { bahnhofsKiez, bahnhofsKiezeFuer, istBahnhof, istNpcKiez, npcBesucherHeute } from "./kiezBesuch.ts";
+describe("Bahnhofs-Kieze und NPCs (0032)", () => {
+  it("gleicher Bahnhof = gleicher Kiez, mit Spezialität, Frisur und Andenken", () => {
+    const a = bahnhofsKiez({ name: "Hamburg Hbf", lat: 53.553, lon: 10.007 });
+    const b = bahnhofsKiez({ name: "Hamburg Hbf", lat: 53.553, lon: 10.007 });
+    expect(a.id).toBe(b.id); expect(a.spitzname).toBe(b.spitzname); expect(a.figur).toEqual(b.figur);
+    expect(istNpcKiez(a.id)).toBe(true);
+    const ids = a.sortiment.map((e) => e.id);
+    expect(ids).toContain("franzbroetchen"); expect(ids).toContain("frisur-hafenlocke");
+    expect(a.sortiment.some((e) => P2.find((p) => p.id === e.id)?.art === "andenken")).toBe(true);
+  });
+  it("nur Bahnhöfe (Zug-Ein-/Ausstieg oder Name), höchstens 4, keine Doppelten", () => {
+    expect(istBahnhof("Leipzig Hbf")).toBe(true); expect(istBahnhof("Augustusplatz")).toBe(false);
+    const k = bahnhofsKiezeFuer([
+      { name: "Augustusplatz", lat: 51.34, lon: 12.38, zug: false }, { name: "Leipzig Hbf", lat: 51.345, lon: 12.382, zug: false },
+      { name: "Leipzig Hbf", lat: 51.345, lon: 12.382, zug: true }, { name: "Markkleeberg", lat: 51.27, lon: 12.37, zug: true },
+    ]);
+    expect(k.map((x) => x.haltName)).toEqual(["Leipzig Hbf", "Markkleeberg"]);
+  });
+  it("NPC-Besucher wechseln täglich, sind am selben Tag gleich", () => {
+    expect(npcBesucherHeute("A", "2026-12-06", 2)).toEqual(npcBesucherHeute("A", "2026-12-06", 2));
+    expect(npcBesucherHeute("A", "2026-12-06", 2)).not.toEqual(npcBesucherHeute("A", "2026-12-07", 2));
+  });
+});

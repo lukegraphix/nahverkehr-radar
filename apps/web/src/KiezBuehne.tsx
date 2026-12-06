@@ -20,6 +20,17 @@ type Bahn = "hinten" | "mitte" | "vorne" | "theke";
 const BAHN: Record<Bahn, { unten: number; faktor: number }> = { hinten: { unten: 21, faktor: 0.74 }, theke: { unten: 18, faktor: 0.6 }, mitte: { unten: 5, faktor: 1 }, vorne: { unten: 1, faktor: 1.06 } };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const zufall = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)]!;
+const RAD = `<svg viewBox="0 0 60 34" class="kiez-rad" aria-hidden="true">
+  ${[12, 48].map((x) => `<g class="rad-rad" style="transform-origin:${x}px 24px"><circle cx="${x}" cy="24" r="9" fill="none" stroke="#1f2937" stroke-width="2.6"/><path d="M${x - 8} 24 H${x + 8} M${x} 16 V32 M${x - 5.7} 18.3 L${x + 5.7} 29.7 M${x - 5.7} 29.7 L${x + 5.7} 18.3" stroke="#94a3b8" stroke-width=".8"/></g>`).join("")}
+  <path d="M12 24 L24 11 L42 11 L48 24 M24 11 L30 24 L12 24 M30 24 L42 11" fill="none" stroke="#2563eb" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M42 11 L40 5 M37 5 H44" stroke="#1f2937" stroke-width="2.2" stroke-linecap="round"/><path d="M20 8 H28" stroke="#1f2937" stroke-width="3" stroke-linecap="round"/><path d="M24 11 V8" stroke="#1f2937" stroke-width="2"/>
+  <g class="rad-kurbel" style="transform-origin:30px 24px"><path d="M30 24 L33 29 M30 24 L27 19" stroke="#1f2937" stroke-width="1.6"/></g>
+</svg>`;
+const aufsRad = (a: { box: HTMLDivElement; f: FigurSteuerung }, an: boolean) => {
+  a.box.classList.toggle("faehrt", an);
+  a.box.querySelector(".kiez-rad")?.remove();
+  if (an) { a.f.zustand("frei"); a.box.insertAdjacentHTML("afterbegin", RAD); }
+};
 
 interface Akteur { f: FigurSteuerung; box: HTMLDivElement; x: number; tiefeFaktor: number }
 
@@ -57,7 +68,8 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
     };
     const weg = (a: Akteur) => { a.f.stoppen(); a.box.remove(); alle.splice(alle.indexOf(a), 1); };
     const setzen = (a: Akteur, x: number, ms = 0, bahn: Bahn = "mitte", versatz = 0) => {
-      a.box.style.transition = ms ? `left ${ms}ms linear, opacity .5s` : "opacity .5s";
+      // Wechsel zwischen den Bahnen (vor/zurück) weich über „bottom“
+      a.box.style.transition = ms ? `left ${ms}ms linear, bottom .45s ease-in-out, opacity .5s` : "bottom .45s ease-in-out, opacity .5s";
       a.box.style.left = `${(x / 360) * 100}%`;
       a.box.style.bottom = `${BAHN[bahn].unten + versatz}%`;
       a.box.classList.remove("bahn-hinten", "bahn-mitte", "bahn-vorne", "bahn-theke");
@@ -69,7 +81,8 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
     const gehe = async (a: Akteur, x: number, tempo = 70, bahn: Bahn = "mitte") => {
       if (Math.abs(a.x - x) < 2) { setzen(a, x, 0, bahn); return; }
       a.f.blick(x > a.x ? "rechts" : "links");
-      a.f.zustand("laufen");
+      // Auf dem Rad wird getreten (CSS), nicht gelaufen
+      if (!a.box.classList.contains("faehrt")) a.f.zustand("laufen");
       const ms = (Math.abs(a.x - x) / tempo) * 1000;
       setzen(a, x, ms, bahn);
       await pause(ms);
@@ -96,7 +109,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       return () => { el.style.opacity = "0"; setTimeout(() => el.remove(), 500); };
     };
     const hineingehen = async (a: Akteur, tuerX: number, tuerTeil: string | null) => {
-      await gehe(a, tuerX);
+      await gehe(a, tuerX, 60, "hinten");
       a.f.blick("hinten");
       if (tuerTeil) effekt(tuerTeil, "e-tuer", true);
       await pause(500);
@@ -104,13 +117,14 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       await pause(400);
       if (tuerTeil) effekt(tuerTeil, "e-tuer", false);
     };
-    const herauskommen = async (a: Akteur, tuerTeil: string | null) => {
+    const herauskommen = async (a: Akteur, tuerTeil: string | null, bleibHinten = false) => {
       if (tuerTeil) effekt(tuerTeil, "e-tuer", true);
       await pause(400);
       a.f.blick("vorne");
       a.box.classList.remove("drinnen");
       await pause(600);
       if (tuerTeil) effekt(tuerTeil, "e-tuer", false);
+      if (!bleibHinten) { await gehe(a, a.x + 14, 50, "hinten"); setzen(a, a.x, 0, "mitte"); }
     };
 
     const ich = neu("Deine Figur", undefined, () => daten.current.sport().filter((x) => !GERAET[x]));
@@ -142,7 +156,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         p.f.pausieren(true);
         const rechtsNachLinks = Math.random() < 0.5;
         const rad = Math.random() < 0.4;
-        if (rad) p.box.classList.add("faehrt");
+        if (rad) aufsRad(p, true);
         setzen(p, rechtsNachLinks ? 400 : -40, 0, "hinten");
         await pause(50);
         await gehe(p, rechtsNachLinks ? -40 : 400, rad ? 120 : 45, "hinten");
@@ -188,7 +202,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         // Friseur: Tür auf, rein, Haare schneiden (Kopf im Stuhl am Fenster), raus
         if (teil("kiez.friseur")) moeglich.push(async () => {
           await hineingehen(ich, 63, "kiez.friseur");
-          const zu = fensterKopf(25, 121, 14, false);
+          const zu = fensterKopf(25, 109, 14, false);
           effekt("kiez.friseur", "e-schneiden", true);
           await pause(3400);
           zu(); effekt("kiez.friseur", "e-schneiden", false);
@@ -199,7 +213,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           // rein, Kaffee holen, draußen am Tisch sitzen und trinken
           await hineingehen(ich, 61, "kiez.cafe");
           await pause(1600);
-          await herauskommen(ich, "kiez.cafe");
+          await herauskommen(ich, "kiez.cafe", true);
           await gehe(ich, 22, 50, "hinten");
           ich.f.blick("vorne"); ich.f.zustand("warten");
           effekt("kiez.cafe", "e-tasse", true);
@@ -211,14 +225,15 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           setzen(ich, ich.x, 0, "mitte");
         });
         if (teil("kiez.kiosk")) moeglich.push(async () => {
-          await gehe(ich, 118);
+          await gehe(ich, 118, 60, "hinten");
           ich.f.blick("hinten"); await pause(1200);
           ich.f.blick("vorne"); blase(ich, zufall(["📰", "☕", "🥨"]), 1600); await pause(1700);
+          await gehe(ich, 130, 50, "hinten"); setzen(ich, ich.x, 0, "mitte");
         });
         // In die Bahn im Depot steigen und herauswinken – die Bahn macht Lichthupe
         if (teil("kiez.depot")) moeglich.push(async () => {
           await hineingehen(ich, 321, null);
-          const zu = fensterKopf(313, 116, 15, true);
+          const zu = fensterKopf(313, 104, 15, true);
           effekt("kiez.depot", "e-licht", true);
           await pause(3200);
           effekt("kiez.depot", "e-licht", false);
@@ -227,10 +242,11 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         });
         // Auf der Bank sitzen
         if (teil("kiez.bank")) moeglich.push(async () => {
-          await gehe(ich, 220);
+          await gehe(ich, 220, 60, "hinten");
           ich.f.blick("vorne"); ich.f.zustand("warten");
           await pause(4500);
           ich.f.zustand("frei");
+          await gehe(ich, 236, 50, "hinten"); setzen(ich, ich.x, 0, "mitte");
         });
         // Sport mit Gerät: Gerät verschwindet, Figur nutzt es an seiner Stelle
         const sp = daten.current.sport().filter((x) => GERAET[x] && g[GERAET[x]!.id]);
@@ -249,13 +265,13 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           const bahn: Bahn = Math.random() < 0.5 ? "hinten" : "mitte"; // nie vorne – nicht vor dem Brunnen
           await gehe(ich, 268);
           ausblenden("kiez.fahrrad", true);
-          ich.box.classList.add("faehrt");
+          aufsRad(ich, true);
           setzen(ich, 268, 0, bahn);
           await gehe(ich, 400, 150, bahn);
           setzen(ich, -40, 0, bahn);
           await pause(500);
           await gehe(ich, 268, 150, bahn);
-          ich.box.classList.remove("faehrt");
+          aufsRad(ich, false);
           setzen(ich, 268, 0, "mitte");
           ausblenden("kiez.fahrrad", false);
         });
