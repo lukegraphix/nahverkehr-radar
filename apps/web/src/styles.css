@@ -977,8 +977,11 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 /* Rad fahren (0032): echtes Rad unter der Figur, sitzende Haltung, Treten, Räder drehen */
 .kiez-akteur .kiez-rad { position: absolute; bottom: calc(-5px * var(--s, 1)); width: calc(58px * var(--s, 1)); height: calc(33px * var(--s, 1)); left: calc(-29px * var(--s, 1)); z-index: 0; }
 .kiez-akteur .figur { position: relative; z-index: 1; }
-.kiez-akteur.faehrt .figur { margin-bottom: calc(9px * var(--s, 1)); }
-.kiez-akteur.faehrt .f-beine { transform: translateY(-4px); }
+/* Sitzen auf dem Sattel (nachgemessen 0033): Hüfte auf Sattelhöhe, Figur zum Sattel versetzt, Füße an den Pedalen */
+.kiez-akteur.faehrt .figur { margin-bottom: calc(5px * var(--s, 1)); transform: translateX(calc(-5px * var(--s, 1))) rotate(4deg); transform-origin: 50% 80%; }
+.kiez-akteur.faehrt:has(.f-blick-links) .figur { transform: translateX(calc(5px * var(--s, 1))) rotate(-4deg); }
+.kiez-akteur.faehrt .f-beine { transform: translateY(-1px); }
+.kiez-akteur.faehrt .f-begleiter { display: none; }
 .kiez-akteur.faehrt .f-bein-l { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; }
 .kiez-akteur.faehrt .f-bein-r { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; animation-delay: -0.275s; }
 .kiez-akteur.faehrt .f-arm-seite { transform: rotate(-55deg); }
@@ -986,7 +989,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-akteur.faehrt .rad-rad { animation: f-strudel 0.6s linear infinite; transform-box: view-box; }
 .kiez-akteur.faehrt .rad-kurbel { animation: f-strudel 0.55s linear infinite; transform-box: view-box; }
 .figur.f-blick-links ~ .kiez-rad, .kiez-akteur:has(.f-blick-links) .kiez-rad { transform: scaleX(-1); }
-@keyframes f-pedal { 0% { transform: rotate(-35deg) scaleY(0.78); } 50% { transform: rotate(20deg) scaleY(0.95); } 100% { transform: rotate(-35deg) scaleY(0.78); } }
+@keyframes f-pedal { 0% { transform: rotate(-38deg) scaleY(0.72); } 50% { transform: rotate(14deg) scaleY(0.88); } 100% { transform: rotate(-38deg) scaleY(0.72); } }
 /* Seitlich laufen: ein Bein vor, eins zurück, Arme gegengleich */
 .figur.fz-laufen .f-seite .f-bein-l { animation: f-schritt-seite 0.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
 .figur.fz-laufen .f-seite .f-bein-r { animation: f-schritt-seite 0.6s ease-in-out infinite; animation-delay: -0.3s; transform-box: fill-box; transform-origin: 50% 0; }
@@ -995,3 +998,4 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes f-schritt-seite { 0%, 100% { transform: rotate(28deg); } 50% { transform: rotate(-28deg); } }
 @keyframes f-arm-seite { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-30deg); } }
 @media (prefers-reduced-motion: reduce) { .kiez-akteur.faehrt *, .figur.fz-laufen .f-seite * { animation: none !important; } }
+.kiez-akteur.hinter-stand .f-begleiter, .kiez-akteur.hinter-stand .f-schatten { display: none; }

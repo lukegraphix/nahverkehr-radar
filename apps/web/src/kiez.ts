@@ -286,6 +286,12 @@ export const ORTSCHAFTEN: { id: Ortschaft; name: string; meilenstein: string | n
   { id: "ostsee", name: "An der Ostsee", meilenstein: "ostsee", text: "Strand, Strandkorb, ruhiges Meer – für eine begleitete Fahrt an der Ostseeküste." },
   { id: "nordsee", name: "An der Nordsee", meilenstein: "nordsee", text: "Deich, Leuchtturm, Wellen – für eine begleitete Fahrt an der Nordseeküste." },
 ];
+/** Bodenschatten unter den Teilen vorne – damit nichts schwebt (0033). */
+const schatten = (cx: number, y: number, rx: number) => `<ellipse cx="${cx}" cy="${y}" rx="${rx}" ry="${(rx * 0.16).toFixed(1)}" fill="rgb(0 0 0 / .22)"/>`;
+const SCHATTEN: Record<string, string> = {
+  "kiez.brunnen": schatten(322, 183, 25), "kiez.stand": schatten(76, 187, 34), "kiez.fahrrad": schatten(270, 189, 25), "kiez.blumen": schatten(24, 189, 20),
+  "kiez.schneemann": schatten(238, 192, 16), "kiez.hase": schatten(302, 192, 10), "kiez.huhn": schatten(346, 194, 8), "kiez.ball": schatten(214, 196, 6),
+};
 /** Teile, die vorne stehen (vor der Laufbahn der Figur) – alles andere ist Hintergrund. */
 const VORNE = new Set(["kiez.blumen", "kiez.fahrrad", "kiez.seil", "kiez.matte", "kiez.ball", "kiez.stand", "kiez.brunnen", "kiez.schneemann", "kiez.kuerbis", "kiez.ostereier", "kiez.hase", "kiez.huhn"]);
 
@@ -331,6 +337,6 @@ export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext,
   <defs><radialGradient id="kz-glow${schicht === "vorne" ? "-v" : ""}"><stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset=".45" stop-color="#fde68a" stop-opacity=".35"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient></defs>
   ${hintergrund}
   <g class="kz-hintergrund" transform="translate(0 -12)">${teile.filter((w) => !VORNE.has(w.id)).map((w) => `<g class="kz-teil" data-id="${w.id}">${w.svg(zk)}</g>`).join("\n  ")}</g>
-  ${teile.filter((w) => VORNE.has(w.id)).map((w) => `<g class="kz-teil" data-id="${w.id}">${w.svg(zk)}</g>`).join("\n  ")}
+  <g class="kz-vordergrund" transform="translate(0 5)">${teile.filter((w) => VORNE.has(w.id)).map((w) => `<g class="kz-teil" data-id="${w.id}">${SCHATTEN[w.id] ?? ""}${w.svg(zk)}</g>`).join("\n  ")}</g>
 </svg>`.replace(schicht === "vorne" ? /url\(#kz-glow\)/g : /$^/, "url(#kz-glow-v)");
 }

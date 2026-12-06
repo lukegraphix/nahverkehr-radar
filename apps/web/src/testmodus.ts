@@ -35,15 +35,15 @@ export function testmodusSetzen(b: boolean) {
   // Spielstand wechselt zwischen live/test: sauber neu laden
   location.reload();
 }
-/** Testmodus zurücksetzen: Test-Spielstand, Test-Figur und Test-Kieze löschen (um Funktionen einzeln zu testen). */
+/** Testmodus zurücksetzen: Test-Spielstand, Test-Figur und alle Besuchs-Karten löschen (um Funktionen einzeln zu testen). */
 export function testZuruecksetzen() {
   if (!testmodusAktiv()) return;
   simulationStoppen();
   try {
     localStorage.removeItem("radar.spiel.test");
     localStorage.removeItem("radar.figur.test");
-    const l = JSON.parse(localStorage.getItem("radar.kiez.besuchbar") ?? "[]") as { kiez: { id: string } }[];
-    localStorage.setItem("radar.kiez.besuchbar", JSON.stringify(l.filter((x) => !x.kiez.id.startsWith("test-"))));
+    // alle Besuchs-Karten (Test-, Bahnhofs- und echte Kieze der letzten 24 h) – Test beginnt wirklich bei null
+    localStorage.setItem("radar.kiez.besuchbar", "[]");
   } catch { /* privat */ }
   location.reload();
 }

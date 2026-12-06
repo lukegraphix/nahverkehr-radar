@@ -17,7 +17,7 @@ const STAND_X = 77;
 const GERAET: Partial<Record<Sport, { id: string; x: number }>> = { seil: { id: "kiez.seil", x: 124 }, ball: { id: "kiez.ball", x: 214 }, yoga: { id: "kiez.matte", x: 180 } };
 type Bahn = "hinten" | "mitte" | "vorne" | "theke";
 /** theke = hinter dem Stand: etwas weiter hinten, daher kleiner – Gesicht zwischen Dach und Theke sichtbar (0031) */
-const BAHN: Record<Bahn, { unten: number; faktor: number }> = { hinten: { unten: 21, faktor: 0.74 }, theke: { unten: 18, faktor: 0.6 }, mitte: { unten: 5, faktor: 1 }, vorne: { unten: 1, faktor: 1.06 } };
+const BAHN: Record<Bahn, { unten: number; faktor: number }> = { hinten: { unten: 21, faktor: 0.74 }, theke: { unten: 9, faktor: 0.52 }, mitte: { unten: 5, faktor: 1 }, vorne: { unten: 1, faktor: 1.06 } };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const zufall = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)]!;
 const RAD = `<svg viewBox="0 0 60 34" class="kiez-rad" aria-hidden="true">
@@ -72,8 +72,10 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       a.box.style.transition = ms ? `left ${ms}ms linear, bottom .45s ease-in-out, opacity .5s` : "bottom .45s ease-in-out, opacity .5s";
       a.box.style.left = `${(x / 360) * 100}%`;
       a.box.style.bottom = `${BAHN[bahn].unten + versatz}%`;
-      a.box.classList.remove("bahn-hinten", "bahn-mitte", "bahn-vorne", "bahn-theke");
+      a.box.classList.remove("bahn-hinten", "bahn-mitte", "bahn-vorne", "hinter-stand");
       a.box.classList.add(`bahn-${bahn === "theke" ? "hinten" : bahn}`);
+      // hinter dem Stand: Füße stehen hinter der Theke, Begleiter wartet woanders
+      if (bahn === "theke") a.box.classList.add("hinter-stand");
       a.tiefeFaktor = BAHN[bahn].faktor * (1 - versatz * 0.015);
       skalieren(a);
       a.x = x;
