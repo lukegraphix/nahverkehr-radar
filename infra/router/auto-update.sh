@@ -10,6 +10,11 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
+# Compose-Aufruf: im Repo „docker compose“; auf einem Coolify-Server z. B.
+#   RADAR_COMPOSE="docker compose --project-directory /data/coolify/applications/<id> -p <id>"
+# (Einstellungen für den Host: infra/betrieb/host.env.example, geladen aus RADAR_HOST_ENV)
+[[ -f ${RADAR_HOST_ENV:-$HOME/.config/nahverkehr-radar/host.env} ]] && . "${RADAR_HOST_ENV:-$HOME/.config/nahverkehr-radar/host.env}"
+dc() { ${RADAR_COMPOSE:-docker compose} "$@"; }
 RADAR_DATA=${RADAR_DATA:-$HOME/radar-data}
 QUELLE=${GTFS_QUELLE:-https://download.gtfs.de/germany/free/latest.zip}
 log_dir=$RADAR_DATA/protokoll
@@ -18,7 +23,7 @@ exec 9>"$log_dir/auto-update.lock"
 flock -n 9 || { echo "Update läuft bereits"; exit 0; }
 
 log() { echo "$(date '+%F %T') $*"; }
-psql_db() { docker compose exec -T db psql -U radar -d radar -v ON_ERROR_STOP=1 -tAc "$1"; }
+psql_db() { dc exec -T db psql -U radar -d radar -v ON_ERROR_STOP=1 -tAc "$1"; }
 wartung_an() { psql_db "INSERT INTO betrieb (schluessel, wert, um) VALUES ('wartung', jsonb_build_object('grund', 'fahrplan-update', 'bis', (now() + interval '$1 minutes')::text), now()) ON CONFLICT (schluessel) DO UPDATE SET wert = EXCLUDED.wert, um = now()" >/dev/null; }
 wartung_aus() { psql_db "DELETE FROM betrieb WHERE schluessel = 'wartung'" >/dev/null || true; }
 ergebnis() { psql_db "INSERT INTO betrieb (schluessel, wert, um) VALUES ('letztes_update', jsonb_build_object('ergebnis', '$1', 'stand', '$2', 'text', '$3'), now()) ON CONFLICT (schluessel) DO UPDATE SET wert = EXCLUDED.wert, um = now()" >/dev/null || true; }
@@ -49,22 +54,21 @@ mv "$zip.teil" "$zip"
 
 # 3) Router-Stand bauen (Router aus wegen RAM; App zeigt „Update läuft“)
 wartung_an 30
-trap 'log "Fehler – Router wieder starten"; docker compose start router >/dev/null 2>&1 || true; wartung_aus' ERR
-docker compose stop router >/dev/null
+trap 'log "Fehler – Router wieder starten"; dc start router >/dev/null 2>&1 || true; wartung_aus' ERR
+dc stop router >/dev/null
 log "Import $stand (Basis $aktiv)"
 if ! BASIS=$aktiv bash infra/router/import.sh "$stand" "$osm" "$zip" > "$log_dir/import-$stand.log" 2>&1; then
   log "Import fehlgeschlagen (siehe import-$stand.log) – alter Stand bleibt aktiv"
   rm -rf "$RADAR_DATA/snapshots/$stand"
-  docker compose start router >/dev/null; wartung_aus; ergebnis fehler "$stand" "Import fehlgeschlagen"; exit 1
+  dc start router >/dev/null; wartung_aus; ergebnis fehler "$stand" "Import fehlgeschlagen"; exit 1
 fi
 log "Router-Import fertig nach $(( SECONDS - t_start )) s"
 
 # 4) Haltestellenindex + Bahnsteige (OSM unverändert -> vom aktiven Stand übernehmen)
 S=$RADAR_DATA/snapshots/$stand
-ef=$(mktemp); trap 'rm -f "$ef"' EXIT
-grep '^DATABASE_URL=' .env > "$ef"
-docker run --rm --network host --user "$(id -u):$(id -g)" --env-file "$ef" -e HOME=/tmp -v "$repo:/w" -v "$S:$S:ro" -v "$RADAR_DATA/downloads:$RADAR_DATA/downloads:ro" -w /w \
-  node:24-bookworm-slim node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import "$stand" "$S/gtfs.zip" --profil "$S/gtfs-profil.json" \
+# im Worker-Image und Compose-Netz: braucht weder Host-Node noch einen DB-Port auf dem Host
+dc run --rm -T -v "$S:$S:ro" -v "$RADAR_DATA/downloads:$RADAR_DATA/downloads:ro" worker \
+  node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import "$stand" "$S/gtfs.zip" --profil "$S/gtfs-profil.json" \
   > "$log_dir/halte-$stand.log" 2>&1
 psql_db "INSERT INTO bahnsteig (snapshot, osm_id, ref, name, geom) SELECT '$stand', osm_id, ref, name, geom FROM bahnsteig WHERE snapshot = '$aktiv' ON CONFLICT DO NOTHING" >/dev/null
 log "Haltindex fertig nach $(( SECONDS - t_start )) s"
@@ -93,5 +97,5 @@ for z in "$RADAR_DATA"/downloads/gtfs-de-full-*.zip; do
   for b in "${behalten[@]}"; do [[ $(readlink -f "$RADAR_DATA/$b/gtfs.zip") == "$z" ]] && benutzt=1; done
   (( benutzt )) || { log "entferne $(basename "$z")"; rm -f "$z"; }
 done
-docker compose run --rm -T worker node_modules/.bin/tsx apps/worker/src/cli.ts aufraeumen 2>/dev/null | tail -1 || true
+dc run --rm -T worker node_modules/.bin/tsx apps/worker/src/cli.ts aufraeumen 2>/dev/null | tail -1 || true
 log "Platte frei: $(df -h "$RADAR_DATA" | awk 'NR==2{print $4}')"

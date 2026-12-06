@@ -61,10 +61,5 @@ Nach Abnahme im selben Projekt docker compose mit gleichem Projektnamen und glei
 4. Erst dann `ACCESS_MODE=invite` setzen und `docker compose up -d api`.
 5. Entwicklung ohne echtes Postfach: Mailpit aus `compose.dev.yaml` (`SMTP_URL=smtp://mailpit:1025`, Oberfläche http://127.0.0.1:8026).
 
-## 4. Live auf Live-Server
-1. Gemessene Ressourcen aus Deutschlandimport mit freiem RAM, Speicher, I/O und Backupplatz auf dem Ziel vergleichen. DNS für radar.example.org auf den Live-Server-Proxy legen; TLS-Erreichbarkeit prüfen.
-2. In https://radar.example.org neue Git-basierte Application aus lukegraphix/nahverkehr-radar, Branch main, Ziel Live-Server, Build-Strategie Docker Compose. Compose-Datei aus dem Repo auswählen. Nur Webdienst (geplant intern 3000) mit der Produktdomain verbinden. DB und Router intern. Feature-Previews bleiben auf dem Entwicklungsrechner.
-3. Produktionsvariablen laut .env.example im Dashboard setzen. Persistente Volumes für PostgreSQL und Routerdaten zuweisen, Schlüssel separat sichern. Initialen Datenimport bzw. geprüfte Artefakte vor Traffic bereitstellen.
-4. Anwendung zunächst im Einladungsmodus bereitstellen. Readiness verlangt erfolgreichen Zugriff auf DB und einen verwendbaren Fahrplandatenstand. Ein externer DBF-Ausfall setzt nur die DBF-Fähigkeit herab. Erst nach grünen Integrationstests main-Autodeploy aktivieren; erforderliche CI-Checks im öffentlichen Repo vor Merge einschalten.
-5. Vor Schemawechsel DB sichern. Migrationen einmalig mit Lock und kompatibel zur vorigen App-Version ausführen. Fehler beendet den Rollout. Bei Störung vorherige Git-Revision und kompatiblen Snapshot aktivieren. Destruktive Migration erst nach Rücksprungfrist. DB-Restore zunächst in leere getrennte Instanz, Login, Route und Testmeldung prüfen.
-6. Überwachen: Feedalter je Anbieter, Importdauer, Anteil zugeordneter Echtzeitfahrten, Worker-Rückstand, Push-Fehler, Plattenplatz, DB-Backupalter. Alarm bei ablaufendem Fahrplan auch dann, wenn die Website selbst erreichbar ist. Öffentliche Freigabe erst nach Tests der Gast- und Moderationsrechte.
+## 4. Live-Betrieb
+Siehe [docs/betrieb/live.md](betrieb/live.md): Voraussetzungen, Anwendung in Coolify oder mit Docker Compose, Fahrplandaten, Umgebungsvariablen, Sicherung, automatisches Update, Recht und Daten.

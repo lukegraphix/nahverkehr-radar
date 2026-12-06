@@ -62,7 +62,7 @@ sampler=$!
 trap 'kill $sampler 2>/dev/null || true' EXIT
 
 rc=0
-systemd-run --user --scope --quiet -p MemoryMax="$IMPORT_MEM_MAX" -p MemorySwapMax=2G \
+systemd-run $( (( EUID == 0 )) || echo --user) --scope --quiet -p MemoryMax="$IMPORT_MEM_MAX" -p MemorySwapMax=2G \
   /usr/bin/time -v -o zeit.txt "$MOTIS_DIR/motis" import > import.log 2>&1 || rc=$?
 
 {

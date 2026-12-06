@@ -12,3 +12,6 @@ __pycache__/
 *.pyc
 node_modules/
 .tsbuild/
+
+# Betreiberdaten (eigene Domains, Server, Checklisten) – nie ins öffentliche Repo
+.privat/

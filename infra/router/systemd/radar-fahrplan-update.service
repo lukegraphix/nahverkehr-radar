@@ -4,7 +4,9 @@ After=docker.service
 
 [Service]
 Type=oneshot
+# Pfad zum Repo anpassen; Einstellungen (RADAR_DATA, RADAR_COMPOSE …) in host.env (infra/betrieb/host.env.example)
 WorkingDirectory=%h/projects/nahverkehr-radar
-ExecStart=/usr/bin/bash -c 'infra/router/auto-update.sh >> %h/radar-data/protokoll/auto-update.log 2>&1'
+EnvironmentFile=-%h/.config/nahverkehr-radar/host.env
+ExecStart=/usr/bin/bash -c 'mkdir -p "${RADAR_DATA:-%h/radar-data}/protokoll" && infra/router/auto-update.sh >> "${RADAR_DATA:-%h/radar-data}/protokoll/auto-update.log" 2>&1'
 TimeoutStartSec=2h
 Nice=5

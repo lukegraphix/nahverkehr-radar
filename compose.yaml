@@ -1,5 +1,7 @@
-# Nahverkehr-Radar – Dienste. Wird in den Paketen 1–2 schrittweise ergänzt (app, worker, db).
-# Ports nur über compose.dev.yaml (Loopback) bzw. Coolify freigeben.
+# Nahverkehr-Radar – Dienste (db, migrate, api, worker, router, backup).
+# Direkt mit `docker compose` oder als Docker-Compose-Anwendung in Coolify nutzbar (docs/betrieb/live.md).
+# Öffentlich nur `api` (Port 3000) über den Reverse-Proxy. Der Router ist zusätzlich nur auf 127.0.0.1 erreichbar –
+# für die Betriebsskripte auf dem Host (Smoke-Test nach dem Fahrplan-Update). Weitere Ports nur in compose.dev.yaml.
 name: nahverkehr-radar
 
 services:
@@ -58,6 +60,7 @@ services:
       router: { condition: service_healthy }
 
   worker:
+    build: { context: ., dockerfile: infra/app/Dockerfile }
     image: nahverkehr-radar/app:dev
     command: ["node_modules/.bin/tsx", "apps/worker/src/cli.ts", "wecker"]
     restart: unless-stopped
@@ -89,11 +92,32 @@ services:
     mem_limit: ${ROUTER_MEM_LIMIT:-9g}
     expose:
       - "8080"
+    ports:
+      - "127.0.0.1:${ROUTER_HOST_PORT:-8091}:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
       interval: 30s
       timeout: 3s
       start_period: 60s
 
+  # Tägliche Datenbanksicherung (pg_dump, Format custom) mit Aufbewahrung; Kopie außer Haus siehe docs/betrieb/live.md
+  backup:
+    build: infra/backup
+    image: nahverkehr-radar/backup:dev
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: radar
+      PGDATABASE: radar
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_UHRZEIT: ${BACKUP_UHRZEIT:-02:30}
+      BACKUP_TAGE: ${BACKUP_TAGE:-14}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - db-backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
 volumes:
   db-data:
+  db-backups:
