@@ -955,8 +955,8 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes kz-lichthupe-jetzt { 0%, 50% { filter: brightness(2.2) drop-shadow(0 0 6px #fde68a); } 25%, 75% { filter: none; } }
 .kiez-szene .kz-laternenlicht { animation: kz-flacker-auto 11s steps(1) infinite; }
 @keyframes kz-flacker-auto { 0%, 90%, 100% { opacity: 1; } 91%, 93% { opacity: 0.25; } 92%, 94% { opacity: 0.8; } }
-.kiez-szene .kz-welle { animation: kz-welle-gross 2.8s ease-out infinite; transform-box: view-box; }
-@keyframes kz-welle-gross { 0% { opacity: 0; transform: scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(var(--w, 2)); } }
+.kiez-szene .kz-welle { animation: kz-welle 2.4s ease-out infinite; opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes kz-welle { 0% { opacity: 0; transform: translateY(5px) scale(0.85); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-9px) scale(1.15); } }
 .kiez-szene .kz-windrad { animation: f-strudel 6s linear infinite; transform-box: view-box; }
 .kiez-szene .kz-welle-meer { animation: kz-meer 4s ease-in-out infinite; }
 @keyframes kz-meer { 50% { transform: translateX(-8px); } }
@@ -966,3 +966,10 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @media (prefers-reduced-motion: reduce) { .kiez-szene .kz-scheinwerfer, .kiez-szene .kz-laternenlicht, .kiez-szene .kz-welle, .kiez-szene .kz-windrad, .kiez-szene .kz-welle-meer, .kiez-szene .kz-meister-arm { animation: none !important; } }
 /* Hüte drehen mit (0030): hinten ohne Vorderseiten-Details */
 .f-hut-ruecken .hv { display: none; }
+
+/* 0031: Fahrrad am Boden mitskaliert, Namensschilder versetzt, Café-Tasse, Friseurmeister */
+.kiez-akteur.faehrt .figur::after { left: calc(-7px * var(--s, 1)); right: calc(-7px * var(--s, 1)); bottom: calc(-6px * var(--s, 1)); height: calc(22px * var(--s, 1)); }
+.kb-name { font-size: 0.6rem; }
+.kb-name-tief { bottom: calc(var(--s, 1.25) * 50px) !important; }
+.kiez-szene .kz-tasse { opacity: 0; transition: opacity 0.4s; }
+.kiez-szene .kz-teil.e-tasse .kz-tasse { opacity: 1; }

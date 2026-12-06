@@ -26,7 +26,11 @@ export const testmodusAktiv = () => an && istAdmin();
 export function testmodusSetzen(b: boolean) {
   an = b;
   try { localStorage.setItem(KEY, b ? "1" : "0"); } catch { /* privat */ }
-  if (!b) simulationStoppen();
+  if (!b) {
+    simulationStoppen();
+    // Test-Kieze existieren nur auf dem Gerät – beim Wechsel in den Livemodus löschen
+    try { const l = JSON.parse(localStorage.getItem("radar.kiez.besuchbar") ?? "[]") as { kiez: { id: string } }[]; localStorage.setItem("radar.kiez.besuchbar", JSON.stringify(l.filter((x) => !x.kiez.id.startsWith("test-")))); } catch { /* privat */ }
+  }
   melden();
   // Spielstand wechselt zwischen live/test: sauber neu laden
   location.reload();

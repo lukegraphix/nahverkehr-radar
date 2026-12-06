@@ -8,12 +8,13 @@ import { ApiFehler, kiezAbholen, kiezIch, kiezKaufen, kiezMelden, type Oeffentli
 import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, ORTSCHAFTEN, standStufe } from "./kiez.ts";
 import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, spielEreignis, useSpiel } from "./spiel.ts";
-import { HANDEL, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
+import { HANDEL, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
 import { dauerhaft, GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
 
 export const WARENART: Record<Warenart, string> = { getraenk: "Getränk · 3 Tage frisch", essen: "Essen · 7 Tage frisch", suess: "Süßes · 21 Tage frisch", blumen: "Blumen · 4 Tage frisch", andenken: "Andenken · für immer", frisur: "Frisur · für immer, nur beim Friseur" };
 import { useKonto } from "./konto.ts";
 import { useAussehen } from "./figur.ts";
+import { testmodusAktiv } from "./testmodus.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 
 export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu: () => void }) {
@@ -35,7 +36,10 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
     try {
       const ich = aussehenJetzt();
       const { spitzname, ...figur } = ich;
-      const r = await kiezKaufen(kiez.id, id, menge, spitzname ? { spitzname, figur } : undefined);
+      const basis = kiez.sortiment.find((x) => x.id === id)?.preis ?? preis;
+      const r = istTestKiez(kiez.id)
+        ? { preis: menge === 5 ? basis * KISTE.preisFaktor : basis, menge, haltName: kiez.haltName, lat: kiez.lat, lon: kiez.lon } // Test-Kiez: nur auf dem Gerät
+        : await kiezKaufen(kiez.id, id, menge, spitzname ? { spitzname, figur } : undefined);
       spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, menge: r.menge ?? menge, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
       const p = PRODUKT_NACH_ID.get(id)!;
       setMeldung({ text: `${p.symbol} gekauft – ${kiez.spitzname} freut sich. ${p.art === "frisur" ? "Neue Frisur – unter „Figur gestalten“ auswählen." : p.art === "andenken" ? "Gehört jetzt dir (Andenken verderben nie)." : menge > 1 ? `Kiste mit ${menge} Stück im Rucksack.` : "Liegt in deinem Rucksack."}`, gut: true });
@@ -129,10 +133,14 @@ export function KiezBesucheBereich() {
           </div>
         )}
       </div>
+      {testmodusAktiv() && (
+        <p className="klein"><button className="knopf test-knopf" onClick={() => testKiezeErzeugen(TEST_ORTE).forEach((k) => vorbeigefahren(k))}>🧪 Test-Kieze erzeugen</button>
+          {" "}Hamburg, München, Berlin, Köln, Dresden, Warnemünde – nur auf diesem Gerät, verschwinden beim Ausschalten des Testmodus.</p>
+      )}
       {besuchbar.length > 0 && <>
         <h3 className="pr-titel">Unterwegs vorbeigefahren</h3>
         <ul className="kb-liste">{besuchbar.map((b) => (
-          <li key={b.kiez.id}><button className="knopf" onClick={() => setBesuch(b.kiez)}>🏠 {b.kiez.spitzname}<span className="klein"> · {b.kiez.haltName}</span></button></li>
+          <li key={b.kiez.id}><button className="knopf" onClick={() => setBesuch(b.kiez)}>{istTestKiez(b.kiez.id) ? "🧪" : "🏠"} {b.kiez.spitzname}<span className="klein"> · {b.kiez.haltName}</span></button></li>
         ))}</ul>
         <p className="klein">Besuchbar bis 24 h nach dem Vorbeifahren.</p>
       </>}

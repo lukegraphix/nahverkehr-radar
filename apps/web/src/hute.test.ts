@@ -187,3 +187,21 @@ describe("Ortschaften, Ebenen, Simulation, Hüte (0030)", () => {
     expect(figurSvg(bereinigen({ hut: "hut.schaffner" }), 46, "seite", 0)).toContain("f-hut-seite");
   });
 });
+
+import { testKiezeErzeugen, TEST_ORTE, istTestKiez } from "./kiezBesuch.ts";
+describe("Test-Kieze und Stand-Stufen (0031)", () => {
+  it("Test-Kieze: nur lokale Kennung, regionale Spezialität und Andenken im Sortiment", () => {
+    const k = testKiezeErzeugen(TEST_ORTE);
+    expect(k).toHaveLength(TEST_ORTE.length);
+    for (const x of k) expect(istTestKiez(x.id)).toBe(true);
+    const hamburg = k.find((x) => x.haltName === "Hamburg Hbf")!;
+    expect(hamburg.sortiment.map((e) => e.id)).toContain("franzbroetchen");
+    expect(hamburg.sortiment.some((e) => P2.find((p) => p.id === e.id)?.art === "andenken")).toBe(true);
+  });
+  it("Stand sieht je Stufe anders aus", () => {
+    const k = { saisons: ["winter" as const], ortsMerkmale: [], heimat: null };
+    expect(kiezSzene({ "kiez.stand": 1 }, k, false, { schicht: "vorne" })).not.toContain("THEKE");
+    expect(kiezSzene({ "kiez.stand": 1, "kiez.stand.2": 1 }, k, false, { schicht: "vorne" })).toContain("THEKE");
+    expect(kiezSzene({ "kiez.stand": 1, "kiez.stand.2": 1, "kiez.stand.3": 1 }, k, false, { schicht: "vorne", symbole: ["🍪", "🥧", "🍿", "🥐"] })).toContain("🥐");
+  });
+});

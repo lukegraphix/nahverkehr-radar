@@ -11,7 +11,8 @@ import { aussehen, aussehenAbonnieren } from "./figur.ts";
 import { aktiverHeimat, heimatAbonnieren, heimatStand } from "./heimat.ts";
 import { KIEZ, platzWahl, sichtbar, standStufe } from "./kiez.ts";
 import { frischerRucksack, spielAbonnieren, spielstand, type Spielstand } from "./spiel.ts";
-import { abstandM, friseurFrisur, PRODUKTE, saisonsAm, sortiment, type Produkt } from "./wirtschaft.ts";
+import { abstandM, friseurFrisur, PRODUKTE, saisonsAm, sortiment, spezialitaet, type Produkt } from "./wirtschaft.ts";
+import { zufallsAussehen } from "./figur.ts";
 
 export const HANDEL = { mindestKm: 50, aufschlag: 1.5, maxPreis: 10, plaetze: 2 } as const;
 export const PRODUKT_NACH_ID = new Map(PRODUKTE.map((p) => [p.id, p]));
@@ -102,3 +103,32 @@ export function vorbeigefahren(k: OeffentlicherKiez) {
   try { localStorage.setItem(BESUCHBAR_KEY, JSON.stringify(neu)); } catch { /* privat */ }
   bHoerer.forEach((h) => h());
 }
+
+// ---------- Test-Kieze (0031): nur im Admin-Testmodus, nur auf diesem Gerät ----------
+/** Feste Test-Orte in verschiedenen Regionen – für Spezialitäten, Frisuren und Handel (≥ 50 km). */
+export const TEST_ORTE = [
+  { name: "Hamburg Hbf", lat: 53.553, lon: 10.007 }, { name: "München Hbf", lat: 48.14, lon: 11.558 },
+  { name: "Berlin Alexanderplatz", lat: 52.522, lon: 13.411 }, { name: "Köln Hbf", lat: 50.943, lon: 6.959 },
+  { name: "Dresden Hbf", lat: 51.04, lon: 13.732 }, { name: "Warnemünde", lat: 54.177, lon: 12.087 },
+];
+const NPC_NAMEN = ["Pendlerin Paula", "Nachtbus-Nick", "Tram-Toni", "S-Bahn-Sam", "Opa Otto", "Radlerin Rike", "Schaffnerin Susi", "Fernzug-Fritz"];
+/** Erfundene Kieze mit echter regionaler Ware, Frisur (Friseur) und einem Andenken – Kennung beginnt mit „test-“. */
+export function testKiezeErzeugen(orte: { name: string; lat: number; lon: number }[]): OeffentlicherKiez[] {
+  const andenken = PRODUKTE.filter((p) => p.art === "andenken");
+  return orte.map((o, i) => {
+    const friseur = Math.random() < 0.6;
+    const saison = sortiment(1, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: o })[0]!;
+    const spezial = spezialitaet(o);
+    const and = andenken[Math.floor(Math.random() * andenken.length)]!;
+    const fr = friseurFrisur(o);
+    const { spitzname: _s, ...figur } = zufallsAussehen();
+    return {
+      id: `test-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+      haltName: o.name, lat: o.lat, lon: o.lon, spitzname: NPC_NAMEN[(i + Math.floor(Math.random() * 8)) % NPC_NAMEN.length]!, figur,
+      teile: ["kiez.schild", "kiez.stand", "kiez.stand.2", "kiez.stand.3", friseur ? "kiez.friseur" : "kiez.cafe", "kiez.baum", "kiez.laterne", "kiez.haeuschen", "kiez.funkturm", "kiez.bank",
+        ...(Math.random() < 0.5 ? ["kiez.ort.nordsee"] : Math.random() < 0.5 ? ["kiez.ort.berge"] : [])],
+      sortiment: [{ id: saison.id, preis: saison.preis }, { id: spezial.id, preis: spezial.preis }, { id: and.id, preis: and.preis }, ...(friseur ? [{ id: fr.id, preis: fr.preis }] : [])],
+    };
+  });
+}
+export const istTestKiez = (id: string) => id.startsWith("test-");

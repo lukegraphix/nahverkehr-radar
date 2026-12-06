@@ -15,8 +15,9 @@ const SYMBOL = new Map(PRODUKTE.map((p) => [p.id, p.symbol]));
 const MITTE = 180;
 const STAND_X = 77;
 const GERAET: Partial<Record<Sport, { id: string; x: number }>> = { seil: { id: "kiez.seil", x: 124 }, ball: { id: "kiez.ball", x: 214 }, yoga: { id: "kiez.matte", x: 180 } };
-type Bahn = "hinten" | "mitte" | "vorne";
-const BAHN: Record<Bahn, { unten: number; faktor: number }> = { hinten: { unten: 21, faktor: 0.74 }, mitte: { unten: 5, faktor: 1 }, vorne: { unten: 1, faktor: 1.06 } };
+type Bahn = "hinten" | "mitte" | "vorne" | "theke";
+/** theke = hinter dem Stand: etwas weiter hinten, daher kleiner – Gesicht zwischen Dach und Theke sichtbar (0031) */
+const BAHN: Record<Bahn, { unten: number; faktor: number }> = { hinten: { unten: 21, faktor: 0.74 }, theke: { unten: 18, faktor: 0.6 }, mitte: { unten: 5, faktor: 1 }, vorne: { unten: 1, faktor: 1.06 } };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const zufall = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)]!;
 
@@ -59,8 +60,8 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       a.box.style.transition = ms ? `left ${ms}ms linear, opacity .5s` : "opacity .5s";
       a.box.style.left = `${(x / 360) * 100}%`;
       a.box.style.bottom = `${BAHN[bahn].unten + versatz}%`;
-      a.box.classList.remove("bahn-hinten", "bahn-mitte", "bahn-vorne");
-      a.box.classList.add(`bahn-${bahn}`);
+      a.box.classList.remove("bahn-hinten", "bahn-mitte", "bahn-vorne", "bahn-theke");
+      a.box.classList.add(`bahn-${bahn === "theke" ? "hinten" : bahn}`);
       a.tiefeFaktor = BAHN[bahn].faktor * (1 - versatz * 0.015);
       skalieren(a);
       a.x = x;
@@ -124,7 +125,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       const [x, versatz] = SLOTS[i % SLOTS.length]!;
       setzen(a, x, 0, "mitte", versatz);
       a.box.classList.add("kiez-besucher");
-      a.box.insertAdjacentHTML("beforeend", `<span class="kb-name">${(v.name ?? "Fahrgast").replace(/[<>&"]/g, "")}</span>`);
+      a.box.insertAdjacentHTML("beforeend", `<span class="kb-name${i % 2 ? " kb-name-tief" : ""}">${(v.name ?? "Fahrgast").replace(/[<>&"]/g, "")}</span>`);
       besucherAkteure.push(a);
     });
 
@@ -158,7 +159,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         if (teil("kiez.stand")) moeglich.push(async () => {
           // hinter den Stand: hintere (höhere) Bahn – Kopf und Oberkörper zwischen Markise und Theke sichtbar
           await gehe(ich, STAND_X + 34);
-          await gehe(ich, STAND_X, 50, "hinten");
+          await gehe(ich, STAND_X, 50, "theke");
           ich.f.blick("vorne");
           const v = besucherAkteure.length ? zufall(besucherAkteure) : null;
           if (v) {
@@ -181,7 +182,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
             blase(ich, `Frisch: ${[...b.querySelectorAll<SVGTextElement>('.kz-teil[data-id="kiez.stand"] text')].map((t) => t.textContent).join(" ")}`, 2200);
             await pause(2600);
           }
-          await gehe(ich, STAND_X + 34, 50, "hinten");
+          await gehe(ich, STAND_X + 34, 50, "theke");
           setzen(ich, ich.x, 0, "mitte");
         });
         // Friseur: Tür auf, rein, Haare schneiden (Kopf im Stuhl am Fenster), raus
@@ -195,10 +196,19 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           blase(ich, "✨ Frisch geschnitten!", 1800); await pause(1900);
         });
         if (teil("kiez.cafe")) moeglich.push(async () => {
+          // rein, Kaffee holen, draußen am Tisch sitzen und trinken
           await hineingehen(ich, 61, "kiez.cafe");
-          await pause(2200);
+          await pause(1600);
           await herauskommen(ich, "kiez.cafe");
-          blase(ich, "☕", 1500); await pause(1600);
+          await gehe(ich, 22, 50, "hinten");
+          ich.f.blick("vorne"); ich.f.zustand("warten");
+          effekt("kiez.cafe", "e-tasse", true);
+          blase(ich, "☕ Mmh!", 1800);
+          await pause(4200);
+          effekt("kiez.cafe", "e-tasse", false);
+          ich.f.zustand("frei");
+          await gehe(ich, 70, 50, "hinten");
+          setzen(ich, ich.x, 0, "mitte");
         });
         if (teil("kiez.kiosk")) moeglich.push(async () => {
           await gehe(ich, 118);
@@ -236,7 +246,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         });
         // Rad fahren quer durch den Kiez – hinten oder vorne
         if (teil("kiez.fahrrad")) moeglich.push(async () => {
-          const bahn: Bahn = Math.random() < 0.5 ? "hinten" : "vorne";
+          const bahn: Bahn = Math.random() < 0.5 ? "hinten" : "mitte"; // nie vorne – nicht vor dem Brunnen
           await gehe(ich, 268);
           ausblenden("kiez.fahrrad", true);
           ich.box.classList.add("faehrt");

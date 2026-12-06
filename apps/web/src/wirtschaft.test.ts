@@ -81,7 +81,7 @@ describe("Funkenantenne", () => {
   it("Fund: einmal je Ort und Tag, höchstens 10 am Tag", () => {
     let s = LEER;
     let summe = 0;
-    for (let i = 0; i < 14; i++) { const r = ereignis(s, { art: "fund", key: `k${i % 12}`, tag: "2026-12-05", plus: 2, max: 10 }, new Date(), "g"); s = r.stand; summe += r.gewinne.length; }
+    for (let i = 0; i < 14; i++) { const r = ereignis(s, { art: "fund", key: `k${i % 12}`, tag: "2026-12-05", plus: 2, max: 10 }, new Date(), "g"); s = r.stand; summe += r.gewinne.filter((g) => g.grund === "Funkenfund unterwegs").length; }
     expect(summe).toBe(10);
   });
 });

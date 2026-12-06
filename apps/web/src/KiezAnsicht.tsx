@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
 import { testmodusAktiv } from "./testmodus.ts";
-import { ortsMerkmale } from "./kiezBesuch.ts";
+import { oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
 import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
@@ -187,6 +187,8 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
     staerkungProzent: aktiveStaerkungen(sp, jetzt).length * GENIESSEN.prozent };
   const merkmale = heim?.umgebung?.merkmale ?? [];
   const platziert = sp.platziert ?? {};
+  // Auf dem Stand: was wirklich angeboten wird (Sortiment inkl. Umgebung + gewählte Handelsware), ohne Frisuren
+  const standSymbole = oeffentlichesSortiment(sp, heim ?? null).map((e) => PRODUKT_NACH_ID.get(e.id)).filter((p) => p && p.art !== "frisur").map((p) => p!.symbol);
   const ortDef = ORTSCHAFTEN.find((o) => o.id === sp.ort);
   const ort: Ortschaft = ortDef && (!ortDef.meilenstein || sp.auszeichnungen[ortDef.meilenstein] || testmodusAktiv()) ? ortDef.id : "stadt";
   const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons, platziert), kontext);
@@ -233,7 +235,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
           return <button key={o.id} role="radio" aria-checked={ort === o.id} className="ed-chip" disabled={!frei} title={o.text} onClick={() => ortWaehlen(o.id)}>{frei ? "" : "🔒 "}{o.name}</button>;
         })}
       </div>
-      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "hinten" })} vorne={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "vorne" })} onAntippen={kiezAntippen} gekauft={sp.gekauft}
+      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "hinten" })} vorne={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "vorne", symbole: standSymbole })} onAntippen={kiezAntippen} gekauft={sp.gekauft}
         sport={() => sportArten(spielstand().gekauft)} plaetze={besucherPlaetze}
         besucher={[...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher]} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">
