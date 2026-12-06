@@ -1017,3 +1017,22 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-buehne .kz-katze { bottom: 20% !important; width: 6.5% !important; z-index: 3; }
 .kiez-schneeball { position: absolute; width: 2.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #e2e8f0); border: 1px solid #94a3b8; z-index: 7; pointer-events: none; }
 .einst-zeile-block { display: grid; gap: 0.5rem; justify-content: stretch; }
+
+/* Begleitung vs. Planen (0037) */
+.suchpunkt-klein { width: 14px; height: 14px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .25); }
+.begleitung-leiste { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; width: 100%; margin: 0 0 0.6rem; padding: 0.65rem 0.8rem; border: 0; border-radius: 14px;
+  background: color-mix(in srgb, #16a34a 18%, var(--hg2)); color: var(--text); text-align: left; font: inherit; box-shadow: inset 4px 0 0 #16a34a; }
+.begleitung-leiste .bl-text { display: grid; gap: 0.1rem; }
+.bl-punkt { width: 12px; height: 12px; border-radius: 50%; background: #16a34a; animation: f-puls 2s ease-out infinite; box-shadow: 0 0 0 3px rgb(22 163 74 / .3); }
+.app.modus-begleitung .panel { box-shadow: var(--schatten), inset 0 4px 0 #16a34a; }
+.app.modus-planen .panel { box-shadow: var(--schatten), inset 0 4px 0 #2563eb; }
+.begl-modus { margin-right: auto; color: #16a34a; font-weight: 700; font-size: 0.85rem; }
+.begl-auto { margin: 0.3rem 0; color: #16a34a; }
+.karten-hinweis { position: fixed; z-index: 40; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; max-width: min(92vw, 560px);
+  padding: 0.55rem 0.7rem; border-radius: 14px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); font-size: 0.88rem; animation: funken-ein 0.3s ease-out; }
+.karten-hinweis .knopf { min-height: 38px; white-space: nowrap; }
+.funkturm-tabelle { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.funkturm-tabelle th { text-align: left; color: var(--leise); font-weight: 700; font-size: 0.75rem; padding: 0.2rem 0.3rem; }
+.funkturm-tabelle td { padding: 0.3rem; border-top: 1px solid var(--linie); }
+.funkturm-tabelle tr.aktuell td { background: color-mix(in srgb, #f59e0b 16%, transparent); font-weight: 700; }
+.leg-punkt { flex: none; display: inline-block; margin: 0 10px; }

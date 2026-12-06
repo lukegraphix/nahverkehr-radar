@@ -264,10 +264,13 @@ export const ANTENNE = {
   radius: [80, 160, 260, 380, 520, 700] as const,
   preis: [0, 60, 150, 300, 600, 1000] as const,
   funkenJeFund: 2,
+  /** Wert eines Fundes je Stufe (0037): Ausbau spürbar – Radius UND Wert steigen */
+  funkenJeStufe: [2, 2, 3, 3, 4, 5] as const,
   maxFundeJeTag: 10,
   dichte: 0.35,
   maxAbstandM: 700,
 } as const;
+export const funkenJeFund = (stufe: number) => ANTENNE.funkenJeStufe[Math.max(0, Math.min(5, stufe))]!;
 export const fundRadius = (stufe: number) => ANTENNE.radius[Math.max(0, Math.min(ANTENNE.radius.length - 1, stufe))]!;
 
 export interface FundOrt { key: string; lat: number; lon: number }

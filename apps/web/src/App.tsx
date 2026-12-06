@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTestmodus } from "./testmodus.ts";
+import { testFlag, useTestmodus } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
@@ -12,7 +12,7 @@ import { Logo } from "./Logo.tsx";
 import { FahrtenAnsicht } from "./FahrtenAnsicht.tsx";
 import { EinstellungenAnsicht } from "./EinstellungenAnsicht.tsx";
 import { setzen as einstellungSetzen, useDunkel, useEinstellungen } from "./einstellungen.ts";
-import { abonnieren as fahrtenAbonnieren, altbestandUebernehmen, begleitungBeenden, fahrt as gespeicherteFahrt, merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
+import { abonnieren as fahrtenAbonnieren, abgelaufeneBegleitungenBeenden, altbestandUebernehmen, begleitungBeenden, fahrt as gespeicherteFahrt, merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
 import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
@@ -100,11 +100,16 @@ export function App() {
   const [fahrtDetail, setFahrtDetail] = useState<FahrtDetail | null>(null);
   const [reise, setReise] = useState<Reise | null>(null);
   const [eigenePos, setEigenePos] = useState<{ lat: number; lon: number; genauigkeitM: number } | null>(null);
+  // Getrennt nach Live- und Testmodus (0037); nur wiederherstellen, wenn die Fahrt noch als begleitet in „Meine Fahrten“ steht
+  const BEGL_KEY = testFlag() ? "radar.test.begleitung" : "radar.begleitung";
+  useState(() => { abgelaufeneBegleitungenBeenden(); return 0; });
   const [begleitung, setBegleitung] = useState<Reise | null>(() => {
-    const r = lesen<Reise | null>("radar.begleitung", null);
-    return r && Date.parse(r.ende) > Date.now() - 30 * 60_000 ? r : null;
+    const r = lesen<Reise | null>(BEGL_KEY, null);
+    return r && Date.parse(r.ende) > Date.now() - 30 * 60_000 && gespeicherteFahrt(r.id)?.begleitet ? r : null;
   });
   const [begleitungSicht, setBegleitungSicht] = useState(false);
+  const [kartenHinweis, setKartenHinweis] = useState<{ lat: number; lon: number; text: string } | null>(null);
+  useEffect(() => { if (!kartenHinweis) return; const t = setTimeout(() => setKartenHinweis(null), 7000); return () => clearTimeout(t); }, [kartenHinweis]);
   const [live, setLive] = useState<LiveStatus>({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
   const [routeFokus, setRouteFokus] = useState(0);
   const [vorlage, setVorlage] = useState<FahrtSuche | null>(null);
@@ -169,7 +174,7 @@ export function App() {
 
   useEffect(() => merken("radar.nav", navOffen), [navOffen]);
   useEffect(() => {
-    merken("radar.begleitung", begleitung);
+    merken(BEGL_KEY, begleitung);
     if (begleitung) { setTab("route"); setBegleitungSicht(true); } else setLive({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
   }, [begleitung]);
   // Tipp auf eine Mitteilung öffnet die Begleitung
@@ -244,16 +249,28 @@ export function App() {
     : fahrtDetail ? { titel: `${fahrtDetail.linie} → ${fahrtDetail.richtung}`, info: VM_NAME[fahrtDetail.verkehrsmittel] }
     : tab === "radar" ? (haltAuswahl ? { titel: tafel?.halt.name ?? "Haltestelle", info: `${tafel?.ereignisse.length ?? 0} Abfahrten` }
       : { titel: "In der Nähe", info: punkt ? `${daten?.halte.length ?? 0} Halte · ${minuten} min${alterSek !== null ? ` · vor ${alterSek} s` : ""}` : "Standort wählen" })
-    : tab === "route" ? { titel: "Route", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
+    : tab === "route" ? { titel: "Route planen", info: reise ? `${uhrzeit(reise.start)} – ${uhrzeit(reise.ende)} · ${reise.dauerMin} min` : "Wohin möchtest du?" }
     : tab === "fahrten" ? { titel: "Meine Fahrten", info: "Gemerkte und begleitete Verbindungen" }
     : moderation ? { titel: "Moderation", info: "Fahrgastmeldungen prüfen" }
     : tab === "meinradar" ? { titel: "Mein Radar", info: "Figur, Kiez, Funken, Ziele, Sammelbuch" }
     : { titel: "Einstellungen", info: konto.stand?.konto ? `Angemeldet · ${konto.stand.konto.email}` : "Darstellung, Konto, Reise, Legende" };
 
-  const inhalt = zeigeBegleitung ? (
-    <Begleitung reise={begleitung!} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onFigur={setIchZustand}
-      onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
-  ) : fahrtDetail ? (
+  // Die Begleitung bleibt montiert, auch wenn ein anderer Reiter offen ist (0037): GPS, Einstieg, Funde und die
+  // Test-Simulation laufen weiter; sichtbar ist sie nur in der Begleitungsansicht.
+  const begleitungsAnsicht = begleitung ? (
+    <div>
+      <Begleitung key={begleitung.id} reise={begleitung} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onFigur={setIchZustand}
+        onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
+    </div>
+  ) : null;
+  const begleitungsLeiste = begleitung && !zeigeBegleitung ? (
+    <button className="begleitung-leiste" onClick={() => { setBegleitungSicht(true); setTab("route"); setFahrtId(null); if (panel === "zu") setPanel("auf"); }}>
+      <span className="bl-punkt" aria-hidden />
+      <span className="bl-text"><strong>Begleitung läuft im Hintergrund</strong><span className="klein">{live.schritt ? live.schritt.titel : "GPS und Erinnerung bleiben aktiv"} – antippen zum Öffnen</span></span>
+      <UiSymbol name="rechts" groesse={18} />
+    </button>
+  ) : null;
+  const inhalt = zeigeBegleitung ? null : fahrtDetail ? (
     <FahrtAnsicht f={fahrtDetail} jetzt={jetzt} onZurueck={() => { setFahrtId(null); setReise(null); }} einstiegHaltId={fahrtEinstieg} standort={punkt}
       onReise={setReise} onBegleiten={begleiten} />
   ) : tab === "radar" ? (
@@ -287,14 +304,24 @@ export function App() {
 
   const test = useTestmodus();
   return (
-    <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}`}>
+    <div className={`app ${breit ? "breit" : "schmal"} ${navOffen ? "nav-offen" : "nav-zu"} panel-${panel}${zeigeBegleitung ? " modus-begleitung" : tab === "route" ? " modus-planen" : ""}`}>
+      {kartenHinweis && (
+        <div className="karten-hinweis" role="status">
+          <span>{kartenHinweis.text}</span>
+          <button className="knopf" onClick={() => { const h = kartenHinweis; setKartenHinweis(null); setBegleitungSicht(false); setFahrtId(null); setTab("radar"); setPunkt({ lat: h.lat, lon: h.lon, quelle: "karte" }); setHaltAuswahl(null); if (panel === "zu") setPanel("auf"); }}>Zu „In der Nähe“</button>
+          <button className="knopf" aria-label="Hinweis schließen" onClick={() => setKartenHinweis(null)}>✕</button>
+        </div>
+      )}
       {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand{saisonSimuliert() ? ` · Saison: ${saisonSimuliert()!.map((x) => SAISONS[x].name).join(" + ")}` : ""}</div>}
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
-        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={tab === "route" || fahrtDetail ? begleitung ?? reise : null}
+        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}
         gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
-          if (tab !== "radar") return;
+          if (tab !== "radar" || zeigeBegleitung) {
+            setKartenHinweis({ lat, lon, text: zeigeBegleitung ? "Während der Begleitung ändert ein Tipp auf die Karte nichts. Abfahrten an diesem Ort ansehen?" : "Ein Ort auf der Karte wählt den Standort für „In der Nähe“. Dorthin wechseln?" });
+            return;
+          }
           if (!inDeutschland(lat, lon)) { setGpsHinweis("Das Radar funktioniert nur innerhalb Deutschlands – tippe auf einen Ort in Deutschland."); if (panel === "zu") setPanel("auf"); return; }
           setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null);
         }}
@@ -398,9 +425,13 @@ export function App() {
             <UiSymbol name={panel === "zu" ? (breit ? "rechts" : "hoch") : (breit ? "links" : "runter")} groesse={20} />
           </button>
         </div>
-        <div className="panel-inhalt" id="panel-inhalt" hidden={panel === "zu"} key={`${kopf.titel}|${tab}|${fahrtId ?? ""}`}>
+        {/* Begleitung in eigenem, dauerhaftem Bereich (0037): der Inhalt darunter wird je Reiter neu aufgebaut (Scroll nach oben),
+            die Begleitung soll dabei weiterlaufen (GPS, Funde, Simulation). */}
+        {begleitung && <div className="panel-inhalt" hidden={panel === "zu" || !zeigeBegleitung}>{begleitungsAnsicht}</div>}
+        <div className="panel-inhalt" id="panel-inhalt" hidden={panel === "zu" || zeigeBegleitung} key={`${kopf.titel}|${tab}|${fahrtId ?? ""}`}>
           {hinweise.map((h, i) => <p key={i} className={`hinweis ${h.schwere}`} role={h.schwere === "fehler" ? "alert" : "status"}>{h.text}</p>)}
           {fehler && <p className="hinweis fehler" role="alert">{fehler} <button className="link" onClick={() => { setFehler(null); void laden(); }}>Erneut versuchen</button></p>}
+          {begleitungsLeiste}
           {inhalt}
         </div>
         <div id="panel-aktionen" className="panel-aktionen" hidden={panel === "zu"} />

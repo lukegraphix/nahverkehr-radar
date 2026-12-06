@@ -10,7 +10,7 @@ import { npcBesucherHeute, oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID
 import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
-import { ANTENNE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
+import { ANTENNE, funkenJeFund, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
 import { kiezIch } from "./api.ts";
 import { useKiezOffen } from "./kiezBesuch.ts";
@@ -293,7 +293,14 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       <LadenListe waren={dauerhaft} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <h3 className="pr-titel">Funkturm</h3>
       {turmFehlt && <p className="klein">Baue zuerst den Funkturm (unter „Bauen“) – dann kannst du ihn Stufe für Stufe ausbauen.</p>}
-      <p className="klein">Unterwegs liegen Funken an den Strecken. Je höher die Stufe, desto größer der Umkreis, in dem du sie entdeckst (jetzt {fundRadius(stufe)} m, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag). Gilt nur in begleiteten Fahrten.</p>
+      <p className="klein">Unterwegs liegen an etwa jedem dritten Halt Funken, bis 700 m neben der Strecke. Dein Funkturm bestimmt, wie weit du sie entdeckst und wie viel ein Fund wert ist (nur in begleiteten Fahrten, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag).</p>
+      <table className="funkturm-tabelle">
+        <thead><tr><th>Stufe</th><th>Umkreis</th><th>je Fund</th><th>≈ je 20 Halte</th></tr></thead>
+        <tbody>{[0, 1, 2, 3, 4, 5].map((st) => {
+          const quote = [0.099, 0.161, 0.221, 0.275, 0.319, 0.35][st]!; // simuliert: Anteil der Halte mit Fund im Umkreis
+          return <tr key={st} className={st === stufe ? "aktuell" : ""}><td>{st === 0 ? "ohne Turm" : st}</td><td>{fundRadius(st)} m</td><td>{funkenJeFund(st)} ✦</td><td>{Math.round(quote * 20 * funkenJeFund(st))} ✦</td></tr>;
+        })}</tbody>
+      </table>
       <LadenListe waren={antennen} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <KiezBesucheBereich />
       <Heimathalte />

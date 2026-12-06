@@ -204,7 +204,11 @@ function kopfbedeckung(a: Aussehen): string {
   switch (a.kopf) {
     case "muetze": return `<path d="M12.6 16.5 Q13 6 24 6 Q35 6 35.4 16.5 Q30 12 24 12 Q18 12 12.6 16.5 Z" fill="${c}" stroke="#1f2937" stroke-width="1"/><circle cx="24" cy="5.2" r="2.4" fill="${c}" stroke="#1f2937" stroke-width="1"/>`;
     case "cap": return `<path d="M13 15 Q13 6 24 6 Q34 6 34.5 14 Z" fill="${c}" stroke="#1f2937" stroke-width="1"/><path d="M30 13.5 Q38 13 40 15.5 Q35 16.5 30 15.5 Z" fill="${dunkler(c)}" stroke="#1f2937" stroke-width="1"/>`;
-    case "kopftuch": return `<path d="M11.5 19 Q11 5 24 5 Q37 5 36.5 19 Q36 30 24 31 Q12 30 11.5 19 Z M15.5 18 Q16 27 24 27.5 Q32 27 32.5 18 Q31 11 24 11 Q17 11 15.5 18 Z" fill="${c}" stroke="#1f2937" stroke-width="1" fill-rule="evenodd"/>`;
+    case "kopftuch": return `<path d="M11.5 19 Q11 5 24 5 Q37 5 36.5 19 Q36 30 24 31 Q12 30 11.5 19 Z M15.5 18 Q16 27 24 27.5 Q32 27 32.5 18 Q31 11 24 11 Q17 11 15.5 18 Z" fill="${c}" stroke="#1f2937" stroke-width="1" fill-rule="evenodd"/>
+      <path d="M17 8.5 Q24 6.5 31 8.5" stroke="${dunkler(c)}" stroke-width=".8" fill="none"/>
+      <g class="f-schleife"><path d="M24 31 Q19.5 28.5 18.6 31.4 Q19.2 34 24 31.6 Z M24 31 Q28.5 28.5 29.4 31.4 Q28.8 34 24 31.6 Z" fill="${c}" stroke="#1f2937" stroke-width=".8" stroke-linejoin="round"/>
+        <path d="M23.4 31.6 L21.6 36 M24.6 31.6 L26.6 35.6" stroke="${c}" stroke-width="2" stroke-linecap="round"/><path d="M23.4 31.6 L21.6 36 M24.6 31.6 L26.6 35.6" stroke="#1f2937" stroke-width=".5" fill="none"/>
+        <ellipse cx="24" cy="31.3" rx="1.5" ry="1.3" fill="${dunkler(c)}" stroke="#1f2937" stroke-width=".7"/></g>`;
     default: return "";
   }
 }
@@ -297,7 +301,10 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
       <ellipse cx="21" cy="19.5" rx="1.8" ry="2.4" fill="${dunkler(haut, 0.9)}" stroke="#1f2937" stroke-width=".7"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="21" cy="23" r="1.2" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
       ${kurzHaar}${a.bart !== "keiner" ? `<path d="M27 22 Q29 27.5 33.5 25.5 Q35 22 34.5 20.5 Q31 23.5 27 22 Z" fill="${haarFarbe}" opacity="${a.bart === "stoppel" ? 0.45 : 1}"/>` : ""}
-      <g class="f-hut-seite" transform="translate(25.6 0) scale(0.84 1) translate(-24 0)">${kopfTeile}</g>
+      ${a.kopf === "kopftuch" ? (() => { const c = farbe(a, "kopf"); return `<path d="M12.6 19.5 Q11.6 5.2 24.6 5 Q35.4 5.6 35.8 13.6 L33.4 14.6 Q30.6 10.4 25.4 11.2 Q20.6 12.4 20.4 19 Q20.8 25.6 26.6 28.6 L25.6 32.6 Q13.6 31.2 12.6 19.5 Z" fill="${c}" stroke="#1f2937" stroke-width="1" stroke-linejoin="round"/>
+        <path d="M14 24 Q11 30 9.6 34 Q12.6 33.6 14.6 31.6 Q15 34.6 16.6 35.4 Q16.6 30.6 17 27" fill="${c}" stroke="#1f2937" stroke-width=".8" stroke-linejoin="round"/>
+        <path d="M17.6 8.6 Q24 6.8 31.4 9" stroke="${dunkler(c)}" stroke-width=".8" fill="none"/>${hutUndAura(a)}`; })()
+        : `<g class="f-hut-seite" transform="translate(25.6 0) scale(0.84 1) translate(-24 0)">${kopfTeile}</g>`}
       <g class="f-augen"><circle cx="30.5" cy="18.5" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="30.5" cy="18.5" r="3.2"/><path d="M27.3 18.3 L21.5 17.5"/></g>` : ""}
       <path d="M34.6 18.5 Q36.2 20.5 34.4 21.4" fill="${haut}" stroke="#1f2937" stroke-width=".9"/>
@@ -309,7 +316,8 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   if (ansicht === "hinten") {
     // Rücken: Haare decken den Kopf, Umhang und Rucksack vollständig sichtbar
     const kahl = a.frisur === "glatze" && a.kopf === "keins";
-    const hinterkopf = a.kopf === "kopftuch" ? `<circle cx="24" cy="18" r="11.6" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1.2"/><path d="M19 28 L24 34 L29 28 Z" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1"/>`
+    const hinterkopf = a.kopf === "kopftuch" ? `<circle cx="24" cy="18" r="11.6" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1.2"/><path d="M17 9 Q24 6.5 31 9" stroke="${dunkler(farbe(a, "kopf"))}" stroke-width=".8" fill="none"/>
+      <path d="M20 27.5 Q24 30.5 28 27.5 L27 33 Q25.4 31.6 24 34.6 Q22.6 31.6 21 33 Z" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width=".9" stroke-linejoin="round"/>`
       : kahl ? "" : `<path d="M12.6 18 Q12.6 6.5 24 6.5 Q35.4 6.5 35.4 18 Q35.4 26 31 28 Q24 30 17 28 Q12.6 26 12.6 18 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`;
     const lang = a.kopf !== "kopftuch" && (a.frisur === "lang" || spezialLang) ? `<path d="M13.5 22 Q12.5 33 15 37 Q24 40 33 37 Q35.5 33 34.5 22 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`
       : a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M22 27 Q20 36 24 42 Q28 36 26 27 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/><path d="M21.6 31 h4.8 M22 35 h4" stroke="${dunkler(haarFarbe)}" stroke-width=".8"/>`
@@ -327,7 +335,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       <ellipse cx="12.6" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/><ellipse cx="35.4" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/>
-      ${hinterkopf}${lang}<g class="f-hut-ruecken" transform="translate(48 0) scale(-1 1)">${kopfTeile}</g>
+      ${hinterkopf}${lang}<g class="f-hut-ruecken" transform="translate(48 0) scale(-1 1)">${a.kopf === "kopftuch" ? hutUndAura(a) : kopfTeile}</g>
     </g>
   </g>`);
   }
@@ -344,7 +352,14 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
     <g class="f-beine-sitz">${[17.6, 24.6].map((x) => `<rect x="${x}" y="45.5" width="5.8" height="6" rx="2.6" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><rect x="${x + 0.3}" y="50" width="5.2" height="6.6" rx="2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.1} 55.6 h6.2 v1.2 q0 1.5 -1.5 1.5 h-3.2 q-1.5 0 -1.5 -1.5 Z" fill="#1f2937"/>`).join("")}</g>
     ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}${gurte}
-    ${a.schal ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>${a.schalMuster === "fan" ? `<path d="M19 33 l1.4 3.4 M23 34.2 l0.4 3.6 M27 34 l-0.6 3.6 M30.5 32.6 l-1.2 3.3" stroke="#fff" stroke-width="1.6"/><path d="M29 34 l1.5 8 l2.6 -0.6 l-1.6 -7.6 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/><path d="M29.6 37 l2.2 -.5 M30.2 39.6 l2.2 -.5" stroke="#fff" stroke-width="1"/>` : ""}` : ""}
+    ${a.schal ? `${a.schalMuster === "fan" ? "" : `<g class="f-schal">
+      <path d="M15.4 30.6 Q24 36.4 32.6 30.6 L32.9 34.2 Q24 40.2 15.1 34.2 Z" fill="${schal}" stroke="#1f2937" stroke-width=".7" stroke-linejoin="round"/>
+      <path d="M16 32.6 Q24 37.6 32.2 32.6" stroke="${dunkler(schal)}" stroke-width=".7" fill="none"/>
+      <path d="M26.2 35.6 L25.2 45.2 L29 45.6 L29.8 36 Z" fill="${schal}" stroke="#1f2937" stroke-width=".7" stroke-linejoin="round"/>
+      <path d="M28.6 35.4 L30.6 43.8 L33.6 43 L31.2 34.8 Z" fill="${dunkler(schal, 0.88)}" stroke="#1f2937" stroke-width=".7" stroke-linejoin="round"/>
+      <path d="M25.5 40 L29.4 40.4 M30 39.6 L32.4 39" stroke="${dunkler(schal)}" stroke-width="1"/>
+      <path d="M25.6 45.3 v1.4 M26.8 45.4 v1.4 M28 45.5 v1.4 M31 43.6 l.4 1.3 M32.2 43.3 l.4 1.3" stroke="${dunkler(schal)}" stroke-width=".6"/>
+      <ellipse cx="28.4" cy="35.4" rx="2.6" ry="1.9" fill="${dunkler(schal, 0.92)}" stroke="#1f2937" stroke-width=".7"/></g>`}${a.schalMuster === "fan" ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}${a.schalMuster === "fan" ? `<path d="M19 33 l1.4 3.4 M23 34.2 l0.4 3.6 M27 34 l-0.6 3.6 M30.5 32.6 l-1.2 3.3" stroke="#fff" stroke-width="1.6"/><path d="M29 34 l1.5 8 l2.6 -0.6 l-1.6 -7.6 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/><path d="M29.6 37 l2.2 -.5 M30.2 39.6 l2.2 -.5" stroke="#fff" stroke-width="1"/>` : ""}` : ""}
     ${anstecker(a)}
     <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>
     <g class="f-arm f-arm-r"><path d="M32 33 L38 44" stroke="${armFarbe}"/><circle cx="38" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>

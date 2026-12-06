@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import type { Reise } from "@radar/contracts";
 import { kontoAbonnieren, kontoStand } from "./konto.ts";
 import { dekodiere } from "./polyline.ts";
+import { wacheLive, wacheLoeschen } from "./api.ts";
 
 const KEY = "radar.testmodus";
 let an = (() => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } })();
@@ -23,7 +24,17 @@ kontoAbonnieren(() => {
 
 export const istAdmin = () => kontoStand()?.konto?.rolle === "admin";
 export const testmodusAktiv = () => an && istAdmin();
-export function testmodusSetzen(b: boolean) {
+/** Test-Fahrten, -Begleitung und ihre Erinnerungen/Live-Updates auf dem Server entfernen (beim Wechsel in den Livemodus). */
+async function testFahrtenEntfernen() {
+  try {
+    const l = JSON.parse(localStorage.getItem("radar.test.fahrten") ?? "[]") as { wache: { id: string; token: string } | null }[];
+    for (const f of l) if (f.wache) { await wacheLive(f.wache.id, f.wache.token, false, []).catch(() => {}); await wacheLoeschen(f.wache.id, f.wache.token).catch(() => {}); }
+    localStorage.removeItem("radar.test.fahrten");
+    localStorage.removeItem("radar.test.begleitung");
+  } catch { /* privat */ }
+}
+export async function testmodusSetzen(b: boolean) {
+  if (!b) { simulationStoppen(); await testFahrtenEntfernen(); }
   an = b;
   try { localStorage.setItem(KEY, b ? "1" : "0"); } catch { /* privat */ }
   if (!b) {
@@ -37,9 +48,10 @@ export function testmodusSetzen(b: boolean) {
   location.reload();
 }
 /** Testmodus zurücksetzen: Test-Spielstand, Test-Figur und alle Besuchs-Karten löschen (um Funktionen einzeln zu testen). */
-export function testZuruecksetzen() {
+export async function testZuruecksetzen() {
   if (!testmodusAktiv()) return;
   simulationStoppen();
+  await testFahrtenEntfernen();
   try {
     localStorage.removeItem("radar.spiel.test");
     localStorage.removeItem("radar.figur.test");

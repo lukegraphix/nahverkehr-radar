@@ -105,7 +105,8 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
           <li><span className="leg-linie fuss" /> Fußweg</li>
           <li><span className="leg-linie fahrt" /> Fahrt (Farbe = Verkehrsmittel), gestrichelt = Verlauf nur geschätzt</li>
           <li><span className="leg-gleis">Gl. 2</span> Gleis/Steig (ab starker Vergrößerung)</li>
-          <li><span className="leg-ich" /> Dein Standort (nur während der Begleitung)</li>
+          <li><span className="leg-ich" /> Deine Figur – während der Begleitung im Fahrzeug, wenn du laut Plan mitfährst</li>
+          <li><span className="suchpunkt-klein leg-punkt" /> Kleiner Punkt: Ort für „In der Nähe“, solange eine Begleitung läuft</li>
         </ul>
       </KlappGruppe>
 

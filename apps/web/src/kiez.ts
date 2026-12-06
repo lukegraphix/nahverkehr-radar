@@ -316,24 +316,21 @@ function moewenSvg(): string {
   }).join("");
 }
 /**
- * Windböen (0036): EINE durchgehende Linie, die weich in eine Spirale übergeht (kein Bruch zwischen Linie und Kreis).
- * Ablauf je 11 s (zeitgleich mit dem Wiegen der Bäume): Linie zeichnet sich von links nach rechts und rollt sich am Ende ein,
- * dann wird sie vom Schweif her ausgelöscht – die Spirale verschwindet zuletzt. Schweif blendet per Verlauf weich aus.
+ * Windböen (0037): Bahn = Linie → Schlaufe → Welle, die nach rechts weiterströmt. Ein heller Abschnitt wandert die
+ * ganze Bahn entlang (mit schwächerem Schweif dahinter), dreht also durch die Schlaufe und läuft als Welle aus;
+ * an den Enden blendet er weich ein und aus. Takt 11 s wie das Wiegen der Bäume.
  */
 function boeenSvg(nacht: boolean): string {
   const farbe = nacht ? "#c7d2fe" : "#ffffff";
-  // Linie (leichtes S) mündet tangential in eine sich verengende Spirale um (72|-9)
-  const pfad = "M0 0 C12 -5 22 3 34 0 S52 -6 62 -4 C68 -3 74 -5 75 -9.5 C76 -14 70.5 -15.5 68 -12.5 C66 -10 68 -7.6 70.6 -8.6 C72.2 -9.3 72 -11.2 70.6 -11.4";
-  const begleit = "M10 7 C20 3 30 9 42 6 S56 3 62 4";
-  return [[64, 0, 1, 1.6], [92, 0.6, 0.75, 1.3], [78, 1.2, 0.9, 1.45]].map(([y, v, g, w], i) => `<g>
-      <defs><linearGradient id="kz-boe-${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="76" y2="0"><stop offset="0" stop-color="${farbe}" stop-opacity="0"/><stop offset=".45" stop-color="${farbe}" stop-opacity=".75"/><stop offset="1" stop-color="${farbe}" stop-opacity="1"/></linearGradient></defs>
-      <animateTransform attributeName="transform" type="translate" values="-70 ${y};-70 ${y};150 ${y! - 3};190 ${y! - 3};190 ${y! - 3}" keyTimes="0;.5;.78;.92;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
-      <g transform="scale(${g})">
-        <path d="${pfad}" pathLength="100" stroke="url(#kz-boe-${i})" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="100 200" stroke-dashoffset="100">
-          <animate attributeName="stroke-dashoffset" values="100;100;0;0;-100;-100" keyTimes="0;.5;.72;.76;.92;1" dur="11s" begin="${v}s" repeatCount="indefinite" calcMode="spline" keySplines="0 0 1 1;.4 0 .6 1;0 0 1 1;.5 0 .7 1;0 0 1 1"/></path>
-        <path d="${begleit}" pathLength="100" stroke="url(#kz-boe-${i})" stroke-width="${(w! * 0.6).toFixed(2)}" fill="none" stroke-linecap="round" opacity=".55" stroke-dasharray="100 200" stroke-dashoffset="100">
-          <animate attributeName="stroke-dashoffset" values="100;100;0;-100;-100" keyTimes="0;.53;.72;.88;1" dur="11s" begin="${v}s" repeatCount="indefinite"/></path>
-      </g></g>`).join("");
+  const bahn = "M0 0 C12 -5 22 3 34 0 S52 -6 62 -4 C70 -3 77 -6 77 -11 C77 -16 69.5 -17.5 67 -13.5 C64.8 -10 69 -6.2 76 -6 C86 -5.8 92 -1 102 -2.5 S118 -7 130 -3.5 S146 1 160 -2";
+  return [[66, 0, 0.95, 1.6], [92, 0.7, 0.7, 1.3], [79, 1.3, 0.85, 1.45]].map(([y, v, g, w]) => {
+    const fenster = (laenge: number, versatz: number, breite: number, deck: number) => `<path d="${bahn}" pathLength="100" stroke="${farbe}" stroke-width="${breite}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${deck}" stroke-dasharray="${laenge} ${200 - laenge}" stroke-dashoffset="${laenge}">
+        <animate attributeName="stroke-dashoffset" values="${laenge};${laenge};${-100 - versatz};${-100 - versatz}" keyTimes="0;.48;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite" calcMode="spline" keySplines="0 0 1 1;.35 .1 .65 .9;0 0 1 1"/></path>`;
+    return `<g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.48;.53;.84;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="translate" values="-60 ${y};-60 ${y};40 ${y! - 2};40 ${y! - 2}" keyTimes="0;.48;.9;1" dur="11s" begin="${v}s" repeatCount="indefinite"/>
+      <g transform="scale(${g})">${fenster(34, 0, w! * 0.55, 0.35)}${fenster(24, 10, w! * 0.8, 0.6)}${fenster(14, 20, w!, 1)}</g></g>`;
+  }).join("");
 }
 /** Wellenlinie mit gleicher Befehlsfolge in zwei Höhen (für weiches Heben/Senken) – nahtlos verschiebbar um eine Periode. */
 const wellenPfad = (y: number, amp: number, periode: number, anzahl: number) =>

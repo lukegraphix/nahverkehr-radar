@@ -15,7 +15,7 @@ import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
-import { abstandM, ANTENNE, fundOrte, fundePruefen } from "./wirtschaft.ts";
+import { abstandM, ANTENNE, fundOrte, fundePruefen, funkenJeFund } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
 import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
@@ -75,8 +75,9 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   });
   const [pushHinweis, setPushHinweis] = useState<string | null>(null);
   const [liveAn, setLiveAn] = useState<boolean>(() => gespeicherteFahrt(reise.id)?.liveAn ?? lesen<boolean>(`radar.live.${reise.id}`) ?? einstellungen().liveStandard);
-  // Begleitete Fahrt in „Meine Fahrten“ führen
-  useEffect(() => { fahrtMerken(reise, null, true); }, [reise.id]);
+  // Begleitete Fahrt steht ab begleiten() in „Meine Fahrten“. Hier NICHT erneut eintragen (0037): sonst kam eine
+  // gelöschte Fahrt beim nächsten Öffnen zurück, weil diese Ansicht vor der Prüfung in App montiert wurde.
+  void fahrtMerken;
   const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
   const letzteGehAbfrage = useRef<{ zeit: number; pos: LonLat } | null>(null);
   const watchId = useRef<number | null>(null);
@@ -188,6 +189,16 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     onFigur?.({ zustand: z, farbe: aktFahrt ? VM_FARBE[aktFahrt.verkehrsmittel] : undefined });
   }, [phase, index]);
   useEffect(() => () => { onFigur?.({ zustand: "frei" }); simulationStoppen(); }, []);
+  // Angekommen: Simulation endet, Begleitung schließt sich nach 2 Minuten von selbst (0037)
+  const [autoEnde, setAutoEnde] = useState<number | null>(null);
+  useEffect(() => {
+    if (phase !== "beendet") { setAutoEnde(null); return; }
+    simulationStoppen();
+    const bis = Date.now() + 120_000;
+    setAutoEnde(bis);
+    const t = setTimeout(() => { void begleitungBeenden(reise.id).then(onBeenden); }, 120_000);
+    return () => clearTimeout(t);
+  }, [phase]);
   // Funken nur mit GPS-Bestätigung: in der Fahrt und auf Kurs entlang der Strecke
   const belohnt = useRef(new Set<number>());
   const ausgestempelt = useRef(new Set<number>());
@@ -234,7 +245,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const tag = tagKey(new Date());
     const schon = st.funde.tag === tag ? st.funde.keys : [];
     for (const f of fundePruefen(fundOrteHeute, letzteMessung, antennenStufe(st.gekauft), schon))
-      spielEreignis({ art: "fund", key: f.key, tag, plus: ANTENNE.funkenJeFund, max: ANTENNE.maxFundeJeTag });
+      spielEreignis({ art: "fund", key: f.key, tag, plus: funkenJeFund(antennenStufe(st.gekauft)), max: ANTENNE.maxFundeJeTag });
   }, [letzteMessung, phase, kurs, fundOrteHeute]);
   // Kiez-Besuche (0026): geöffnete Kieze an den Halten dieser Reise; beim Vorbeifahren (≤ 400 m) besuchbar
   const [kiezeStrecke, setKiezeStrecke] = useState<OeffentlicherKiez[]>([]);
@@ -399,8 +410,10 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
               <button className="knopf test-knopf" onClick={() => simulationStarten(reise, 5)}>🧪 5×</button>
               <button className="knopf test-knopf" onClick={() => simulationStarten(reise, 15)}>🧪 15×</button>
             </span>)}
+        <span className="begl-modus" aria-hidden>● Begleitung läuft</span>
         <button className="link" onClick={() => { simulationStoppen(); void begleitungBeenden(reise.id).then(onBeenden); }}>Begleitung beenden</button>
       </div>
+      {autoEnde && <p className="klein begl-auto" role="status">Angekommen – die Begleitung endet in 2 Minuten automatisch und bleibt in „Meine Fahrten“.</p>}
 
       {frageOffen && (
         <div className="frage" role="alertdialog" aria-labelledby="frage-titel" ref={frageRef}>

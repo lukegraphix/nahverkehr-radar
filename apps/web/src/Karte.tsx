@@ -293,14 +293,18 @@ export function Karte(p: Props) {
   useEffect(() => {
     const m = karte.current;
     const pt = p.punkt;
-    const art = pt ? (pt.quelle === "gps" ? "mensch" : "pin") : null;
+    // Während einer Begleitung zeigt nur die Figur der Begleitung die Position; der Suchpunkt ist dann ein kleiner Punkt (0037)
+    const art = pt ? (pt.quelle === "gps" ? (p.eigenePosition ? "punkt" : "mensch") : "pin") : null;
     if (punktMarker.current && (!pt || punktMarker.current.art !== art)) { punktMarker.current.f.stoppen(); punktMarker.current.m.remove(); punktMarker.current = null; }
     if (!m || !pt || !art) return;
-    if (!punktMarker.current) {
+    if (!punktMarker.current && art === "punkt") {
+      const el = document.createElement("div"); el.className = "suchpunkt-klein"; el.setAttribute("aria-label", "Standort für „In der Nähe“");
+      punktMarker.current = { m: new Marker({ element: el }).setLngLat([pt.lon, pt.lat]).addTo(m), f: { el, stoppen: () => {}, zustand: () => {}, aktion: () => {}, blick: () => {}, pausieren: () => {} }, art };
+    } else if (!punktMarker.current) {
       const f = figurErzeugen(art as "mensch" | "pin", art === "mensch" ? "Dein Standort" : "Gewählter Punkt");
       punktMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([pt.lon, pt.lat]).addTo(m), f, art };
     } else punktMarker.current.m.setLngLat([pt.lon, pt.lat]);
-  }, [p.punkt?.lat, p.punkt?.lon, p.punkt?.quelle]);
+  }, [p.punkt?.lat, p.punkt?.lon, p.punkt?.quelle, Boolean(p.eigenePosition)]);
   useEffect(() => () => { punktMarker.current?.f.stoppen(); punktMarker.current?.m.remove(); }, []);
 
   // Eigene Position in der Begleitung: ebenfalls die Figur (Genauigkeitskreis bleibt als Ebene)

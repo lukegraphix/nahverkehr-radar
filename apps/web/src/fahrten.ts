@@ -25,7 +25,9 @@ export interface SyncAnbindung { hoch: (f: GespeicherteFahrt) => void; weg: (id:
 let sync: SyncAnbindung | null = null;
 export function syncAnbinden(s: SyncAnbindung | null) { sync = s; }
 
-const KEY = "radar.fahrten";
+import { testFlag } from "./testmodus.ts";
+/** Im Admin-Testmodus eigene Liste („radar.test.fahrten“) – Livemodus bleibt unberührt (0037). */
+const KEY = testFlag() ? "radar.test.fahrten" : "radar.fahrten";
 type Hoerer = () => void;
 const hoerer = new Set<Hoerer>();
 
@@ -96,6 +98,12 @@ export async function loeschen(id: string): Promise<void> {
   await erinnerungStoppen(id);
   schreiben(lesenRoh().filter((x) => x.id !== id));
   if (f) sync?.weg(id, f.reise.ende, Date.now());
+}
+
+/** Beim Start: Fahrten, die seit über 30 min vorbei sind, gelten nicht mehr als begleitet (0037). */
+export function abgelaufeneBegleitungenBeenden() {
+  const grenze = Date.now() - 30 * 60_000;
+  for (const f of lesenRoh()) if (f.begleitet && Date.parse(f.reise.ende) < grenze) aendern(f.id, { begleitet: false });
 }
 
 /** Altbestand (vor „Meine Fahrten“): einzelne Erinnerungs-Schlüssel radar.wache.<reiseId> übernehmen. */

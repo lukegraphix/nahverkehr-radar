@@ -22,7 +22,9 @@ const setzen = (s: SyncStatus) => { status = s; hoerer.forEach((h) => h()); };
 export const syncStatus = () => status;
 export function syncAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
 
-export const syncAktiv = () => einstellungen().fahrtenSync && Boolean(kontoStand()?.angemeldet);
+import { testFlag } from "./testmodus.ts";
+/** Nie im Testmodus: Test-Fahrten dürfen nicht ins Konto (und damit auf andere Geräte) gelangen. */
+export const syncAktiv = () => einstellungen().fahrtenSync && Boolean(kontoStand()?.angemeldet) && !testFlag();
 
 async function hoch(f: GespeicherteFahrt) {
   await kontoFahrtSpeichern(f.id, f, f.reise.ende, f.geaendert ?? f.angelegt);
