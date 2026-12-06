@@ -2,6 +2,7 @@
  * „Mein Radar“ (0022): eigene Figur (lebendig), Funken, Serie, Wochenziele, Stempelheft – und der Figuren-Editor.
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
+import { useRadarHinweise } from "./hinweise.ts";
 import { useEffect, useRef, useState } from "react";
 import { AKZENT, ANSTECKER, BART, figurErzeugen, figurSvg, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
 import { isoWoche, meilensteinWert, spielKaufen, TAGESBONUS, tagesziele, tagKey, useSpiel, wochenziele } from "./spiel.ts";
@@ -115,7 +116,7 @@ function Inventar() {
             );
           })}
         </ul>
-        <p className="klein">Alles reine Optik. Der Lichtschein um den Hut zeigt die Stufe deiner Funkenantenne. Besondere Stücke gibt es nur als Auszeichnung – nie im Laden.</p>
+        <p className="klein">Alles reine Optik. Rucksack und Antenne zeigen, wie weit dein Funkturm ausgebaut ist. Besondere Stücke gibt es nur als Auszeichnung – nie im Laden.</p>
       </>
     </div>
   );
@@ -228,6 +229,7 @@ export function ProfilAnsicht({ kiezAuf = false }: { kiezAuf?: boolean }) {
   const sp = useSpiel();
   const [editor, setEditor] = useState(false);
   const [kiez, setKiez] = useState(kiezAuf);
+  const hinweise = useRadarHinweise();
   if (editor) return <Editor onFertig={() => setEditor(false)} />;
   if (kiez) return <KiezAnsicht onZurueck={() => setKiez(false)} />;
   const kw = isoWoche(new Date());
@@ -252,6 +254,11 @@ export function ProfilAnsicht({ kiezAuf = false }: { kiezAuf?: boolean }) {
           </span>
         </div>
       </div>
+      {hinweise.length > 0 && (
+        <ul className="pr-hinweise" aria-label="Neuigkeiten">
+          {hinweise.map((x) => <li key={x.id}><span aria-hidden>{x.symbol}</span><span>{x.text}</span>{x.ziel === "kiez" && <button className="knopf" onClick={() => setKiez(true)}>Zum Kiez</button>}</li>)}
+        </ul>
+      )}
       <h3 className="pr-titel">Heute{tagErledigt.length >= 3 ? " ✓" : ""}</h3>
       <ul className="pr-ziele">
         {tagesziele(heute).map((z) => {

@@ -65,9 +65,14 @@ export function merken(reise: Reise, suche: FahrtSuche | null, begleitet = false
 }
 
 export function aendern(id: string, teil: Partial<GespeicherteFahrt>) {
-  let neu: GespeicherteFahrt | null = null;
-  schreiben(lesenRoh().map((f) => (f.id === id ? (neu = { ...f, ...teil, geaendert: Date.now() }) : f)));
-  if (neu) sync?.hoch(neu);
+  const l = lesenRoh();
+  const alt = l.find((f) => f.id === id);
+  if (!alt) return; // gelöschte Fahrten werden nie durch eine Änderung zurückgeholt
+  // Nichts geändert (z. B. Statusabfrage der Erinnerung alle 30 s) -> nicht schreiben, nicht hochladen (0038)
+  if (Object.entries(teil).every(([k, v]) => JSON.stringify(alt[k as keyof GespeicherteFahrt]) === JSON.stringify(v))) return;
+  const neu: GespeicherteFahrt = { ...alt, ...teil, geaendert: Date.now() };
+  schreiben(l.map((f) => (f.id === id ? neu : f)));
+  sync?.hoch(neu);
 }
 
 /** Abgleich: Serverstand übernehmen, ohne erneut hochzuladen. */

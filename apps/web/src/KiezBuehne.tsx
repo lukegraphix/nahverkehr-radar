@@ -9,6 +9,7 @@
 import { useEffect, useRef } from "react";
 import { aussehen, bereinigen, figurErzeugen, figurSvg, zufallsAussehen, type Aussehen, type FigurSteuerung, type Sport } from "./figur.ts";
 import { PRODUKTE } from "./wirtschaft.ts";
+import { testFlag } from "./testmodus.ts";
 
 export interface BuehnenBesucher { name: string | null; figur: unknown | null; produkt: string }
 const SYMBOL = new Map(PRODUKTE.map((p) => [p.id, p.symbol]));
@@ -132,9 +133,16 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
     const ich = neu("Deine Figur", undefined, () => daten.current.sport().filter((x) => !GERAET[x]));
     setzen(ich, MITTE);
 
+    // Belegte Plätze (0038): Bankplätze, Brunnen, Schneemann, Geräte, Stand, Rad – wer zuerst kommt, ist dran
+    const belegt = new Set<string>();
+    const nehmen = (id: string) => { if (belegt.has(id)) return false; belegt.add(id); return true; };
+    const lassen = (id: string) => { belegt.delete(id); };
+    const beschaeftigt = new Set<Akteur>();
+
     // Besucher (mittlere Bahn, leicht versetzt); der Platz in der Mitte gehört der eigenen Figur
     const besucherAkteure: Akteur[] = [];
-    const SLOTS: [number, number][] = [[140, 1.5], [240, 0.8], [292, 2], [112, 2.6]];
+    // nicht direkt hinter Schneemann (≈ 238) oder Brunnen-Mitte (322) – 0038
+    const SLOTS: [number, number][] = [[140, 1.5], [268, 0.8], [298, 2.2], [108, 2.6]];
     daten.current.besucher.slice(0, daten.current.plaetze).forEach((v, i) => {
       const a = neu(v.name ?? "Fahrgast", v.figur ? bereinigen(v.figur) : zufallsAussehen());
       a.f.pausieren(true);
@@ -144,6 +152,14 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       a.box.insertAdjacentHTML("beforeend", `<span class="kb-name${i % 2 ? " kb-name-tief" : ""}">${(v.name ?? "Fahrgast").replace(/[<>&"]/g, "")}</span>`);
       besucherAkteure.push(a);
     });
+    const heimkehren = async (v: Akteur) => {
+      const i = besucherAkteure.indexOf(v);
+      const [x, versatz] = SLOTS[i % SLOTS.length]!;
+      await gehe(v, x, 55, "mitte");
+      setzen(v, x, 0, "mitte", versatz);
+      v.f.blick("vorne"); v.f.pausieren(true);
+    };
+    const freieBesucher = () => besucherAkteure.filter((v) => !beschaeftigt.has(v));
 
     const ro = new ResizeObserver(() => alle.forEach(skalieren));
     ro.observe(b);
@@ -167,21 +183,159 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       }
     };
 
+    /** Etwas fliegt von Akteur a zu einer Stelle (x im Raster, Höhe in % von unten) – Schneeball, Funke. */
+    const werfen = async (a: Akteur, zielX: number, zielUnten: number, klasse: string, inhalt = "", ms = 900, groesse = 1) => {
+      const el = document.createElement("div");
+      el.className = klasse;
+      el.textContent = inhalt;
+      const startUnten = parseFloat(a.box.style.bottom || "5") + 18 * a.tiefeFaktor;
+      Object.assign(el.style, { left: `${(a.x / 360) * 100}%`, bottom: `${startUnten}%` });
+      b.appendChild(el);
+      const w = b.clientWidth, h = b.clientHeight;
+      const dx = ((zielX - a.x) / 360) * w, dy = -((zielUnten - startUnten) / 100) * h;
+      const hoch = -h * (0.16 + Math.abs(dx) / w * 0.12);
+      await el.animate([
+        { transform: "translate(0,0) scale(1)", opacity: 1 },
+        { transform: `translate(${dx / 2}px, ${Math.min(dy, 0) + hoch}px) scale(${(1 + groesse) / 2})`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${groesse})`, opacity: 0.9 },
+      ], { duration: ms, easing: "cubic-bezier(.3,.6,.6,1)" }).finished.catch(() => {});
+      el.remove();
+    };
+    /** Kreis auf dem Wasser oder Schneespritzer an einer Stelle. */
+    const spritzer = (x: number, unten: number, klasse: string) => {
+      const el = document.createElement("div");
+      el.className = klasse;
+      Object.assign(el.style, { left: `${(x / 360) * 100}%`, bottom: `${unten}%` });
+      b.appendChild(el);
+      setTimeout(() => el.remove(), 1300);
+    };
+
+    // ---------- Szenen, die jede Figur spielen kann (eigene Figur und Besucher) ----------
+    const BANK = [220, 203, 237] as const; // Mitte zuerst für dich, links/rechts für Besucher
+    /** Auf der Bank sitzen – länger, mit Zwischenszenen (Zeitung, Kaffee, umschauen, plaudern). */
+    const bankSitzen = async (a: Akteur, platz: number, dauerMs: number, zeitung = false) => {
+      const x = BANK[platz]!;
+      await gehe(a, x, 55, "hinten");
+      a.f.blick("vorne"); setzen(a, x, 0, "hinten", 6.5); a.f.zustand("warten");
+      const ende = Date.now() + dauerMs;
+      let blatt: HTMLElement | null = null;
+      if (zeitung) { blatt = document.createElement("span"); blatt.className = "kiez-zeitung"; blatt.textContent = "📰"; a.box.appendChild(blatt); }
+      while (!aus && Date.now() < ende) {
+        await pause(2200 + Math.random() * 1800);
+        if (aus) break;
+        const nachbar = BANK.some((bx, i) => i !== platz && belegt.has(`bank${i}`));
+        const r = Math.random();
+        if (blatt) { if (r < 0.35) { blatt.classList.toggle("umblaettern"); blase(a, zufall(["📰 Hm …", "😮", "🤔"]), 1500); } }
+        else if (nachbar && r < 0.4) blase(a, zufall(["😄", "Schönes Wetter!", "Na?", "Ha ha!", "🙂"]), 1600);
+        else if (r < 0.55) blase(a, zufall(["☕", "🎶", "💭", "🥨"]), 1500);
+        else if (r < 0.7) a.f.aktion("uhr");
+      }
+      blatt?.remove();
+      a.f.zustand("frei"); setzen(a, x, 0, "hinten"); await pause(450);
+    };
+    /** Funken in den Brunnen werfen: zielen, werfen, Wasser kräuselt sich, kurzes Glitzern (0038). */
+    const brunnenWurf = async (a: Akteur) => {
+      const x = 290 + Math.random() * 10;
+      await gehe(a, x, 55, "mitte");
+      a.f.blick("rechts"); await pause(500);
+      blase(a, "✦ Wunsch …", 1300); await pause(1200);
+      a.f.aktion("winken");
+      await werfen(a, 318 + Math.random() * 8, 11.5, "kiez-funke-wurf", "✦", 900, 0.75);
+      spritzer(322, 10.5, "kiez-wasserkreis");
+      effekt("kiez.brunnen", "e-glitzer", true);
+      await pause(1300);
+      effekt("kiez.brunnen", "e-glitzer", false);
+      a.f.blick("vorne");
+      blase(a, zufall(["🍀", "✨", "🤞"]), 1300); await pause(1300);
+    };
+    const schneeballAllein = async (a: Akteur) => {
+      await gehe(a, 212);
+      a.f.blick("vorne"); a.f.aktion("kniebeuge");
+      blase(a, "❄️", 1200); await pause(1400);
+      const richtung = zufall(["hinten", "links", "rechts"] as const);
+      a.f.blick(richtung); await pause(250);
+      const ziel = richtung === "hinten" ? [a.x + 18, 40, 0.4] : richtung === "links" ? [a.x - 120, 22, 0.8] : [a.x + 120, 22, 0.8];
+      await werfen(a, ziel[0]!, ziel[1]!, "kiez-schneeball", "", 1000, ziel[2]);
+      a.f.blick("vorne"); await pause(800);
+    };
+    /** Schneeballschlacht zu zweit: abwechselnd formen und werfen, Treffer mit Spritzer (0038). */
+    const schneeballschlacht = async (a: Akteur, v: Akteur) => {
+      // Gegenüber: der freieste Platz rechts, nicht hinter einem anderen Besucher
+      const andere = besucherAkteure.filter((x) => x !== v).map((x) => x.x);
+      const ziel = [272, 232, 304].reduce((best, x) => (Math.min(999, ...andere.map((o) => Math.abs(o - x))) > Math.min(999, ...andere.map((o) => Math.abs(o - best))) ? x : best));
+      await Promise.all([gehe(a, 150), gehe(v, ziel, 60)]);
+      a.f.blick("rechts"); v.f.blick("links");
+      blase(v, "Fang!", 1200); await pause(900);
+      for (let runde = 0; runde < 4 && !aus; runde++) {
+        const [werfer, ziel] = runde % 2 ? [a, v] : [v, a];
+        werfer.f.aktion("kniebeuge"); await pause(1100);
+        const treffer = Math.random() < 0.6;
+        await werfen(werfer, ziel.x + (treffer ? 0 : (ziel.x > werfer.x ? 30 : -30)), treffer ? 15 : 8, "kiez-schneeball", "", 750, 0.95);
+        spritzer(ziel.x + (treffer ? 0 : (ziel.x > werfer.x ? 30 : -30)), treffer ? 15 : 8, "kiez-schneespritzer");
+        blase(ziel, treffer ? zufall(["Hey! 😆", "Uff! ❄️", "😂"]) : zufall(["Daneben! 😜", "Ha!"]), 1200);
+        await pause(900);
+      }
+      a.f.aktion("winken"); v.f.aktion("winken");
+      await pause(1200);
+      a.f.blick("vorne"); v.f.blick("vorne");
+    };
+    const sportMitGeraet = async (a: Akteur, s: Sport) => {
+      const geraet = GERAET[s]!;
+      await gehe(a, geraet.x);
+      a.f.blick("vorne");
+      ausblenden(geraet.id, true);
+      a.f.aktion(s);
+      await pause(s === "yoga" ? 3300 : 2500);
+      ausblenden(geraet.id, false);
+    };
+    const kiosk = async (a: Akteur) => {
+      await gehe(a, 118, 60, "hinten");
+      a.f.blick("hinten"); await pause(1200);
+      a.f.blick("vorne"); blase(a, zufall(["📰", "☕", "🥨"]), 1600); await pause(1700);
+      await gehe(a, 130, 50, "hinten"); setzen(a, a.x, 0, "mitte");
+    };
+    /** Belegung für die Dauer einer Szene; ist der Platz besetzt, findet sie nicht statt. */
+    const mit = async (ids: string[], szene: () => Promise<void>) => {
+      const genommen: string[] = [];
+      for (const id of ids) { if (!nehmen(id)) { genommen.forEach(lassen); return false; } genommen.push(id); }
+      try { await szene(); } finally { genommen.forEach(lassen); }
+      return true;
+    };
+    const freierBankplatz = (bevorzugt: number[]) => bevorzugt.find((i) => !belegt.has(`bank${i}`));
+
+    // Testmodus: einzelne Szenen gezielt auslösen (Geräte-QA), dann ruhen die Zufallsabläufe
+    let manuell = false;
+    if (testFlag()) (window as unknown as { radarKiezSzene?: (n: string) => Promise<void> }).radarKiezSzene = async (n: string) => {
+      manuell = true;
+      await pause(50);
+      const v = besucherAkteure[0], w = besucherAkteure[1];
+      if (n === "brunnen") await brunnenWurf(ich);
+      if (n === "schneeballschlacht" && v) { v.f.pausieren(false); await schneeballschlacht(ich, v); await heimkehren(v); }
+      if (n === "bank") {
+        const gaeste = [v, w].filter(Boolean).map(async (x, i) => { await pause(1200 + i * 1500); x!.f.pausieren(false); await bankSitzen(x!, i + 1, 9000, i === 0); await heimkehren(x!); });
+        await bankSitzen(ich, 0, 12000, false); await Promise.all(gaeste);
+      }
+      if (n === "zeitung") await bankSitzen(ich, 0, 8000, true);
+    };
+
+    // ---------- Eigene Figur ----------
     const ablauf = async () => {
       await pause(1200);
       while (!aus) {
+        if (manuell) { await pause(500); continue; }
         const g = daten.current.gekauft;
-        const moeglich: (() => Promise<void>)[] = [];
+        const moeglich: (() => Promise<unknown>)[] = [];
         // Hinter dem Stand verkaufen (Kundschaft vorne vor dem Stand)
-        if (teil("kiez.stand")) moeglich.push(async () => {
+        if (teil("kiez.stand")) moeglich.push(() => mit(["stand"], async () => {
           // hinter den Stand: hintere (höhere) Bahn – Kopf und Oberkörper zwischen Markise und Theke sichtbar
           await gehe(ich, STAND_X + 34);
           await gehe(ich, STAND_X, 50, "theke");
           ich.f.blick("vorne");
-          const v = besucherAkteure.length ? zufall(besucherAkteure) : null;
+          const frei = freieBesucher();
+          const v = frei.length ? zufall(frei) : null;
           if (v) {
+            beschaeftigt.add(v);
             const produkt = daten.current.besucher[besucherAkteure.indexOf(v)]?.produkt ?? "";
-            const [zx, zv] = [v.x, SLOTS[besucherAkteure.indexOf(v) % SLOTS.length]![1]];
             v.f.pausieren(false);
             await gehe(v, STAND_X + 30, 60, "vorne");
             v.f.blick("links");
@@ -192,18 +346,17 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
             await pause(1700);
             blase(v, "Danke! ✦");
             await pause(900);
-            await gehe(v, zx, 60, "vorne");
-            setzen(v, zx, 0, "mitte", zv);
-            v.f.blick("vorne"); v.f.pausieren(true);
+            await heimkehren(v);
+            beschaeftigt.delete(v);
           } else {
             blase(ich, `Frisch: ${[...b.querySelectorAll<SVGTextElement>('.kz-teil[data-id="kiez.stand"] text')].map((t) => t.textContent).join(" ")}`, 2200);
             await pause(2600);
           }
           await gehe(ich, STAND_X + 34, 50, "theke");
           setzen(ich, ich.x, 0, "mitte");
-        });
+        }));
         // Friseur: Tür auf, rein, Haare schneiden (Kopf im Stuhl am Fenster), raus
-        if (teil("kiez.friseur")) moeglich.push(async () => {
+        if (teil("kiez.friseur")) moeglich.push(() => mit(["friseur"], async () => {
           await hineingehen(ich, 63, "kiez.friseur");
           const zu = fensterKopf(25, 109, 14, false);
           effekt("kiez.friseur", "e-schneiden", true);
@@ -211,8 +364,8 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           zu(); effekt("kiez.friseur", "e-schneiden", false);
           await herauskommen(ich, "kiez.friseur");
           blase(ich, "✨ Frisch geschnitten!", 1800); await pause(1900);
-        });
-        if (teil("kiez.cafe")) moeglich.push(async () => {
+        }));
+        if (teil("kiez.cafe")) moeglich.push(() => mit(["cafe"], async () => {
           // rein, Kaffee holen, draußen am Tisch sitzen und trinken
           await hineingehen(ich, 61, "kiez.cafe");
           await pause(1600);
@@ -226,15 +379,10 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           ich.f.zustand("frei"); setzen(ich, 37, 0, "hinten"); await pause(450);
           await gehe(ich, 70, 50, "hinten");
           setzen(ich, ich.x, 0, "mitte");
-        });
-        if (teil("kiez.kiosk")) moeglich.push(async () => {
-          await gehe(ich, 118, 60, "hinten");
-          ich.f.blick("hinten"); await pause(1200);
-          ich.f.blick("vorne"); blase(ich, zufall(["📰", "☕", "🥨"]), 1600); await pause(1700);
-          await gehe(ich, 130, 50, "hinten"); setzen(ich, ich.x, 0, "mitte");
-        });
+        }));
+        if (teil("kiez.kiosk")) moeglich.push(() => mit(["kiosk"], () => kiosk(ich)));
         // In die Bahn im Depot steigen und herauswinken – die Bahn macht Lichthupe
-        if (teil("kiez.depot")) moeglich.push(async () => {
+        if (teil("kiez.depot")) moeglich.push(() => mit(["depot"], async () => {
           await hineingehen(ich, 321, null);
           const zu = fensterKopf(313, 104, 15, true);
           effekt("kiez.depot", "e-licht", true);
@@ -242,49 +390,47 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           effekt("kiez.depot", "e-licht", false);
           zu();
           await herauskommen(ich, null);
-        });
-        // Auf der Bank sitzen
-        if (teil("kiez.bank")) moeglich.push(async () => {
-          await gehe(ich, 220, 60, "hinten");
-          // Hüfte auf Sitzhöhe der Bank: etwas anheben, dann Sitzhaltung
-          ich.f.blick("vorne"); setzen(ich, 220, 0, "hinten", 6.5); ich.f.zustand("warten");
-          await pause(4500);
-          ich.f.zustand("frei"); setzen(ich, 220, 0, "hinten");
-          await pause(450);
-          await gehe(ich, 236, 50, "hinten"); setzen(ich, ich.x, 0, "mitte");
-        });
-        // Schneemann: Schneeball formen und nach hinten oder zur Seite werfen
-        if (teil("kiez.schneemann")) moeglich.push(async () => {
-          await gehe(ich, 212);
-          ich.f.blick("vorne"); ich.f.aktion("kniebeuge");
-          blase(ich, "❄️", 1200); await pause(1400);
-          const richtung = zufall(["hinten", "links", "rechts"] as const);
-          ich.f.blick(richtung);
-          await pause(250);
-          const ball = document.createElement("div");
-          ball.className = "kiez-schneeball";
-          Object.assign(ball.style, { left: `${(ich.x / 360) * 100}%`, bottom: "26%" });
-          b.appendChild(ball);
-          const w = b.clientWidth, h = b.clientHeight;
-          const [dx, dy, sc] = richtung === "hinten" ? [w * 0.05, -h * 0.28, 0.4] : richtung === "links" ? [-w * 0.35, -h * 0.05, 0.8] : [w * 0.35, -h * 0.05, 0.8];
-          await ball.animate([{ transform: "translate(0,0) scale(1)", opacity: 1 }, { transform: `translate(${dx / 2}px, ${dy - h * 0.2}px) scale(${(1 + sc) / 2})`, opacity: 1, offset: 0.45 }, { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0 }], { duration: 1000, easing: "ease-out" }).finished.catch(() => {});
-          ball.remove();
-          ich.f.blick("vorne"); await pause(800);
-        });
+        }));
+        // Auf der Bank sitzen – länger; freie Besucher setzen sich gern links und rechts dazu
+        if (teil("kiez.bank")) {
+          const bankSzene = async () => {
+            const platz = freierBankplatz([0, 1, 2]);
+            if (platz === undefined) return;
+            await mit([`bank${platz}`], async () => {
+              const dauer = 11000 + Math.random() * 9000;
+              const dazu = freieBesucher().filter(() => Math.random() < 0.6).slice(0, 2);
+              const gaeste = dazu.map(async (v, i) => {
+                await pause(1500 + i * 1800);
+                const p = freierBankplatz([1, 2]);
+                if (p === undefined || aus) return;
+                beschaeftigt.add(v); v.f.pausieren(false);
+                await mit([`bank${p}`], () => bankSitzen(v, p, dauer - 4000 - i * 1800, Math.random() < 0.4));
+                await heimkehren(v); beschaeftigt.delete(v);
+              });
+              await bankSitzen(ich, platz, dauer, Math.random() < 0.3);
+              await Promise.all(gaeste);
+            });
+            await gehe(ich, 236, 50, "hinten"); setzen(ich, ich.x, 0, "mitte");
+          };
+          moeglich.push(bankSzene, bankSzene);
+        }
+        // Brunnen: einen Funken hineinwerfen und etwas wünschen
+        if (teil("kiez.brunnen")) moeglich.push(() => mit(["brunnen"], () => brunnenWurf(ich)));
+        // Schneemann: allein werfen oder – wenn ein Besucher Zeit hat – Schneeballschlacht
+        if (teil("kiez.schneemann")) moeglich.push(() => mit(["schnee"], async () => {
+          const frei = freieBesucher();
+          if (frei.length && Math.random() < 0.65) {
+            const v = zufall(frei);
+            beschaeftigt.add(v); v.f.pausieren(false);
+            await schneeballschlacht(ich, v);
+            await heimkehren(v); beschaeftigt.delete(v);
+          } else await schneeballAllein(ich);
+        }));
         // Sport mit Gerät: Gerät verschwindet, Figur nutzt es an seiner Stelle
         const sp = daten.current.sport().filter((x) => GERAET[x] && g[GERAET[x]!.id]);
-        if (sp.length) moeglich.push(async () => {
-          const s = zufall(sp);
-          const geraet = GERAET[s]!;
-          await gehe(ich, geraet.x);
-          ich.f.blick("vorne");
-          ausblenden(geraet.id, true);
-          ich.f.aktion(s);
-          await pause(s === "yoga" ? 3300 : 2500);
-          ausblenden(geraet.id, false);
-        });
+        if (sp.length) moeglich.push(() => { const s = zufall(sp); return mit([GERAET[s]!.id], () => sportMitGeraet(ich, s)); });
         // Rad fahren quer durch den Kiez – hinten oder vorne
-        if (teil("kiez.fahrrad")) moeglich.push(async () => {
+        if (teil("kiez.fahrrad")) moeglich.push(() => mit(["kiez.fahrrad"], async () => {
           const bahn: Bahn = Math.random() < 0.5 ? "hinten" : "mitte"; // nie vorne – nicht vor dem Brunnen
           await gehe(ich, 268);
           ausblenden("kiez.fahrrad", true);
@@ -297,7 +443,7 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           aufsRad(ich, false);
           setzen(ich, 268, 0, "mitte");
           ausblenden("kiez.fahrrad", false);
-        });
+        }));
         // Spazieren, Rücken zeigen, umschauen; Grundübungen in der Mitte
         moeglich.push(async () => {
           await gehe(ich, 120 + Math.random() * 140);
@@ -310,8 +456,33 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         await pause(700 + Math.random() * 1400);
       }
     };
+
+    // ---------- Besucher: machen ab und zu, was du auch machst – wenn der Platz frei ist ----------
+    const besucherAblauf = async (v: Akteur, nr: number) => {
+      await pause(6000 + nr * 4500 + Math.random() * 6000);
+      while (!aus) {
+        await pause(7000 + Math.random() * 11000);
+        if (aus || manuell || beschaeftigt.has(v) || document.visibilityState !== "visible") continue;
+        const g = daten.current.gekauft;
+        const moeglich: (() => Promise<unknown>)[] = [];
+        if (teil("kiez.bank")) moeglich.push(async () => {
+          const p = freierBankplatz([1, 2, 0]);
+          if (p !== undefined) await mit([`bank${p}`], () => bankSitzen(v, p, 9000 + Math.random() * 8000, Math.random() < 0.45));
+        });
+        if (teil("kiez.brunnen")) moeglich.push(() => mit(["brunnen"], () => brunnenWurf(v)));
+        if (teil("kiez.schneemann")) moeglich.push(() => mit(["schnee"], () => schneeballAllein(v)));
+        if (teil("kiez.kiosk")) moeglich.push(() => mit(["kiosk"], () => kiosk(v)));
+        const sp = daten.current.sport().filter((x) => GERAET[x] && g[GERAET[x]!.id]);
+        if (sp.length) moeglich.push(() => { const s = zufall(sp); return mit([GERAET[s]!.id], () => sportMitGeraet(v, s)); });
+        moeglich.push(async () => { v.f.blick(zufall(["links", "rechts", "hinten"] as const)); await pause(1400); v.f.blick("vorne"); });
+        if (!moeglich.length) continue;
+        beschaeftigt.add(v); v.f.pausieren(false);
+        try { await zufall(moeglich)(); } finally { if (!aus) await heimkehren(v); beschaeftigt.delete(v); }
+      }
+    };
     void ablauf();
     void passanten();
+    besucherAkteure.forEach((v, i) => void besucherAblauf(v, i));
     return () => { aus = true; ro.disconnect(); [...alle].forEach(weg); b.querySelectorAll(".kiez-fenster-kopf").forEach((x) => x.remove()); };
   }, [besucherSchluessel, plaetze]);
 

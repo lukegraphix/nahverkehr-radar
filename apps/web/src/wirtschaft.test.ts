@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { abstandM, ANTENNE, einkommenProTag, fundOrte, fundePruefen, kasse, KASSE, ostersonntag, saisonsAm, standProdukt } from "./wirtschaft.ts";
-import { antennenStufe, imLaden, KIEZ, kiezSzene } from "./kiez.ts";
+import { abstandM, ANTENNE, fundWert, funkenJe20Halte, MAX_FUNDSTUFE, einkommenProTag, fundOrte, fundePruefen, kasse, KASSE, ostersonntag, saisonsAm, standProdukt } from "./wirtschaft.ts";
+import { antennenStufe, fundStufe, imLaden, KIEZ, kiezSzene } from "./kiez.ts";
 import { ereignis, LEER } from "./spiel.ts";
 
 const T = 86_400_000;
@@ -77,6 +77,17 @@ describe("Funkenantenne", () => {
   });
   it("Stufe aus Gekauftem, Stufe 2 erst nach Stufe 1", () => {
     expect(antennenStufe({ "ausruestung.antenne.1": 1, "ausruestung.antenne.2": 1 })).toBe(2);
+  });
+  it("Fund-Stufe (0038): ohne Turm 0, Turm 1, Ausbau 2 = 3; Turm verdoppelt, Ausbau steigt sanft und stetig", () => {
+    expect(fundStufe({})).toBe(0);
+    expect(fundStufe({ "kiez.funkturm": 1 })).toBe(1);
+    expect(fundStufe({ "kiez.funkturm": 1, "ausruestung.antenne.1": 1, "ausruestung.antenne.2": 1 })).toBe(3);
+    const w = Array.from({ length: MAX_FUNDSTUFE + 1 }, (_, i) => funkenJe20Halte(i));
+    expect(w[1]! / w[0]!).toBeGreaterThan(1.8);
+    for (let i = 2; i < w.length; i++) { expect(w[i]!).toBeGreaterThan(w[i - 1]!); expect(w[i]! / w[i - 1]!).toBeLessThan(1.7); }
+    // Wert je Fund: Mittel nahe am krummen Wert
+    const n = 2000; let summe = 0; for (let i = 0; i < n; i++) summe += fundWert(3, `k${i}`);
+    expect(summe / n).toBeGreaterThan(2.4); expect(summe / n).toBeLessThan(2.6);
   });
   it("Fund: einmal je Ort und Tag, höchstens 10 am Tag", () => {
     let s = LEER;

@@ -49,7 +49,8 @@ export function abgleichen(): Promise<void> {
       for (const s of server) {
         const l = lokal.get(s.id);
         const lZeit = l ? l.geaendert ?? l.angelegt : -1;
-        if (s.geloescht) { if (l && lZeit <= s.geaendert) entfernt.push(s.id); continue; }
+        // Gelöscht gewinnt, solange die lokale Fahrt nicht erst nach dem Löschen neu angelegt wurde (0038)
+        if (s.geloescht) { if (l && l.angelegt <= s.geaendert) entfernt.push(s.id); continue; }
         if (!l || s.geaendert > lZeit) neu.push(s.daten as GespeicherteFahrt);
       }
       if (neu.length || entfernt.length) uebernehmen(neu, entfernt);
@@ -57,6 +58,7 @@ export function abgleichen(): Promise<void> {
       const serverZeit = new Map(server.map((s) => [s.id, s.geaendert]));
       for (const f of alleRoh()) {
         const z = f.geaendert ?? f.angelegt;
+        if (entfernt.includes(f.id)) continue;
         if (!serverZeit.has(f.id) || z > serverZeit.get(f.id)!) await hoch({ ...f, geaendert: z });
       }
       setzen({ zustand: "ok", um: Date.now() });

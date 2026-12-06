@@ -259,19 +259,34 @@ export function kasse(seit: number, letzteFahrt: number | null, proTag: number, 
 }
 
 // ---------- Funkenfunde (Antenne) ----------
+/**
+ * Funkenfunde (0038): Stufe 0 = ohne Turm (nur das Handy sucht), Stufe 1 = Funkturm gebaut (verdoppelt den Ertrag),
+ * Stufe 2–6 = Ausbau 1–5 (steigt sanft an, später stärker). Der Wert je Fund darf krumm sein: der Nachkommaanteil ist
+ * die Chance auf +1 Funken, fest je Fundort (reproduzierbar).
+ */
 export const ANTENNE = {
-  /** Radius in Metern je Stufe (0 = ohne Antenne). */
-  radius: [80, 160, 260, 380, 520, 700] as const,
+  radius: [80, 180, 230, 290, 360, 450, 560] as const,
+  /** Preis je Ausbaustufe 1–5 (der Turm selbst kostet 80 ✦ unter „Bauen“). */
   preis: [0, 60, 150, 300, 600, 1000] as const,
-  funkenJeFund: 2,
-  /** Wert eines Fundes je Stufe (0037): Ausbau spürbar – Radius UND Wert steigen */
-  funkenJeStufe: [2, 2, 3, 3, 4, 5] as const,
+  funkenJeStufe: [2, 2, 2.2, 2.5, 2.8, 3.2, 3.6] as const,
   maxFundeJeTag: 10,
   dichte: 0.35,
   maxAbstandM: 700,
 } as const;
-export const funkenJeFund = (stufe: number) => ANTENNE.funkenJeStufe[Math.max(0, Math.min(5, stufe))]!;
-export const fundRadius = (stufe: number) => ANTENNE.radius[Math.max(0, Math.min(ANTENNE.radius.length - 1, stufe))]!;
+export const MAX_FUNDSTUFE = ANTENNE.radius.length - 1;
+const stufeKlemmen = (s: number) => Math.max(0, Math.min(MAX_FUNDSTUFE, s));
+/** Durchschnittlicher Wert eines Fundes je Stufe. */
+export const funkenJeFund = (stufe: number) => ANTENNE.funkenJeStufe[stufeKlemmen(stufe)]!;
+/** Tatsächlicher Wert eines Fundes: ganzzahlig, Nachkommaanteil als feste Chance je Fundort. */
+export function fundWert(stufe: number, key: string): number {
+  const w = funkenJeFund(stufe), ganz = Math.floor(w);
+  return ganz + ((hash(`${key}|wert`) % 1000) / 1000 < w - ganz ? 1 : 0);
+}
+export const fundRadius = (stufe: number) => ANTENNE.radius[stufeKlemmen(stufe)]!;
+/** Anteil der Halte mit Fund im Umkreis (angenähert an die Simulation aus 0037). */
+export const fundQuote = (stufe: number) => ANTENNE.dichte * (1 - Math.exp(-fundRadius(stufe) / 250));
+/** Erwartete Funken je 20 begleitete Halte. */
+export const funkenJe20Halte = (stufe: number) => fundQuote(stufe) * 20 * funkenJeFund(stufe);
 
 export interface FundOrt { key: string; lat: number; lon: number }
 /**

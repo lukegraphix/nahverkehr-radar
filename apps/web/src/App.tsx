@@ -1,3 +1,4 @@
+import { positionMerken } from "./standort.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { testFlag, useTestmodus } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
@@ -12,6 +13,7 @@ import { Logo } from "./Logo.tsx";
 import { FahrtenAnsicht } from "./FahrtenAnsicht.tsx";
 import { EinstellungenAnsicht } from "./EinstellungenAnsicht.tsx";
 import { setzen as einstellungSetzen, useDunkel, useEinstellungen } from "./einstellungen.ts";
+import { useRadarHinweise } from "./hinweise.ts";
 import { abonnieren as fahrtenAbonnieren, abgelaufeneBegleitungenBeenden, altbestandUebernehmen, begleitungBeenden, fahrt as gespeicherteFahrt, merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
@@ -132,7 +134,7 @@ export function App() {
   const [moderation, setModeration] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);
   useEffect(() => {
-    const auf = () => { setTab("meinradar"); setFahrtId(null); setModeration(false); setKiezStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
+    const auf = () => { setTab("meinradar"); setFahrtId(null); setModeration(false); setBegleitungSicht(false); setKiezStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
     window.addEventListener("radar:kiez-oeffnen", auf);
     return () => window.removeEventListener("radar:kiez-oeffnen", auf);
   }, []);
@@ -223,6 +225,7 @@ export function App() {
     setGpsHinweis("Standort wird bestimmt …");
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        positionMerken(p);
         if (!inDeutschland(p.coords.latitude, p.coords.longitude)) { setGpsHinweis("Du bist gerade außerhalb Deutschlands – das Radar kennt nur den deutschen Fahrplan. Tippe auf einen Ort in Deutschland."); return; }
         setGpsHinweis(p.coords.accuracy > 200 ? `Standort ungenau (±${Math.round(p.coords.accuracy)} m)` : null);
         setPunkt({ lat: p.coords.latitude, lon: p.coords.longitude, quelle: "gps", genauigkeitM: p.coords.accuracy });
@@ -300,6 +303,7 @@ export function App() {
   const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); if (t === "meinradar") setKiezStart(0); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
 
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
+  const radarHinweise = useRadarHinweise();
   if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
 
   const test = useTestmodus();
@@ -402,9 +406,16 @@ export function App() {
           </button>
         )}
         {breit && <div className="marke"><Logo groesse={36} />{navOffen && <span>Nahverkehr-Radar</span>}</div>}
+        {begleitung && (
+          <button className={`nav-tab nav-begleitung${zeigeBegleitung ? " aktiv" : ""}`} aria-label="Begleitung" aria-current={zeigeBegleitung ? "page" : undefined}
+            onClick={() => { setBegleitungSicht(true); setFahrtId(null); setTab("route"); if (panel === "zu") setPanel("auf"); }}>
+            <span className="nav-begl-symbol" aria-hidden><span className="bl-punkt" /></span><span className="nav-text">Begleitung</span>
+          </button>
+        )}
         {TABS.map((t) => (
-          <button key={t.id} className={`nav-tab${tab === t.id && !zeigeBegleitung ? " aktiv" : ""}${t.id === "meinradar" ? " nav-figur" : ""}`} aria-label={t.name} aria-current={tab === t.id ? "page" : undefined} onClick={() => tabWahl(t.id)}>
+          <button key={t.id} className={`nav-tab${tab === t.id && !zeigeBegleitung ? " aktiv" : ""}${t.id === "meinradar" ? " nav-figur" : ""}`} aria-label={t.name} aria-current={tab === t.id && !zeigeBegleitung ? "page" : undefined} onClick={() => tabWahl(t.id)}>
             {t.id === "meinradar" ? <KopfBild /> : <UiSymbol name={t.symbol} />}<span className="nav-text">{t.name}</span>
+            {t.id === "meinradar" && radarHinweise.length > 0 && <span className="nav-marke" aria-label={`${radarHinweise.length} Hinweise`}>{radarHinweise.length}</span>}
           </button>
         ))}
       </nav>

@@ -8,7 +8,7 @@ import { spielSyncStarten } from "./spielSync.ts";
 import { geoUmhuellen, saisonSimulationAnwenden } from "./testmodus.ts";
 import { saisonSimulieren, type SaisonId } from "./wirtschaft.ts";
 import { spielAbonnieren, spielstand } from "./spiel.ts";
-import { antennenStufe } from "./kiez.ts";
+import { fundStufe } from "./kiez.ts";
 import { auraSetzen } from "./figur.ts";
 import { kiezBesuchStarten } from "./kiezBesuch.ts";
 
@@ -18,8 +18,8 @@ syncStarten();
 spielSyncStarten();
 geoUmhuellen();
 // Lichtschein um den Hut = Stufe der Funkenantenne
-auraSetzen(antennenStufe(spielstand().gekauft));
-spielAbonnieren(() => auraSetzen(antennenStufe(spielstand().gekauft)));
+auraSetzen(fundStufe(spielstand().gekauft));
+spielAbonnieren(() => auraSetzen(fundStufe(spielstand().gekauft)));
 kiezBesuchStarten();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

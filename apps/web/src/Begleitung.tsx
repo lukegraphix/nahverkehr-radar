@@ -2,6 +2,7 @@
  * Reisebegleitung im Vordergrund (Paket 4): Phase, nächste Aktion, Losgehzeit, Richtungsprüfung und Push.
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
+import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, melden, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
@@ -15,12 +16,12 @@ import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
-import { abstandM, ANTENNE, fundOrte, fundePruefen, funkenJeFund } from "./wirtschaft.ts";
+import { abstandM, ANTENNE, fundOrte, fundePruefen, fundWert } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
 import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
-import { antennenStufe } from "./kiez.ts";
+import { fundStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
@@ -111,6 +112,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       if (pausiert || !("geolocation" in navigator) || watchId.current !== null) return;
       watchId.current = navigator.geolocation.watchPosition(
         (p) => {
+          positionMerken(p);
           setGpsStatus("aktiv");
           setMessungen((alt) => [...alt.filter((m) => p.timestamp - m.zeit < 180_000), { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]);
         },
@@ -125,7 +127,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       if (pausiert || !("geolocation" in navigator)) return;
       setGpsStatus("aus");
       navigator.geolocation.getCurrentPosition(
-        (p) => { setGpsStatus("aktiv"); setMessungen((alt) => [...alt, { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]); },
+        (p) => { positionMerken(p); setGpsStatus("aktiv"); setMessungen((alt) => [...alt, { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]); },
         () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 });
     };
     const sicht = () => {
@@ -244,8 +246,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const st = spielstand();
     const tag = tagKey(new Date());
     const schon = st.funde.tag === tag ? st.funde.keys : [];
-    for (const f of fundePruefen(fundOrteHeute, letzteMessung, antennenStufe(st.gekauft), schon))
-      spielEreignis({ art: "fund", key: f.key, tag, plus: funkenJeFund(antennenStufe(st.gekauft)), max: ANTENNE.maxFundeJeTag });
+    for (const f of fundePruefen(fundOrteHeute, letzteMessung, fundStufe(st.gekauft), schon))
+      spielEreignis({ art: "fund", key: f.key, tag, plus: fundWert(fundStufe(st.gekauft), f.key), max: ANTENNE.maxFundeJeTag });
   }, [letzteMessung, phase, kurs, fundOrteHeute]);
   // Kiez-Besuche (0026): geöffnete Kieze an den Halten dieser Reise; beim Vorbeifahren (≤ 400 m) besuchbar
   const [kiezeStrecke, setKiezeStrecke] = useState<OeffentlicherKiez[]>([]);

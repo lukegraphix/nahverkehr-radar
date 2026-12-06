@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { LngLatBounds, Map as MlMap, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from "maplibre-gl";
+import { LngLatBounds, Map as MlMap, Marker, NavigationControl, Popup, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 lädt seinen Worker als eigenes Modul; Vite bündelt ihn samt Abhängigkeiten in eine Datei.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -247,7 +247,29 @@ export function Karte(p: Props) {
         const id = e.features?.[0]?.properties?.fahrtId as string | undefined;
         if (id) { e.preventDefault(); rueck.current.onFahrt(id); }
       });
-      m.on("click", (e: MapMouseEvent) => { if (!e.defaultPrevented) rueck.current.onPunkt(e.lngLat.lat, e.lngLat.lng); });
+      // Halte der eigenen Route/Begleitung: kleines Schild mit Name und Rolle (Einstieg, Umstieg, Zwischenhalt) – 0038
+      let routenSchild: Popup | null = null;
+      for (const l of ["reisehalte", "reisezwischen"]) {
+        m.on("click", l, (e: MapLayerMouseEvent) => {
+          const f = e.features?.[0]; if (!f) return;
+          e.preventDefault();
+          const pr = f.properties as { name?: string; zusatz?: string };
+          const el = document.createElement("div"); el.className = "routen-schild";
+          const t = document.createElement("strong"); t.textContent = pr.name ?? "Halt"; el.append(t);
+          const z = document.createElement("span"); z.textContent = pr.zusatz ?? "Zwischenhalt deiner Route"; el.append(z);
+          routenSchild?.remove();
+          routenSchild = new Popup({ closeButton: false, offset: 14, className: "routen-popup" }).setLngLat(e.lngLat).setDOMContent(el).addTo(m);
+        });
+        m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
+        m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
+      }
+      m.on("click", (e: MapMouseEvent) => {
+        if (e.defaultPrevented) return;
+        // Tipp auf ein eigenes Kartenzeichen (Haus, Figur, Punkt) ist kein Tipp auf die Karte (0038)
+        const ziel = e.originalEvent?.target as Element | null;
+        if (ziel?.closest?.(".maplibregl-marker")) return;
+        rueck.current.onPunkt(e.lngLat.lat, e.lngLat.lng);
+      });
       for (const l of ["halte", "fahrzeuge"]) {
         m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
@@ -333,12 +355,13 @@ export function Karte(p: Props) {
       heimatMarker.current = heimatListe(heimat).map(({ platz, halt }) => {
         const el = document.createElement("button");
         el.className = "heimat-marker";
-        el.textContent = platz === "temp" ? "🧳" : "🏠";
+        el.innerHTML = `<span class="hm-symbol">${platz === "temp" ? "🧳" : "🏠"}</span><span class="hm-text">Mein Kiez</span>`;
         el.setAttribute("aria-label", `Kiez am Heimathalt ${halt.name} öffnen`);
         el.title = `Mein Kiez · ${halt.name}`;
         el.addEventListener("click", (ev) => { ev.stopPropagation(); kiezAmHeimatOeffnen(platz); });
         // oben rechts neben das Stationssymbol, damit es nicht verdeckt wird
-        return new Marker({ element: el, anchor: "bottom-left", offset: [8, -8] }).setLngLat([halt.lon, halt.lat]).addTo(m);
+        // Als Fähnchen über der Station: klar getrennt vom Stationssymbol (Tipp auf Station = Abfahrten, auf Fähnchen = Kiez)
+        return new Marker({ element: el, anchor: "bottom", offset: [0, -16] }).setLngLat([halt.lon, halt.lat]).addTo(m);
       });
     };
     wennBereit(setzen);

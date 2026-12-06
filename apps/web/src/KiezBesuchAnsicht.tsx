@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ApiFehler, kiezAbholen, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } from "./api.ts";
+import { ApiFehler, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } from "./api.ts";
 import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, ORTSCHAFTEN, standStufe } from "./kiez.ts";
 import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, npcKaufZaehlen, spielEreignis, useSpiel } from "./spiel.ts";
@@ -100,11 +100,10 @@ export function KiezBesucheBereich() {
   const { offen, fehler } = useKiezOffen();
   const besuchbar = useBesuchbar();
   const [hinweis, setHinweis] = useState<string | null>(null);
-  const [einnahmen, setEinnahmen] = useState<{ summe: number; anzahl: number } | null>(null);
   const [gesperrt, setGesperrt] = useState(false);
   const [besuch, setBesuch] = useState<OeffentlicherKiez | null>(null);
   const angemeldet = Boolean(stand?.angemeldet);
-  useEffect(() => { if (angemeldet && offen) kiezIch().then((r) => { setEinnahmen(r.einnahmen); setGesperrt(Boolean(r.kiez?.gesperrt)); }).catch(() => {}); }, [angemeldet, offen]);
+  useEffect(() => { if (angemeldet && offen) kiezIch().then((r) => { setGesperrt(Boolean(r.kiez?.gesperrt)); }).catch(() => {}); }, [angemeldet, offen]);
   const heimat = kiezHeimat();
   const rucksack = Object.entries(frischerRucksack(sp.rucksack)).filter(([id]) => PRODUKT_NACH_ID.has(id));
   const erlaubt = new Set(handelErlaubt(sp, heimat));
@@ -125,15 +124,7 @@ export function KiezBesucheBereich() {
         </div>
         {(hinweis || fehler) && <p className="klein warn einst-hinweis" role="status">{hinweis ?? fehler}</p>}
         {offen && gesperrt && <p className="klein warn einst-hinweis" role="status">Dein Kiez ist gerade für andere ausgeblendet (Meldungen oder Moderation). Bitte prüfe deinen Spitznamen – die Moderation gibt ihn danach wieder frei.</p>}
-        {offen && (
-          <div className="einst-zeile">
-            <div className="einst-text"><span>Einnahmen von Besuchern</span><span className="klein">{einnahmen ? (einnahmen.anzahl ? `${einnahmen.anzahl} ${einnahmen.anzahl === 1 ? "Verkauf" : "Verkäufe"} · ${einnahmen.summe} ✦` : "Noch keine neuen Verkäufe") : "…"} · höchstens 40 ✦ am Tag</span></div>
-            <div className="einst-wert"><button className="knopf kl-kaufen" disabled={!einnahmen?.summe} onClick={async () => {
-              try { const r = await kiezAbholen(); spielEreignis({ art: "verkaeufe", summe: r.summe, anzahl: r.anzahl, verkauft: r.verkauft }); setEinnahmen({ summe: 0, anzahl: 0 }); }
-              catch { setHinweis("Abholen gerade nicht möglich."); }
-            }}>Abholen</button></div>
-          </div>
-        )}
+        {offen && <p className="klein einst-hinweis">Was Besucher an deinem Stand kaufen, landet oben in der Kasse und wird mit „Einsammeln“ abgeholt.</p>}
       </div>
       {testmodusAktiv() && (
         <p className="klein"><button className="knopf test-knopf" onClick={() => testKiezeErzeugen(TEST_ORTE).forEach((k) => vorbeigefahren(k))}>🧪 Test-Kieze erzeugen</button>

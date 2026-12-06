@@ -7,12 +7,12 @@ import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { npcBesucherHeute, oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
-import { ANTENNEN, antennenStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
+import { ANTENNEN, fundStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
-import { ANTENNE, funkenJeFund, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
+import { ANTENNE, funkenJeFund, funkenJe20Halte, MAX_FUNDSTUFE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
-import { kiezIch } from "./api.ts";
+import { kiezAbholen, kiezIch } from "./api.ts";
 import { useKiezOffen } from "./kiezBesuch.ts";
 import { useKonto } from "./konto.ts";
 import { KiezBesucheBereich } from "./KiezBesuchAnsicht.tsx";
@@ -204,16 +204,25 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const dauerhaft = laden.filter((w) => !w.angebot);
   const antennen = ANTENNEN.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || sp.gekauft[w.id]);
   const turmFehlt = !sp.gekauft["kiez.funkturm"];
-  const stufe = antennenStufe(sp.gekauft);
+  const stufe = fundStufe(sp.gekauft);
   const gebaut = KIEZ.filter((w) => sp.gekauft[w.id] || w.preis === 0).length;
   // Besucher-Plätze in der vorderen Reihe: Grundplatz + Wohlfühlen + größerer Stand (höchstens 4)
   const besucherPlaetze = Math.min(4, 1 + Math.floor(ein.wohlfuehl / 6) + (stStufe >= 2 ? 1 : 0));
   const [serverBesucher, setServerBesucher] = useState<BuehnenBesucher[]>([]);
+  // Verkäufe an Besucher (Server) – werden mit der Kasse zusammen eingesammelt (0038: nur noch ein Knopf)
+  const [verkauf, setVerkauf] = useState<{ summe: number; anzahl: number } | null>(null);
+  const einsammeln = async () => {
+    if (k.betrag > 0) spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit });
+    if (verkauf?.summe) {
+      try { const r = await kiezAbholen(); spielEreignis({ art: "verkaeufe", summe: r.summe, anzahl: r.anzahl, verkauft: r.verkauft }); setVerkauf({ summe: 0, anzahl: 0 }); }
+      catch { setMeldung("Verkäufe an Besucher konnten gerade nicht abgeholt werden – später nochmal."); }
+    }
+  };
   const { offen } = useKiezOffen();
   const { stand: konto } = useKonto();
   useEffect(() => {
     if (!offen || !konto?.angemeldet) return;
-    kiezIch().then((r) => setServerBesucher(r.besucher.map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })))).catch(() => {});
+    kiezIch().then((r) => { setServerBesucher(r.besucher.map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt }))); setVerkauf(r.einnahmen); }).catch(() => {});
   }, [offen, konto?.angemeldet]);
   return (
     <section className="kiez" aria-label="Mein Kiez">
@@ -246,7 +255,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
         })()} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">
         <div className="kk-text">
-          <strong>Kasse: {k.betrag} ✦</strong>
+          <strong>Kasse: {k.betrag + (verkauf?.summe ?? 0)} ✦</strong>
           <span className="klein">{proTag > 0
             ? `${zahl(proTag)} Funken am Tag${k.ruht ? " · ruht – fahr wieder mit Begleitung, dann läuft der Kiez weiter" : k.voll ? " · voll – leeren!" : ""}`
             : "Kiosk, Café, Depot, Wartehäuschen oder ein Verkaufsstand bringen Einnahmen."}</span>
@@ -257,10 +266,11 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
             {ein.wohlfuehl > 0 && <span>🌷 Wohlfühlen +{ein.wohlfuehl} %{ein.wohlfuehl >= WOHLFUEHL_MAX ? " (max)" : ""}</span>}
             {(kontext.staerkungProzent ?? 0) > 0 && <span>😋 Gestärkt +{kontext.staerkungProzent} %</span>}
           </span>}
+          {offen && verkauf && <span className="klein">🛍️ Verkäufe an Besucher: {verkauf.anzahl ? `${verkauf.anzahl} · ${verkauf.summe} ✦` : "keine neuen"} (höchstens 40 ✦ am Tag)</span>}
           {sorti.length > 0 && <span className="klein">Im Sortiment: {sorti.map((p) => `${p.symbol} ${p.name}`).join(" · ")}</span>}
           {heim && <span className="klein">{merkmale.length ? `In der Nähe: ${merkmale.slice(0, 4).map((m) => `${MERKMAL[m.art] ?? m.art}${m.name ? ` (${m.name})` : ""}`).join(" · ")}${stStufe < 3 ? " – die Markthalle verkauft passende Ware" : ""}` : "In der Nähe: keine Kinos, Stadien, Unis o. ä. bekannt"}</span>}
         </div>
-        <button className="knopf kl-kaufen" disabled={k.betrag <= 0} onClick={() => spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit })}>Einsammeln</button>
+        <button className="knopf kl-kaufen" disabled={k.betrag <= 0 && !verkauf?.summe} onClick={() => void einsammeln()}>Einsammeln</button>
       </div>
       {meldung && <p className="klein warn" role="status">{meldung}</p>}
       {saisonal.length > 0 && <>
@@ -292,15 +302,25 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       <h3 className="pr-titel">Bauen</h3>
       <LadenListe waren={dauerhaft} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <h3 className="pr-titel">Funkturm</h3>
-      {turmFehlt && <p className="klein">Baue zuerst den Funkturm (unter „Bauen“) – dann kannst du ihn Stufe für Stufe ausbauen.</p>}
-      <p className="klein">Unterwegs liegen an etwa jedem dritten Halt Funken, bis 700 m neben der Strecke. Dein Funkturm bestimmt, wie weit du sie entdeckst und wie viel ein Fund wert ist (nur in begleiteten Fahrten, höchstens {ANTENNE.maxFundeJeTag} Funde am Tag).</p>
-      <table className="funkturm-tabelle">
-        <thead><tr><th>Stufe</th><th>Umkreis</th><th>je Fund</th><th>≈ je 20 Halte</th></tr></thead>
-        <tbody>{[0, 1, 2, 3, 4, 5].map((st) => {
-          const quote = [0.099, 0.161, 0.221, 0.275, 0.319, 0.35][st]!; // simuliert: Anteil der Halte mit Fund im Umkreis
-          return <tr key={st} className={st === stufe ? "aktuell" : ""}><td>{st === 0 ? "ohne Turm" : st}</td><td>{fundRadius(st)} m</td><td>{funkenJeFund(st)} ✦</td><td>{Math.round(quote * 20 * funkenJeFund(st))} ✦</td></tr>;
-        })}</tbody>
-      </table>
+      <p className="klein">Unterwegs liegen an etwa jedem dritten Halt Funken, bis 700 m neben der Strecke. Gefunden werden sie nur in begleiteten Fahrten, höchstens {ANTENNE.maxFundeJeTag} am Tag.
+        {" "}Ohne Turm sucht nur dein Handy im Nahbereich. Der <strong>Funkturm</strong> verdoppelt das und gibt deiner Figur den <strong>Rucksack mit Antenne</strong>; jeder Ausbau vergrößert den Umkreis und macht Funde wertvoller – erst sanft, später deutlich.
+        {" "}Krumme Werte wie 2,5 ✦ heißen: jeder zweite Fund bringt 3 statt 2.</p>
+      <div className="funkturm-stufen" role="list" aria-label="Funkturm-Stufen">
+        {Array.from({ length: MAX_FUNDSTUFE + 1 }, (_, st) => {
+          const wert = funkenJe20Halte(st), max = funkenJe20Halte(MAX_FUNDSTUFE);
+          const name = st === 0 ? "ohne Turm" : st === 1 ? "Funkturm" : `Ausbau ${st - 1}`;
+          const zustand = st === stufe ? "aktuell" : st < stufe ? "erreicht" : "offen";
+          const preis = st === 1 ? 80 : st > 1 ? ANTENNE.preis[st - 1] : 0;
+          return (
+            <div key={st} role="listitem" className={`ft-stufe ${zustand}`} aria-current={st === stufe ? "step" : undefined}>
+              <span className="ft-name">{name}{st === stufe ? " · du" : ""}</span>
+              <span className="ft-balken" aria-hidden><span style={{ width: `${Math.max(6, (wert / max) * 100)}%` }} /></span>
+              <span className="ft-werte klein">{fundRadius(st)} m · {String(funkenJeFund(st)).replace(".", ",")} ✦/Fund · <strong>≈ {Math.round(wert)} ✦</strong> je 20 Halte{zustand === "offen" && preis ? ` · ${preis} ✦` : ""}</span>
+            </div>
+          );
+        })}
+      </div>
+      {turmFehlt && <p className="klein">Den Funkturm baust du oben unter „Bauen“, danach erscheinen hier die Ausbaustufen.</p>}
       <LadenListe waren={antennen} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
       <KiezBesucheBereich />
       <Heimathalte />

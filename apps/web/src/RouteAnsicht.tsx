@@ -1,3 +1,4 @@
+import { positionHolen } from "./standort.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
 import { ApiFehler, orte, reisen, type MeldungKurz } from "./api.ts";
@@ -23,15 +24,8 @@ export function wegpunkt(z: Ziel): Wegpunkt {
   return z.ort.haltId ? { haltId: z.ort.haltId } : { lat: z.ort.lat, lon: z.ort.lon, name: zielName(z) };
 }
 
-/** Eigene Position einmalig holen (nur auf Knopfdruck). */
-function gpsHolen(): Promise<{ lat: number; lon: number }> {
-  return new Promise((ok, nein) => {
-    if (!("geolocation" in navigator)) { nein(new Error("Dieses Gerät kann den Standort nicht bestimmen.")); return; }
-    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }),
-      (e) => nein(new Error(e.code === e.PERMISSION_DENIED ? "Standort nicht freigegeben – in den Einstellungen des Geräts für diese App erlauben." : "Standort gerade nicht verfügbar.")),
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 });
-  });
-}
+/** Eigene Position einmalig holen (nur auf Knopfdruck); während einer Begleitung sofort deren frische Position (0038). */
+const gpsHolen = () => positionHolen().then((p) => ({ lat: p.lat, lon: p.lon }));
 
 export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false, gps = false }: {
   label: string; wert: Ziel | null; onWahl: (z: Ziel | null) => void;

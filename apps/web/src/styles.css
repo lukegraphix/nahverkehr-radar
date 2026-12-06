@@ -1028,11 +1028,56 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .app.modus-planen .panel { box-shadow: var(--schatten), inset 0 4px 0 #2563eb; }
 .begl-modus { margin-right: auto; color: #16a34a; font-weight: 700; font-size: 0.85rem; }
 .begl-auto { margin: 0.3rem 0; color: #16a34a; }
-.karten-hinweis { position: fixed; z-index: 40; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; max-width: min(92vw, 560px);
-  padding: 0.55rem 0.7rem; border-radius: 14px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); font-size: 0.88rem; animation: funken-ein 0.3s ease-out; }
+.karten-hinweis { position: fixed; z-index: 40; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(90px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 0.5rem; max-width: min(92vw, 560px);
+  padding: 0.55rem 0.7rem; border-radius: 14px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); font-size: 0.88rem; animation: hinweis-ein 0.42s cubic-bezier(.2, .8, .25, 1) both; }
+@keyframes hinweis-ein { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .karten-hinweis { animation-duration: .01s; } }
 .karten-hinweis .knopf { min-height: 38px; white-space: nowrap; }
 .funkturm-tabelle { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .funkturm-tabelle th { text-align: left; color: var(--leise); font-weight: 700; font-size: 0.75rem; padding: 0.2rem 0.3rem; }
 .funkturm-tabelle td { padding: 0.3rem; border-top: 1px solid var(--linie); }
 .funkturm-tabelle tr.aktuell td { background: color-mix(in srgb, #f59e0b 16%, transparent); font-weight: 700; }
 .leg-punkt { flex: none; display: inline-block; margin: 0 10px; }
+
+/* Funkturm-Stufen (0038) */
+.funkturm-stufen { display: grid; gap: 0.35rem; margin: 0.5rem 0 0.7rem; }
+.ft-stufe { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); grid-template-areas: "name balken" "name werte"; column-gap: 0.6rem; align-items: center; padding: 0.4rem 0.6rem; border-radius: 10px; background: var(--hg2); }
+.ft-name { grid-area: name; font-weight: 700; font-size: 0.85rem; }
+.ft-balken { grid-area: balken; height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--leise) 18%, transparent); overflow: hidden; }
+.ft-balken > span { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #fbbf24, #f97316); }
+.ft-werte { grid-area: werte; color: var(--leise); }
+.ft-stufe.offen { opacity: 0.6; }
+.ft-stufe.offen .ft-balken > span { background: color-mix(in srgb, var(--leise) 45%, transparent); }
+.ft-stufe.aktuell { background: color-mix(in srgb, #f59e0b 18%, var(--hg2)); box-shadow: inset 4px 0 0 #f59e0b; }
+
+/* Hinweise an „Mein Radar“ und Begleitung im Menü (0038) */
+.nav-tab { position: relative; }
+.nav-marke { position: absolute; top: 4px; left: 34px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f97316; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--hg); }
+.app.schmal .nav-marke { left: calc(50% + 6px); top: 2px; }
+.nav-begl-symbol { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, #16a34a 22%, transparent); }
+.nav-begleitung { color: #16a34a; }
+.nav-begleitung.aktiv { color: #16a34a; background: color-mix(in srgb, #16a34a 16%, transparent); }
+.pr-hinweise { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.4rem; }
+.pr-hinweise li { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.7rem; border-radius: 12px; background: color-mix(in srgb, #f97316 14%, var(--hg2)); box-shadow: inset 4px 0 0 #f97316; font-size: 0.9rem; }
+.pr-hinweise li > span:nth-child(2) { flex: 1; }
+
+/* Heimat-Fähnchen über der Station (0038) */
+.heimat-marker { width: auto !important; height: 26px !important; padding: 0 8px 0 5px !important; border-radius: 13px !important; display: flex !important; align-items: center; gap: 4px; font: 700 11px/1 system-ui, sans-serif !important; color: #fff; white-space: nowrap; position: relative; }
+.heimat-marker::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -6px; border: 6px solid transparent; border-top-color: #f59e0b; border-bottom: 0; }
+.heimat-marker .hm-symbol { font-size: 13px; }
+.routen-popup .maplibregl-popup-content { padding: 0.45rem 0.65rem; border-radius: 10px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); }
+.routen-popup .maplibregl-popup-tip { border-top-color: var(--hg) !important; border-bottom-color: var(--hg) !important; }
+.routen-schild { display: grid; gap: 0.1rem; font-size: 0.85rem; }
+.routen-schild span { color: var(--leise); font-size: 0.78rem; }
+/* Kiez-Szenen (0038): Funkenwurf in den Brunnen, Schneeballschlacht, Zeitung auf der Bank */
+.kiez-funke-wurf { position: absolute; z-index: 9; margin-left: -0.5em; color: #f97316; font-size: clamp(16px, 4.2vw, 28px); font-weight: 900; line-height: 1; text-shadow: 0 0 2px #fff, 0 0 8px #fde047, 0 0 14px #fbbf24; pointer-events: none; }
+.kiez-wasserkreis { position: absolute; z-index: 9; width: 9%; aspect-ratio: 4 / 1; margin-left: -4.5%; border: 2px solid rgb(255 255 255 / .9); border-radius: 50%; pointer-events: none; animation: wasserkreis 1.2s ease-out forwards; }
+@keyframes wasserkreis { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+.kiez-schneespritzer { position: absolute; z-index: 9; width: 4%; aspect-ratio: 1; margin-left: -2%; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 22%, transparent 24%), radial-gradient(circle at 15% 30%, #fff 0 12%, transparent 14%), radial-gradient(circle at 85% 35%, #fff 0 12%, transparent 14%), radial-gradient(circle at 50% 90%, #fff 0 10%, transparent 12%);
+  animation: schneespritzer .8s ease-out forwards; }
+@keyframes schneespritzer { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+.kiez-zeitung { position: absolute; bottom: calc(var(--s, 1.25) * 20px); left: 50%; transform: translateX(-50%) rotate(-4deg); font-size: calc(var(--s, 1.25) * 15px); line-height: 1; z-index: 2; transition: transform .35s ease; filter: drop-shadow(0 1px 0 #1f2937); }
+.kiez-zeitung.umblaettern { transform: translateX(-50%) rotate(5deg) scaleX(-1); }
+.kiez-szene .kz-teil.e-glitzer ellipse { animation: glitzer 1.2s ease-out; }
+@keyframes glitzer { 30% { fill: #bae6fd; filter: drop-shadow(0 0 4px #fde68a); } }

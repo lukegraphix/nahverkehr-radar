@@ -235,9 +235,9 @@ function anstecker(a: Aussehen): string {
 
 // ---------- Hut + Aura (Antennen-Stufe) ----------
 let auraStufe = 0;
-/** Stufe des Funkturms: Rucksack mit Antenne und Funken an der Spitze (0 = kein Rucksack). */
+/** Fund-Stufe (0038): ab 1 (Turm gebaut) Rucksack mit Antenne, ab 2 Funken an der Spitze. */
 export function auraSetzen(stufe: number) { if (stufe !== auraStufe) { auraStufe = stufe; hoerer.forEach((h) => h()); } }
-const AURA_FARBE = ["", "#bae6fd", "#86efac", "#fde047", "#f0abfc", "#fbbf24"];
+const AURA_FARBE = ["#e2e8f0", "#bae6fd", "#86efac", "#fde047", "#f0abfc", "#fbbf24"];
 /** Hut der Figur. Die Funken-Stufe zeigt jetzt die Antenne am Rucksack (0028), nicht mehr ein Kranz um den Hut. */
 function hutUndAura(a: Aussehen): string {
   const hut = a.hut ? HUT_NACH_ID.get(a.hut) : undefined;
@@ -247,12 +247,13 @@ function hutUndAura(a: Aussehen): string {
 /** SVG der Figur (viewBox 48×62). Zustands-Elemente (Bank, Fenster) sind immer da und werden per CSS gezeigt. */
 export type Ansicht = "vorne" | "seite" | "hinten";
 
-/** Rucksack mit Funkantenne (ab Funkturm-Stufe 1, 0028): Funken sprühen an der Antennenspitze. */
+/** Rucksack mit Funkantenne (ab gebautem Funkturm, 0038): Funken sprühen an der Antennenspitze. */
 function antenne(spitze: [number, number], fuss: [number, number], stufe: number): string {
-  const st = Math.max(0, Math.min(5, stufe));
-  if (!st) return "";
+  // stufe = Fund-Stufe (0038): 1 = Turm gebaut (Antenne ohne Funken), 2–6 = Ausbau 1–5 (mehr Funken, Aurafarbe)
+  const st = Math.max(0, Math.min(5, stufe - 1));
+  if (stufe <= 0) return "";
   const [x, y] = spitze;
-  const funken = Array.from({ length: 1 + st }, (_, i) => { const w = (i / (1 + st)) * Math.PI * 2; return `<path class="f-funke" style="animation-delay:${(i * 0.33).toFixed(2)}s" d="M${(x + Math.cos(w) * 4.5).toFixed(1)} ${(y + Math.sin(w) * 4.5).toFixed(1)} m0 -1.8 l.6 1.2 l1.2 .6 l-1.2 .6 l-.6 1.2 l-.6 -1.2 l-1.2 -.6 l1.2 -.6 Z" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".3"/>`; }).join("");
+  const funken = Array.from({ length: st ? 1 + st : 0 }, (_, i) => { const w = (i / (1 + st)) * Math.PI * 2; return `<path class="f-funke" style="animation-delay:${(i * 0.33).toFixed(2)}s" d="M${(x + Math.cos(w) * 4.5).toFixed(1)} ${(y + Math.sin(w) * 4.5).toFixed(1)} m0 -1.8 l.6 1.2 l1.2 .6 l-1.2 .6 l-.6 1.2 l-.6 -1.2 l-1.2 -.6 l1.2 -.6 Z" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".3"/>`; }).join("");
   return `<g class="f-antenne"><path d="M${fuss[0]} ${fuss[1]} L${x} ${y}" stroke="#475569" stroke-width="1.1" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="1.5" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".6"/>${funken}</g>`;
 }
 

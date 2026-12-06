@@ -173,7 +173,7 @@ export const KIEZ: Ware[] = [
     svg: (k) => `${kasten(286, 62, 70, 98, P.steinHell, 1)}<path d="M282 62 L321 40 L360 62 Z" fill="#78716c" ${K}/><path d="M296 160 V104 Q321 80 346 104 V160 Z" fill="#44403c" ${K}/>${kasten(301, 112, 40, 48, "#ea580c", 6)}${fenster(306, 118, 30, 14, k)}<g class="kz-scheinwerfer"><circle cx="309" cy="150" r="9" fill="url(#kz-glow)" class="kz-sw-glow"/><circle cx="333" cy="150" r="9" fill="url(#kz-glow)" class="kz-sw-glow"/><circle cx="309" cy="150" r="2.5" fill="#fde68a" ${K}/><circle cx="333" cy="150" r="2.5" fill="#fde68a" ${K}/></g>` },
 
   { id: "kiez.funkturm", art: "kiez", name: "Funkturm", preis: 80, platz: "turm", ebene: 0,
-    text: "Sendet Funken – erst damit kannst du die Funkenantenne ausbauen. Wächst mit jeder Stufe.",
+    text: "Verdoppelt deine Funkenfunde unterwegs: Umkreis 180 statt 80 m, und deine Figur bekommt den Rucksack mit Antenne. Danach in 5 Stufen ausbaubar.",
     svg: (k) => {
       const st = Math.max(0, Math.min(5, k.turmStufe ?? 0));
       const oben = 70 - st * 9;
@@ -192,16 +192,18 @@ export const KIEZ: Ware[] = [
   // Weihnachten
   { id: "kiez.weihnachtsbaum", art: "kiez", name: "Weihnachtsbaum", preis: 80, platz: "saison-hinten", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 2, ...SAISONAL("weihnachten"), text: "Mit Kugeln und Stern – leuchtet in der Weihnachtszeit.",
     svg: (k) => `${licht(182, 96, 16, k)}<rect x="179" y="150" width="6" height="10" fill="#92400e" ${K}/>${[[182, 104, 12], [182, 118, 16], [182, 134, 20]].map(([x, y, w]) => `<path d="M${x} ${y! - 12} L${x! + w!} ${y! + 16} H${x! - w!} Z" fill="${P.gruenDunkel}" ${K}/>`).join("")}${[[176, 120, P.rot], [189, 128, P.gelb], [174, 142, P.blau], [192, 146, P.rot], [183, 136, P.gelb]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="2.3" fill="${c}" ${K}/>`).join("")}<path d="M182 86 l2 4 l4 .5 l-3 3 l1 4 l-4 -2 l-4 2 l1 -4 l-3 -3 l4 -.5 Z" fill="${P.gelb}" ${K}/>` },
-  { id: "kiez.lichterkette", art: "kiez", name: "Lichterkette", preis: 40, platz: "saison-dach", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 10, ...SAISONAL("weihnachten"), text: "Vom Wartehäuschen (oder einer Stange) bis zum Halteschild.",
+  { id: "kiez.lichterkette", art: "kiez", name: "Lichterkette", preis: 40, platz: "saison-dach", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 10, ...SAISONAL("weihnachten"), text: "Vom Wartehäuschen (oder einer Stange) bis zum Haltestellenmast.",
     svg: (k) => {
-      // links am Häuschen-Dach, sonst an einer eigenen Stange; rechts immer am Halteschild
+      // links am Häuschen-Dach, sonst an einer eigenen Stange; rechts am Mast
       const links = k.hat?.("kiez.haeuschen") ? { x: 193, y: 103, stange: "" } : { x: 196, y: 108, stange: `<rect x="194.8" y="106" width="2.4" height="54" rx="1" fill="${P.metall}" ${K}/>` };
-      const r = { x: 258, y: 98 };
+      // rechts am Mast unter dem Schild festgebunden (0038), nicht am Schild selbst
+      const r = { x: 262, y: 120 };
       const n = 7;
       const pkt = Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n; const x = links.x + (r.x - links.x) * t; const y = links.y + (r.y - links.y) * t + Math.sin(t * Math.PI) * 9; return [x, y] as const; });
       const bogen = `M${links.x} ${links.y} Q${(links.x + r.x) / 2} ${(links.y + r.y) / 2 + 18} ${r.x} ${r.y}`;
       const farben = [P.rot, P.gelb, P.gruen, P.blau];
-      return `${links.stange}<path d="${bogen}" fill="none" stroke="#1f2937" stroke-width=".9"/>${pkt.map(([x, y], i) => `${k.nacht ? `<circle cx="${x.toFixed(1)}" cy="${(y + 2).toFixed(1)}" r="5" fill="url(#kz-glow)"/>` : ""}<circle class="kz-birne" style="animation-delay:${(i * 0.3).toFixed(1)}s" cx="${x.toFixed(1)}" cy="${(y + 2).toFixed(1)}" r="2" fill="${farben[i % 4]}" ${K}/>`).join("")}`;
+      const knoten = `<rect x="261" y="118" width="6" height="3.2" rx="1.2" fill="#334155" stroke="#1f2937" stroke-width=".6"/>`;
+      return `${links.stange}<path d="${bogen}" fill="none" stroke="#1f2937" stroke-width=".9"/>${knoten}${pkt.map(([x, y], i) => `${k.nacht ? `<circle cx="${x.toFixed(1)}" cy="${(y + 2).toFixed(1)}" r="5" fill="url(#kz-glow)"/>` : ""}<circle class="kz-birne" style="animation-delay:${(i * 0.3).toFixed(1)}s" cx="${x.toFixed(1)}" cy="${(y + 2).toFixed(1)}" r="2" fill="${farben[i % 4]}" ${K}/>`).join("")}`;
     } },
   { id: "kiez.schneemann", art: "kiez", name: "Schneemann", preis: 50, platz: "saison-vorne", effekte: [{ art: "wohlfuehl", prozent: 2 }], ebene: 8, ...SAISONAL("weihnachten"), text: "Mit Karottennase und Schal.",
     svg: () => `<defs><radialGradient id="kz-schnee" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#f1f5f9" stop-opacity=".95"/><stop offset="1" stop-color="#f1f5f9" stop-opacity="0"/></radialGradient></defs>
@@ -226,15 +228,19 @@ export const KIEZ: Ware[] = [
 
 /** Funkenantenne: Ausrüstung in Stufen (eigene Stufe, unabhängig vom Hut – Hüte sind reine Optik). */
 export const ANTENNEN: Ware[] = ANTENNE.preis.slice(1).map((preis, i) => ({
-  id: `ausruestung.antenne.${i + 1}`, art: "ausruestung" as const, name: `Funkturm Stufe ${i + 1}`, preis, ebene: 0,
+  id: `ausruestung.antenne.${i + 1}`, art: "ausruestung" as const, name: `Funkturm-Ausbau ${i + 1}`, preis, ebene: 0,
   effekte: [{ art: "fundradius" as const, stufe: i + 1 }], voraussetzung: i ? `ausruestung.antenne.${i}` : "kiez.funkturm",
-  text: `Entdeckt unterwegs Funken im Umkreis von ${ANTENNE.radius[i + 1]} m (bisher ${ANTENNE.radius[i]} m).`, svg: () => "",
+  text: `Entdeckt unterwegs Funken im Umkreis von ${ANTENNE.radius[i + 2]} m (bisher ${ANTENNE.radius[i + 1]} m), im Schnitt ${String(ANTENNE.funkenJeStufe[i + 2]).replace(".", ",")} ✦ je Fund.`, svg: () => "",
 }));
 
 export const ALLE_WAREN: Ware[] = [...KIEZ, ...ANTENNEN];
 export const WARE_NACH_ID = new Map(ALLE_WAREN.map((w) => [w.id, w]));
 
-/** Antennen-Stufe aus dem Gekauften. */
+/** Fund-Stufe (0038): 0 ohne Turm, 1 Funkturm gebaut, 2–6 mit Ausbau 1–5. */
+export function fundStufe(gekauft: Record<string, unknown>): number {
+  return gekauft["kiez.funkturm"] ? 1 + antennenStufe(gekauft) : 0;
+}
+/** Ausbaustufe des Funkturms (0–5) aus dem Gekauften. */
 export function antennenStufe(gekauft: Record<string, unknown>): number {
   let s = 0;
   for (const w of ANTENNEN) for (const e of w.effekte ?? []) if (e.art === "fundradius" && gekauft[w.id]) s = Math.max(s, e.stufe);

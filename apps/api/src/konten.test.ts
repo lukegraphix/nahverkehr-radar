@@ -118,6 +118,14 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     await a.inject({ method: "DELETE", url: `/api/konto/fahrten/r%7C1?ende=${encodeURIComponent(ende)}&geaendert=300`, headers: { cookie: p1.cookie, origin: ORIGIN } });
     await put(p1.cookie, "r|1", 250);
     expect(await liste(p1.cookie)).toMatchObject([{ id: "r|1", daten: null, geloescht: true }]);
+    // 0038: Ein zweites Gerät ändert die alte Fahrt später (neuere Zeit) -> bleibt trotzdem gelöscht
+    const putA = (id: string, geaendert: number, angelegt: number) => a.inject({ method: "PUT", url: `/api/konto/fahrten/${encodeURIComponent(id)}`, headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten: { id, angelegt }, ende, geaendert } });
+    expect((await putA("r|1", 350, 100)).json().uebernommen).toBe(false);
+    expect(await liste(p1.cookie)).toMatchObject([{ id: "r|1", geloescht: true }]);
+    // Nach dem Löschen neu angelegt -> darf zurück
+    expect((await putA("r|1", 360, 355)).json().uebernommen).toBe(true);
+    expect(await liste(p1.cookie)).toMatchObject([{ id: "r|1", geloescht: false }]);
+    await a.inject({ method: "DELETE", url: `/api/konto/fahrten/r%7C1?ende=${encodeURIComponent(ende)}&geaendert=370`, headers: { cookie: p1.cookie, origin: ORIGIN } });
     await put(p1.cookie, "r|2", 400);
     expect((await a.inject({ method: "DELETE", url: "/api/konto/fahrten", headers: { cookie: p1.cookie, origin: ORIGIN } })).json()).toEqual({ entfernt: 2 });
     await put(p2.cookie, "x", 1);
