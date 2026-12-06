@@ -2,6 +2,7 @@
  * „Mein Kiez“ (G2, 0023): Heimathalte wählen, Kiez mit Funken ausbauen, Figur macht zu Hause Sport.
  * Bedienung nur über Knöpfe (kein Ziehen). Funken gibt es nur fürs Mitfahren, nie für Geld.
  */
+import { useFreunde } from "./freunde.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
 import { nearby, orte, umgebungLesen } from "./api.ts";
@@ -11,6 +12,7 @@ import { ANTENNEN, fundStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortsch
 import { aktiv, heimatAendern, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
 import { ANTENNE, funkenJeFund, funkenJe20Halte, MAX_FUNDSTUFE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
+import { bekanntSeit } from "./kiezBekannt.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
 import { kiezAbholen, kiezIch } from "./api.ts";
 import { useKiezOffen } from "./kiezBesuch.ts";
@@ -172,6 +174,7 @@ function LadenListe({ waren, gekauft, funken, onMeldung }: { waren: Ware[]; geka
 
 export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const sp = useSpiel();
+  const freundeLokal = useFreunde();
   const h = useHeimat();
   const hp = heimatPlatz(h);
   const heim = hp?.halt;
@@ -251,7 +254,17 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
           // Kleine Runde: ist niemand da, schauen täglich wechselnde Nachbarn (NPC) vorbei – nur Optik
           const npc = sp.gekauft["kiez.stand"] && echte.length < 2 ? npcBesucherHeute(heim?.name ?? "kiez", tagKey(new Date()), 2 - echte.length)
             .map((n) => ({ ...n, produkt: sorti[0]?.id ?? "" })) : [];
-          return [...echte, ...npc];
+          const alle = [...echte, ...npc];
+          const seit = bekanntSeit(alle.map((x) => x.name ?? "").filter(Boolean));
+          // Echte Freunde (0039): Partner gelten als lange vertraut (Kuss/Herz), Freunde mindestens als Umarmungs-Bekannte
+          const TAG = 86_400_000, jetztMs = Date.now();
+          const freund = new Map(freundeLokal.freunde.map((f) => [f.spitzname, f.beziehung]));
+          return alle.map((x) => {
+            const b = x.name ? freund.get(x.name) : undefined;
+            const s0 = x.name ? seit[x.name] : undefined;
+            const s1 = b === "partner" ? Math.min(s0 ?? jetztMs, jetztMs - 31 * TAG) : b === "freunde" ? Math.min(s0 ?? jetztMs, jetztMs - 8 * TAG) : s0;
+            return { ...x, bekanntSeit: s1 };
+          });
         })()} />
       <div className="kiez-kasse" role="group" aria-label="Kasse">
         <div className="kk-text">

@@ -293,3 +293,4 @@ export { verkehrsmittelAus, FERN_GATTUNGEN } from "./verkehrsmittel.ts";
 export { haltSchluessel } from "./schluessel.ts";
 export { anzeigeName } from "./anzeigename.ts";
 export * from "./begleitung.ts";
+export { textPruefen, filterNormal } from "./filter.ts";

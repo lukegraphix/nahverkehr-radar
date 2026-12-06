@@ -8,6 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
+import { textPruefen } from "@radar/contracts";
 
 export const KATEGORIEN = ["wartezeit", "abweichung", "ausfall_anzeige", "halt_entfaellt", "umleitung", "ueberfuellung", "puenktlich"] as const;
 export type Kategorie = (typeof KATEGORIEN)[number];
@@ -38,6 +39,8 @@ export interface MeldungsGruppe {
   eigeneStimme: -1 | 0 | 1;
   /** Antworten von Verkehrsunternehmen (Rolle „betreiber“) auf Meldungen dieser Gruppe. */
   antworten: { absender: string; text: string; um: string }[];
+  /** Kommentare (Grund) – nur eigene und die von Freunden (0039). */
+  kommentare: { von: string; text: string; um: string }[];
 }
 
 /**
@@ -46,6 +49,8 @@ export interface MeldungsGruppe {
  */
 export function grundPruefen(g: string | null | undefined): string | null {
   if (!g) return null;
+  const wort = textPruefen(g); // Wortfilter (0039): Beleidigungen, Schimpfwörter, strafbare Parolen
+  if (wort) return wort;
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(g)) return "Bitte keine E-Mail-Adressen angeben.";
   if (/(https?:\/\/|www\.|\b[a-z0-9-]+\.(de|com|net|org|info|io)\b)/i.test(g)) return "Bitte keine Links angeben.";
   if (/(\+?\d[\d\s/()-]{7,}\d)/.test(g)) return "Bitte keine Telefonnummern angeben.";
@@ -93,9 +98,9 @@ export class Meldungen {
   }
 
   /** Öffentliche Zusammenfassung je Kategorie für eine Fahrt (optional an einem Halt) – ohne Autor-IDs. */
-  async zusammenfassung(f: { fahrtId?: string; haltId?: string }, kontoId: string | null, jetzt: Date): Promise<MeldungsGruppe[]> {
-    const r = await this.db.query<{ id: string; konto_id: string; kategorie: Kategorie; minuten: number | null; beobachtet_um: Date; zu: number; wider: number; eigene_stimme: number | null }>(
-      `SELECT m.id, m.konto_id, m.kategorie, m.minuten, m.beobachtet_um,
+  async zusammenfassung(f: { fahrtId?: string; haltId?: string }, kontoId: string | null, jetzt: Date, freundIds: string[] = []): Promise<MeldungsGruppe[]> {
+    const r = await this.db.query<{ id: string; konto_id: string; kategorie: Kategorie; minuten: number | null; grund: string | null; beobachtet_um: Date; zu: number; wider: number; eigene_stimme: number | null }>(
+      `SELECT m.id, m.konto_id, m.kategorie, m.minuten, m.grund, m.beobachtet_um,
               count(s.*) FILTER (WHERE s.wert = 1)::int AS zu, count(s.*) FILTER (WHERE s.wert = -1)::int AS wider,
               max(s.wert) FILTER (WHERE s.konto_id = $4) AS eigene_stimme
          FROM meldung m LEFT JOIN meldung_stimme s ON s.meldung_id = m.id
@@ -103,6 +108,11 @@ export class Meldungen {
         GROUP BY m.id`, [f.fahrtId ?? null, f.haltId ?? null, jetzt, kontoId]);
     const antw = r.rows.length ? (await this.db.query<{ meldung_id: string; absender: string; text: string; erstellt_um: Date }>(
       "SELECT meldung_id, absender, text, erstellt_um FROM meldung_antwort WHERE meldung_id = ANY($1) ORDER BY erstellt_um", [r.rows.map((z) => z.id)])).rows : [];
+    // Kommentare (Grund) nur von dir selbst und deinen Freunden – mit Spitzname (0039); öffentlich nie
+    const sichtbar = new Set([...(kontoId ? [kontoId] : []), ...freundIds]);
+    const namen = new Map<string, string>();
+    const mitGrund = r.rows.filter((z) => z.grund && sichtbar.has(z.konto_id));
+    if (mitGrund.length) for (const z of (await this.db.query<{ konto_id: string; spitzname: string }>("SELECT konto_id, spitzname FROM konto_profil WHERE konto_id = ANY($1)", [[...new Set(mitGrund.map((x) => x.konto_id))]])).rows) namen.set(z.konto_id, z.spitzname);
     const gruppen = new Map<Kategorie, typeof r.rows>();
     for (const z of r.rows) gruppen.set(z.kategorie, [...(gruppen.get(z.kategorie) ?? []), z]);
     return [...gruppen.entries()].map(([kategorie, l]) => {
@@ -116,6 +126,7 @@ export class Meldungen {
         meldungIds: l.map((x) => x.id), eigene: kontoId !== null && l.some((x) => x.konto_id === kontoId),
         eigeneStimme: (l.map((x) => x.eigene_stimme).find((x) => x !== null) ?? 0) as -1 | 0 | 1,
         antworten: antw.filter((a) => l.some((x) => x.id === a.meldung_id)).map((a) => ({ absender: a.absender, text: a.text, um: a.erstellt_um.toISOString() })),
+        kommentare: l.filter((x) => x.grund && sichtbar.has(x.konto_id)).map((x) => ({ von: x.konto_id === kontoId ? "Du" : namen.get(x.konto_id) ?? "Freund", text: x.grund!, um: x.beobachtet_um.toISOString() })),
       };
     }).sort((a, b) => b.personen - a.personen);
   }

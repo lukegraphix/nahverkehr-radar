@@ -11,6 +11,7 @@ import { KontoFahrten } from "./kontofahrten.ts";
 import { KontoSpiel } from "./kontospiel.ts";
 import { KiezBesuche } from "./kiezbesuch.ts";
 import { Umgebung } from "./umgebung.ts";
+import { Freunde } from "./freunde.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -26,7 +27,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -41,7 +42,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, freund_code, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -296,5 +297,70 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect((await a.inject({ method: "DELETE", url: "/api/konto", headers: { cookie: p2.cookie, origin: ORIGIN } })).json()).toEqual({ geloescht: true });
     expect((await db.query("SELECT count(*)::int n FROM meldung m JOIN konto k ON k.id = m.konto_id WHERE k.email = 'p2@example.org'")).rows[0].n).toBe(0);
     expect((await a.inject({ url: "/api/auth/ich", headers: { cookie: p2.cookie } })).json().angemeldet).toBe(false);
+  });
+
+  it("Freunde (0039): Code, Partner, Standort nur beidseitig, gemeinsam fahren, Kommentare nur für Freunde, Wortfilter", async () => {
+    const a = await app("offen");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 3 });
+    const p1 = await anmelden(a, "fr1@example.org", code), p2 = await anmelden(a, "fr2@example.org", code), p3 = await anmelden(a, "fr3@example.org", code);
+    const req = (c: string, method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown) => a.inject({ method, url, headers: { cookie: c, origin: ORIGIN }, ...(payload !== undefined ? { payload: payload as object } : {}) });
+    // ohne Profil kein Code; Wortfilter beim Spitznamen
+    expect((await req(p1.cookie, "POST", "/api/freunde/code")).statusCode).toBe(409);
+    expect((await req(p1.cookie, "PUT", "/api/freunde/profil", { spitzname: "Arschloch", figur: null })).statusCode).toBe(400);
+    for (const [c, n] of [[p1.cookie, "Lea"], [p2.cookie, "Mia"], [p3.cookie, "Tom"]] as const) expect((await req(c, "PUT", "/api/freunde/profil", { spitzname: n, figur: { haut: 1 } })).statusCode).toBe(200);
+    const c1 = (await req(p1.cookie, "POST", "/api/freunde/code")).json().code as string;
+    expect(c1).toMatch(/^[A-Z2-9]{8}$/);
+    expect((await req(p1.cookie, "POST", "/api/freunde/einloesen", { code: c1 })).json().fehler).toMatch(/eigener Code/);
+    const c1b = (await req(p1.cookie, "POST", "/api/freunde/code")).json().code as string;
+    expect((await req(p2.cookie, "POST", "/api/freunde/einloesen", { code: c1b.toLowerCase() })).json()).toMatchObject({ ok: true, spitzname: "Lea" });
+    expect((await req(p3.cookie, "POST", "/api/freunde/einloesen", { code: c1b })).statusCode).toBe(400); // verbraucht
+    const l2 = (await req(p2.cookie, "GET", "/api/freunde")).json();
+    expect(l2.freunde).toHaveLength(1);
+    const lea = l2.freunde[0].id as string;
+    const mia = (await req(p1.cookie, "GET", "/api/freunde")).json().freunde[0].id as string;
+    expect(JSON.stringify(l2)).not.toMatch(/example\.org/); // nie E-Mail
+    // Fremder (p3) kann nichts mit Lea anfangen
+    expect((await req(p3.cookie, "PUT", `/api/freunde/${lea}/standort`, { dauer: "1h" })).statusCode).toBe(404);
+    expect((await req(p3.cookie, "POST", `/api/freunde/${lea}/fahrt`, { reise: { id: "x" }, ende: new Date(Date.now() + 3_600_000).toISOString() })).statusCode).toBe(404);
+    // Partner: Vorschlag + Bestätigung
+    expect((await req(p1.cookie, "POST", `/api/freunde/${mia}/partner`)).json().zustand).toBe("vorgeschlagen");
+    expect((await req(p2.cookie, "GET", "/api/freunde")).json().freunde[0].partnerAnfrage).toBe("freund");
+    expect((await req(p2.cookie, "POST", `/api/freunde/${lea}/partner`)).json().zustand).toBe("partner");
+    // Standort: nur einseitig -> keine Position angenommen, nichts sichtbar
+    await req(p1.cookie, "PUT", `/api/freunde/${mia}/standort`, { dauer: "1h" });
+    expect((await req(p1.cookie, "POST", "/api/freunde/standort", { lat: 51.34, lon: 12.38, genauigkeitM: 10 })).json().geteilt).toBe(false);
+    expect((await req(p2.cookie, "GET", "/api/freunde")).json().freunde[0].standort).toBeNull();
+    // beidseitig -> sichtbar
+    await req(p2.cookie, "PUT", `/api/freunde/${lea}/standort`, { dauer: "dauerhaft" });
+    expect((await req(p1.cookie, "POST", "/api/freunde/standort", { lat: 51.34, lon: 12.38, genauigkeitM: 10 })).json().geteilt).toBe(true);
+    const f2 = (await req(p2.cookie, "GET", "/api/freunde")).json().freunde[0];
+    expect(f2.standort).toMatchObject({ lat: 51.34, lon: 12.38 });
+    expect(f2.ichTeileBis).toBe("dauerhaft");
+    // Position außerhalb Deutschlands / Unsinn abgelehnt
+    expect((await req(p1.cookie, "POST", "/api/freunde/standort", { lat: 40, lon: 12, genauigkeitM: 10 })).statusCode).toBe(400);
+    // Lea beendet -> Position sofort weg
+    await req(p1.cookie, "PUT", `/api/freunde/${mia}/standort`, { dauer: "aus" });
+    expect((await req(p2.cookie, "GET", "/api/freunde")).json().freunde[0].standort).toBeNull();
+    expect((await db.query("SELECT count(*)::int n FROM standort_live")).rows[0].n).toBe(0);
+    // Gemeinsam fahren
+    const ende = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await req(p1.cookie, "POST", `/api/freunde/${mia}/fahrt`, { reise: { id: "r1", abschnitte: [] }, ende })).statusCode).toBe(201);
+    const ft = (await req(p2.cookie, "GET", "/api/freunde")).json().fahrten;
+    expect(ft).toMatchObject([{ spitzname: "Lea", reise: { id: "r1" }, angenommen: false }]);
+    expect((await req(p3.cookie, "POST", `/api/freunde/fahrten/${ft[0].id}`, { annehmen: true })).statusCode).toBe(404);
+    expect((await req(p2.cookie, "POST", `/api/freunde/fahrten/${ft[0].id}`, { annehmen: true })).json()).toEqual({ ok: true });
+    // Kommentare: Lea meldet mit Grund; Mia (Freundin) sieht ihn mit Spitzname, Tom nicht
+    const melde = { idempotenz: "freund-melde-1", fahrtId: "f|1", haltId: "h1", haltName: "Halt", linie: "11", kategorie: "ueberfuellung", grund: "Klassenfahrt an Bord" };
+    expect((await req(p1.cookie, "POST", "/api/meldungen", melde)).statusCode).toBeLessThan(300);
+    expect((await req(p1.cookie, "POST", "/api/meldungen", { ...melde, idempotenz: "freund-melde-2", kategorie: "wartezeit", minuten: 5, grund: "So ein Idiot von Fahrer" })).statusCode).toBe(400);
+    const sicht = async (c: string) => (await req(c, "GET", "/api/meldungen?fahrtId=f%7C1")).json().gruppen[0].kommentare;
+    expect(await sicht(p2.cookie)).toMatchObject([{ von: "Lea", text: "Klassenfahrt an Bord" }]);
+    expect(await sicht(p1.cookie)).toMatchObject([{ von: "Du" }]);
+    expect(await sicht(p3.cookie)).toEqual([]);
+    // Entfernen: Freundschaft und geteilte Fahrten weg
+    expect((await req(p2.cookie, "DELETE", `/api/freunde/${lea}`)).json()).toEqual({ ok: true });
+    expect((await req(p1.cookie, "GET", "/api/freunde")).json().freunde).toEqual([]);
+    expect(await sicht(p2.cookie)).toEqual([]);
   });
 });

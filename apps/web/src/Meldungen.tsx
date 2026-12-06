@@ -2,6 +2,7 @@
  * Fahrgastmeldungen (Paket 5): Melden in drei Tipps, Anzeige immer klar als „Fahrgastmeldung“ –
  * nie als amtliche Störung (getrennte Entscheidung, CLAUDE.md). Keine Gesten, nur Knöpfe.
  */
+import { textPruefen } from "@radar/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { ApiFehler, melden, meldungenLesen, stimmen, type MeldeKategorie, type MeldungsGruppe } from "./api.ts";
 import { useKonto } from "./konto.ts";
@@ -54,6 +55,9 @@ export function MeldungenAnzeige({ fahrtId, neu }: { fahrtId: string; neu?: numb
           {g.eigene && <span className="klein">Enthält deine Meldung</span>}
           {g.antworten.map((a, i) => (
             <div key={i} className="mk-antwort"><span className="mk-etikett">Antwort · {a.absender}</span><span>{a.text}</span></div>
+          ))}
+          {(g.kommentare ?? []).map((c, i) => (
+            <div key={`k${i}`} className="mk-kommentar"><span className="mk-etikett">💬 {c.von}{c.von === "Du" ? "" : " · Freund"}</span><span>„{c.text}“</span></div>
           ))}
         </div>
       ))}
@@ -123,11 +127,11 @@ export function MeldenDialog({ k, onFertig, onAbbrechen }: { k: MeldeKontext; on
             </div>
           )}
           <label className="melde-feld">Grund (optional)
-            <input value={grund} maxLength={140} onChange={(e) => setGrund(e.target.value)} placeholder="z. B. Baustelle, Anzeige zeigt nichts" />
-            <span className="klein">Bitte keine Namen, Kennzeichen oder Beschreibungen von Personen. {140 - grund.length} Zeichen übrig.</span>
+            <input value={grund} maxLength={140} onChange={(e) => setGrund(e.target.value)} placeholder="z. B. Baustelle, Anzeige zeigt nichts" aria-invalid={Boolean(textPruefen(grund))} />
+            <span className={`klein${textPruefen(grund) ? " warn" : ""}`}>{textPruefen(grund) ?? `Bitte keine Namen, Kennzeichen oder Beschreibungen von Personen. Den Grund sehen nur deine Freunde und die Moderation. ${140 - grund.length} Zeichen übrig.`}</span>
           </label>
           {fehler && <p className="hinweis fehler">{fehler}</p>}
-          <button className="primaer" disabled={sendet} onClick={() => void senden()}>{sendet ? "Sende …" : "Meldung senden"}</button>
+          <button className="primaer" disabled={sendet || Boolean(textPruefen(grund))} onClick={() => void senden()}>{sendet ? "Sende …" : "Meldung senden"}</button>
           <p className="klein">Andere sehen nur Kategorie, Halt und Zeit – nie dein Konto. Meldungen laufen nach 30–60 min ab.</p>
         </>
       )}

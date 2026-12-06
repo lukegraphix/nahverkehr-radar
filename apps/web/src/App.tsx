@@ -1,3 +1,5 @@
+import { beidseitig, useFreunde } from "./freunde.ts";
+import type { KartenPosition } from "./Begleitung.tsx";
 import { positionMerken } from "./standort.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { testFlag, useTestmodus } from "./testmodus.ts";
@@ -101,7 +103,7 @@ export function App() {
   const [fahrtEinstieg, setFahrtEinstieg] = useState<string | null>(null);
   const [fahrtDetail, setFahrtDetail] = useState<FahrtDetail | null>(null);
   const [reise, setReise] = useState<Reise | null>(null);
-  const [eigenePos, setEigenePos] = useState<{ lat: number; lon: number; genauigkeitM: number } | null>(null);
+  const [eigenePos, setEigenePos] = useState<KartenPosition | null>(null);
   // Getrennt nach Live- und Testmodus (0037); nur wiederherstellen, wenn die Fahrt noch als begleitet in „Meine Fahrten“ steht
   const BEGL_KEY = testFlag() ? "radar.test.begleitung" : "radar.begleitung";
   useState(() => { abgelaufeneBegleitungenBeenden(); return 0; });
@@ -133,10 +135,16 @@ export function App() {
   useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
   const [moderation, setModeration] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);
+  const [freundeStart, setFreundeStart] = useState(0);
+  // Tipp auf „Mein Radar“ im Menü führt immer zur Übersicht zurück, auch aus Kiez/Freunde/Figur (0039)
+  const [profilNeu, setProfilNeu] = useState(0);
+  const [kiezZuletzt, setKiezZuletzt] = useState(true);
   useEffect(() => {
-    const auf = () => { setTab("meinradar"); setFahrtId(null); setModeration(false); setBegleitungSicht(false); setKiezStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
-    window.addEventListener("radar:kiez-oeffnen", auf);
-    return () => window.removeEventListener("radar:kiez-oeffnen", auf);
+    const oeffnen = (kiez: boolean) => { setTab("meinradar"); setFahrtId(null); setModeration(false); setBegleitungSicht(false); setKiezZuletzt(kiez); if (kiez) setKiezStart((n) => n + 1); else setFreundeStart((n) => n + 1); setPanel((x) => (x === "zu" ? "auf" : x)); };
+    const kiez = () => oeffnen(true), freunde = () => oeffnen(false);
+    window.addEventListener("radar:kiez-oeffnen", kiez);
+    window.addEventListener("radar:freunde-oeffnen", freunde);
+    return () => { window.removeEventListener("radar:kiez-oeffnen", kiez); window.removeEventListener("radar:freunde-oeffnen", freunde); };
   }, []);
   const [kontoMeldung, setKontoMeldung] = useState<{ art: "angemeldet" | "einladung" | "fehler"; text: string } | null>(null);
   // Anmelde-/Einladungslink aus der E-Mail auswerten, sonst nur Status holen
@@ -292,7 +300,7 @@ export function App() {
   ) : moderation ? (
     <ModerationAnsicht onZurueck={() => setModeration(false)} />
   ) : tab === "meinradar" ? (
-    <ProfilAnsicht key={kiezStart} kiezAuf={kiezStart > 0} />
+    <ProfilAnsicht key={`${kiezStart}|${freundeStart}|${profilNeu}`} kiezAuf={kiezStart > 0 && kiezZuletzt} freundeAuf={freundeStart > 0 && !kiezZuletzt} />
   ) : (
     <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
@@ -300,10 +308,13 @@ export function App() {
     </>} />
   );
 
-  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); if (t === "meinradar") setKiezStart(0); setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); if (t === "meinradar") { setKiezStart(0); setFreundeStart(0); setProfilNeu((n) => n + 1); } setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
 
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
   const radarHinweise = useRadarHinweise();
+  const freundeStandLokal = useFreunde();
+  const freundeAufKarte = freundeStandLokal.freunde.filter((f) => f.standort).map((f) => ({ id: f.id, spitzname: f.spitzname, figur: f.figur, lat: f.standort!.lat, lon: f.standort!.lon, partner: f.beziehung === "partner" }));
+  const teileMit = freundeStandLokal.freunde.filter(beidseitig);
   if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
 
   const test = useTestmodus();
@@ -320,7 +331,7 @@ export function App() {
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} freunde={freundeAufKarte} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
           if (tab !== "radar" || zeigeBegleitung) {
             setKartenHinweis({ lat, lon, text: zeigeBegleitung ? "Während der Begleitung ändert ein Tipp auf die Karte nichts. Abfahrten an diesem Ort ansehen?" : "Ein Ort auf der Karte wählt den Standort für „In der Nähe“. Dorthin wechseln?" });
@@ -346,6 +357,11 @@ export function App() {
             title={routerAus ? "Fahrplanauskunft gestört" : wartung ? "Fahrplan wird aktualisiert" : echtzeitAus ? "Angezeigt werden Planzeiten" : "Echtzeit aktiv"}>
             <span className="chip-punkt" />{routerAus ? "Störung" : wartung ? "Update läuft" : echtzeitAus ? "Planzeiten" : "Echtzeit"}
           </button>
+          {teileMit.length > 0 && (
+            <button className="status-chip chip-teilen" onClick={() => window.dispatchEvent(new CustomEvent("radar:freunde-oeffnen"))} title="Du teilst gerade deinen Standort">
+              📍 Teilst mit {teileMit.length === 1 ? teileMit[0]!.spitzname : `${teileMit.length} Freunden`}
+            </button>
+          )}
           <button className={`status-chip chip-standort ${punkt?.quelle === "gps" ? "aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden">
             <UiSymbol name="standort" groesse={16} />{punkt?.quelle === "gps" ? (punkt.genauigkeitM && punkt.genauigkeitM > 100 ? "ungenau" : "Standort") : "Standort"}
           </button>
@@ -385,8 +401,8 @@ export function App() {
             <UiSymbol name="strecke" groesse={22} />
           </button>
           {eigenePos && (
-            <button className={folgt ? "aktiv" : ""} aria-pressed={folgt} onClick={() => setKamera((k) => ({ art: "ich", n: (k?.n ?? 0) + 1 }))} aria-label="Meine Position zeigen und folgen" title="Meine Position (folgen)">
-              <UiSymbol name="standort" groesse={22} />
+            <button className={`knopf-folgen${folgt ? " aktiv" : ""}`} aria-pressed={folgt} onClick={() => setKamera((k) => ({ art: "ich", n: (k?.n ?? 0) + 1 }))} aria-label="Meiner Figur in der Begleitung folgen" title="Meiner Figur folgen (Begleitung)">
+              <KopfBild groesse={30} /><span className="kf-pfeil" aria-hidden>➤</span>
             </button>
           )}
         </div>

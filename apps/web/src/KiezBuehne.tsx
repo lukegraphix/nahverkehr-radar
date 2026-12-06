@@ -10,8 +10,9 @@ import { useEffect, useRef } from "react";
 import { aussehen, bereinigen, figurErzeugen, figurSvg, zufallsAussehen, type Aussehen, type FigurSteuerung, type Sport } from "./figur.ts";
 import { PRODUKTE } from "./wirtschaft.ts";
 import { testFlag } from "./testmodus.ts";
+import { GESTEN, tageBekannt } from "./kiezBekannt.ts";
 
-export interface BuehnenBesucher { name: string | null; figur: unknown | null; produkt: string }
+export interface BuehnenBesucher { name: string | null; figur: unknown | null; produkt: string; /** erstes Treffen (0039) */ bekanntSeit?: number }
 const SYMBOL = new Map(PRODUKTE.map((p) => [p.id, p.symbol]));
 const MITTE = 180;
 const STAND_X = 77;
@@ -94,12 +95,30 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
     const teil = (id: string) => b.querySelector<SVGGElement>(`.kz-teil[data-id="${id}"]`);
     const ausblenden = (id: string, an: boolean) => teil(id)?.classList.toggle("kz-weg", an);
     const effekt = (id: string, klasse: string, an: boolean) => teil(id)?.classList.toggle(klasse, an);
-    const blase = (a: Akteur, text: string, ms = 1800) => {
+    /** Sprechblase über allem (0039): liegt auf der Bühne, nicht in der Figur – so verdecken weder Stand noch Kundschaft sie. */
+    const blase = (a: Akteur, text: string, ms = 1800, hoeher = 0) => {
       const el = document.createElement("span");
-      el.className = "kiez-blase";
+      el.className = "kiez-blase kiez-blase-oben";
       el.textContent = text;
-      a.box.appendChild(el);
+      const sk = parseFloat(a.box.style.getPropertyValue("--s")) || 1.25;
+      Object.assign(el.style, { left: `${(a.x / 360) * 100}%`, bottom: `calc(${a.box.style.bottom || "5%"} + ${Math.round(sk * 62 + hoeher)}px)` });
+      b.appendChild(el);
       setTimeout(() => el.remove(), ms);
+    };
+    /** Geste zwischen zwei Figuren (Herz, Umarmung, Kuss): steigt zwischen ihnen auf. */
+    const geste = (a: Akteur, v: Akteur, text: string, ms = 2200) => {
+      const el = document.createElement("span");
+      el.className = "kiez-geste";
+      el.textContent = text;
+      const sk = parseFloat(a.box.style.getPropertyValue("--s")) || 1.25;
+      Object.assign(el.style, { left: `${(((a.x + v.x) / 2) / 360) * 100}%`, bottom: `calc(${a.box.style.bottom || "5%"} + ${Math.round(sk * 44)}px)` });
+      b.appendChild(el);
+      setTimeout(() => el.remove(), ms);
+    };
+    /** Zwei sitzende Figuren lehnen sich zueinander (Umarmung/Kuss). */
+    const anlehnen = (a: Akteur, v: Akteur, an: boolean) => {
+      const [l, r] = a.x < v.x ? [a, v] : [v, a];
+      l.box.classList.toggle("lehnt-rechts", an); r.box.classList.toggle("lehnt-links", an);
     };
     /** Kopf in einem Fenster der Szene zeigen (Koordinaten im Szenen-Raster 360×200). */
     const fensterKopf = (x: number, y: number, w: number, winken: boolean) => {
@@ -141,8 +160,14 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
 
     // Besucher (mittlere Bahn, leicht versetzt); der Platz in der Mitte gehört der eigenen Figur
     const besucherAkteure: Akteur[] = [];
-    // nicht direkt hinter Schneemann (≈ 238) oder Brunnen-Mitte (322) – 0038
-    const SLOTS: [number, number][] = [[140, 1.5], [268, 0.8], [298, 2.2], [108, 2.6]];
+    // Besucherplätze (0039): nie direkt hinter Gegenständen im Vordergrund (Rad, Schneemann, Stand, Brunnen, Blumen),
+    // sonst sieht es aus, als säße jemand auf dem Rad. Freie Stellen mit Abstand, sonst die alten Plätze.
+    const BELEGT: Record<string, [number, number]> = { "kiez.fahrrad": [244, 296], "kiez.schneemann": [224, 252], "kiez.stand": [40, 116], "kiez.brunnen": [298, 346], "kiez.blumen": [8, 44], "kiez.kuerbis": [150, 176], "kiez.hase": [150, 176] };
+    const gesperrt = Object.entries(BELEGT).filter(([id]) => teil(id)).map(([, r]) => r);
+    const frei = [140, 206, 232, 318, 266, 104, 158].filter((x) => x !== MITTE && !gesperrt.some(([l, r]) => x > l - 6 && x < r + 6));
+    const gewaehlt: number[] = [];
+    for (const x of frei) if (gewaehlt.every((g) => Math.abs(g - x) >= 24) && Math.abs(x - MITTE) >= 22) gewaehlt.push(x);
+    const SLOTS: [number, number][] = (gewaehlt.length ? gewaehlt : [140, 206]).slice(0, 4).map((x, i) => [x, [1.5, 0.8, 2.2, 2.6][i]!]);
     daten.current.besucher.slice(0, daten.current.plaetze).forEach((v, i) => {
       const a = neu(v.name ?? "Fahrgast", v.figur ? bereinigen(v.figur) : zufallsAussehen());
       a.f.pausieren(true);
@@ -160,6 +185,19 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
       v.f.blick("vorne"); v.f.pausieren(true);
     };
     const freieBesucher = () => besucherAkteure.filter((v) => !beschaeftigt.has(v));
+    const tage = (v: Akteur) => tageBekannt(daten.current.besucher[besucherAkteure.indexOf(v)]?.bekanntSeit);
+    /** Ich und ein Besucher nebeneinander auf der Bank: je nach Bekanntschaft Umarmung, Herz oder Kuss. */
+    const bankGeste = async (v: Akteur, erzwungen?: number) => {
+      const t = erzwungen ?? tage(v);
+      if (t < GESTEN.umarmen) { blase(v, zufall(["Hallo!", "🙂", "Schön hier."]), 1500); return; }
+      const moeglich: ("umarmen" | "herz" | "kuss")[] = ["umarmen"];
+      if (t >= GESTEN.herz) moeglich.push("herz");
+      if (t >= GESTEN.kuss) moeglich.push("kuss", "kuss");
+      const g = zufall(moeglich);
+      if (g === "umarmen") { anlehnen(ich, v, true); geste(ich, v, "🤗"); await pause(1800); anlehnen(ich, v, false); }
+      if (g === "herz") { geste(ich, v, "❤️", 2600); await pause(1200); blase(v, "😊", 1400); }
+      if (g === "kuss") { anlehnen(ich, v, true); await pause(500); geste(ich, v, "😘", 2000); setTimeout(() => geste(ich, v, "💕", 2200), 600); await pause(1900); anlehnen(ich, v, false); }
+    };
 
     const ro = new ResizeObserver(() => alle.forEach(skalieren));
     ro.observe(b);
@@ -226,7 +264,11 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
         const nachbar = BANK.some((bx, i) => i !== platz && belegt.has(`bank${i}`));
         const r = Math.random();
         if (blatt) { if (r < 0.35) { blatt.classList.toggle("umblaettern"); blase(a, zufall(["📰 Hm …", "😮", "🤔"]), 1500); } }
-        else if (nachbar && r < 0.4) blase(a, zufall(["😄", "Schönes Wetter!", "Na?", "Ha ha!", "🙂"]), 1600);
+        else if (nachbar && r < 0.4) {
+          // Sitzt ein Besucher direkt neben dir, gibt es je nach Bekanntschaft eine Geste (0039)
+          const v = a === ich ? besucherAkteure.find((x) => Math.abs(x.x - a.x) < 20 && x.box.querySelector(".fz-warten")) : null;
+          if (v) await bankGeste(v); else blase(a, zufall(["😄", "Schönes Wetter!", "Na?", "Ha ha!", "🙂"]), 1600);
+        }
         else if (r < 0.55) blase(a, zufall(["☕", "🎶", "💭", "🥨"]), 1500);
         else if (r < 0.7) a.f.aktion("uhr");
       }
@@ -303,30 +345,8 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
     };
     const freierBankplatz = (bevorzugt: number[]) => bevorzugt.find((i) => !belegt.has(`bank${i}`));
 
-    // Testmodus: einzelne Szenen gezielt auslösen (Geräte-QA), dann ruhen die Zufallsabläufe
-    let manuell = false;
-    if (testFlag()) (window as unknown as { radarKiezSzene?: (n: string) => Promise<void> }).radarKiezSzene = async (n: string) => {
-      manuell = true;
-      await pause(50);
-      const v = besucherAkteure[0], w = besucherAkteure[1];
-      if (n === "brunnen") await brunnenWurf(ich);
-      if (n === "schneeballschlacht" && v) { v.f.pausieren(false); await schneeballschlacht(ich, v); await heimkehren(v); }
-      if (n === "bank") {
-        const gaeste = [v, w].filter(Boolean).map(async (x, i) => { await pause(1200 + i * 1500); x!.f.pausieren(false); await bankSitzen(x!, i + 1, 9000, i === 0); await heimkehren(x!); });
-        await bankSitzen(ich, 0, 12000, false); await Promise.all(gaeste);
-      }
-      if (n === "zeitung") await bankSitzen(ich, 0, 8000, true);
-    };
-
-    // ---------- Eigene Figur ----------
-    const ablauf = async () => {
-      await pause(1200);
-      while (!aus) {
-        if (manuell) { await pause(500); continue; }
-        const g = daten.current.gekauft;
-        const moeglich: (() => Promise<unknown>)[] = [];
-        // Hinter dem Stand verkaufen (Kundschaft vorne vor dem Stand)
-        if (teil("kiez.stand")) moeglich.push(() => mit(["stand"], async () => {
+    /** Hinter dem Stand verkaufen; ein freier Besucher kauft vorne (Sprechblasen liegen über Stand und Kundschaft). */
+    const standVerkauf = async () => {
           // hinter den Stand: hintere (höhere) Bahn – Kopf und Oberkörper zwischen Markise und Theke sichtbar
           await gehe(ich, STAND_X + 34);
           await gehe(ich, STAND_X, 50, "theke");
@@ -354,7 +374,42 @@ export function KiezBuehne({ szene, vorne, onAntippen, gekauft, sport, besucher,
           }
           await gehe(ich, STAND_X + 34, 50, "theke");
           setzen(ich, ich.x, 0, "mitte");
-        }));
+        };
+
+    // Testmodus: einzelne Szenen gezielt auslösen (Geräte-QA), dann ruhen die Zufallsabläufe
+    let manuell = false;
+    if (testFlag()) (window as unknown as { radarKiezSzene?: (n: string) => Promise<void> }).radarKiezSzene = async (n: string) => {
+      manuell = true;
+      await pause(50);
+      const v = besucherAkteure[0], w = besucherAkteure[1];
+      if (n === "brunnen") await brunnenWurf(ich);
+      if (n === "stand") await standVerkauf();
+      if (n === "schneeballschlacht" && v) { v.f.pausieren(false); await schneeballschlacht(ich, v); await heimkehren(v); }
+      if (n === "bank") {
+        const gaeste = [v, w].filter(Boolean).map(async (x, i) => { await pause(1200 + i * 1500); x!.f.pausieren(false); await bankSitzen(x!, i + 1, 9000, i === 0); await heimkehren(x!); });
+        await bankSitzen(ich, 0, 12000, false); await Promise.all(gaeste);
+      }
+      if (n === "zeitung") await bankSitzen(ich, 0, 8000, true);
+      const paar = /^paar-(\d+)$/.exec(n);
+      if (paar && v) {
+        v.f.pausieren(false);
+        const gast = (async () => { await pause(1200); await bankSitzen(v, 1, 9000, false); await heimkehren(v); })();
+        const ichSitzt = bankSitzen(ich, 0, 13000, false);
+        await pause(6500);
+        await bankGeste(v, Number(paar[1]));
+        await Promise.all([ichSitzt, gast]);
+      }
+    };
+
+    // ---------- Eigene Figur ----------
+    const ablauf = async () => {
+      await pause(1200);
+      while (!aus) {
+        if (manuell) { await pause(500); continue; }
+        const g = daten.current.gekauft;
+        const moeglich: (() => Promise<unknown>)[] = [];
+        // Hinter dem Stand verkaufen (Kundschaft vorne vor dem Stand)
+        if (teil("kiez.stand")) moeglich.push(() => mit(["stand"], standVerkauf));
         // Friseur: Tür auf, rein, Haare schneiden (Kopf im Stuhl am Fenster), raus
         if (teil("kiez.friseur")) moeglich.push(() => mit(["friseur"], async () => {
           await hineingehen(ich, 63, "kiez.friseur");

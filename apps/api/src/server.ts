@@ -1,3 +1,4 @@
+import { Freunde } from "./freunde.ts";
 import pg from "pg";
 import { buildApp } from "./app.ts";
 import { DbfClient } from "./dbf.ts";
@@ -35,7 +36,7 @@ const app = buildApp({
 // Konten, Einladungen, Meldungen, Moderation und Zugangsregel (Paket 5)
 const zugang = process.env.ACCESS_MODE === "offen" ? "offen" : "invite";
 await kontoRoutenRegistrieren(app, {
-  konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
+  konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
   zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang, mail: Boolean(smtpOptionen(process.env)) }, "Zugang");

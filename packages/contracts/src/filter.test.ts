@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { filterNormal, textPruefen } from "./filter.ts";
+
+describe("Wortfilter (0039)", () => {
+  it("lässt normale Texte durch", () => {
+    for (const t of ["Baustelle am Halt", "Anzeige zeigt nichts", "Linie 88 fällt aus", "blöde Verspätung", "Mist, wieder voll", "Schwanenteich", "Bass-Konzert", "Spaß", "Mongolei-Reise", "Opfer eines Unfalls", "Spastik"])
+      expect(textPruefen(t), t).toBeNull();
+    expect(textPruefen("Hauptbahnhof Westseite, Gleis 3 gesperrt")).toBeNull();
+    expect(textPruefen("Klassenfahrt, sehr voll")).toBeNull();
+  });
+  it("findet Beleidigungen, auch verschleiert", () => {
+    for (const t of ["Du Arschloch", "F1CK dich", "f.i.c.k", "fiiiick", "Hurens0hn", "So ein Idiot", "scheiss bahn", "Scheiße", "a r s c h l o c h", "w1chser", "Drecks4u"]) expect(textPruefen(t), t).not.toBeNull();
+  });
+  it("findet strafbare Parolen und Drohungen", () => {
+    for (const t of ["Sieg Heil", "heil hitler", "Ausländer raus", "ich bring dich um"]) expect(textPruefen(t), t).not.toBeNull();
+  });
+  it("vereinheitlicht", () => {
+    expect(filterNormal("Größe ÄÖÜ")).toBe(" groesse aeoeue ");
+  });
+});

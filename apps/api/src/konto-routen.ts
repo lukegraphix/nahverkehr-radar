@@ -7,6 +7,7 @@
 import cookie from "@fastify/cookie";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
 import { anmeldeText, type MailSender } from "./mail.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
@@ -14,6 +15,7 @@ import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 import { SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
 import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 import type { Umgebung } from "./umgebung.ts";
+import type { Freunde } from "./freunde.ts";
 
 export interface KontoDeps {
   konten: Konten;
@@ -21,6 +23,7 @@ export interface KontoDeps {
   kontoFahrten?: KontoFahrten;
   kontoSpiel?: KontoSpiel;
   kiezBesuche?: KiezBesuche;
+  freunde?: Freunde;
   umgebung?: Umgebung;
   mail: MailSender | null;
   zugang: "invite" | "offen";
@@ -289,7 +292,8 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     const p = z.object({ fahrtId: z.string().max(128).optional(), haltId: z.string().max(64).optional() }).refine((q) => q.fahrtId || q.haltId).safeParse(req.query);
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "fahrtId oder haltId angeben"));
     reply.header("cache-control", "private, no-store");
-    return { gruppen: await d.meldungen.zusammenfassung(p.data, req.konto?.id ?? null, d.jetzt()), hinweis: "Fahrgastmeldungen, nicht amtlich" };
+    const freundIds = req.konto && d.freunde ? await d.freunde.freundIds(req.konto.id) : [];
+    return { gruppen: await d.meldungen.zusammenfassung(p.data, req.konto?.id ?? null, d.jetzt(), freundIds), hinweis: "Fahrgastmeldungen, nicht amtlich" };
   });
   // Kurzübersicht für Abfahrtslisten und Verbindungen (POST wegen vieler IDs; liest nur)
   app.post("/api/meldungen/uebersicht", async (req, reply) => {
@@ -317,6 +321,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     const p = z.object({ text: z.string().trim().min(2).max(280) }).strict().safeParse(req.body);
     if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Antwort 2–280 Zeichen"));
     if (!antwortBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Antworten – bitte später erneut"));
+    const wort = textPruefen(p.data.text); if (wort) return reply.code(400).send(fehler("ungueltige_anfrage", wort));
     const absender = k.rolle === "betreiber" ? (k.betreiberName || "Verkehrsunternehmen") : "Nahverkehr-Radar (Verwaltung)";
     return (await d.meldungen.antworten(k.id, absender, req.params.id, p.data.text)) ? reply.code(201).send({ ok: true }) : reply.code(404).send(fehler("nicht_gefunden", "Meldung nicht gefunden"));
   });
@@ -334,4 +339,108 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "aktion ausblenden/einblenden"));
     return (await d.meldungen.moderieren(k.id, req.params.id, p.data.aktion, p.data.grund ?? null)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Meldung nicht gefunden"));
   });
+
+  // ---- Freunde, Beziehung, Standort teilen, gemeinsam fahren (0039) ----
+  if (d.freunde) {
+    const fr = d.freunde;
+    const SPITZNAME_F = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u;
+    const codeBegrenzerF = new Begrenzer(10, 60 * 60_000);
+    const einloeseBegrenzer = new Begrenzer(10, 15 * 60_000);
+    const standortBegrenzer = new Begrenzer(12, 60_000);
+    const teilBegrenzer = new Begrenzer(20, 60 * 60_000);
+    const uuid = (x: string) => z.uuid().safeParse(x).success;
+
+    app.get("/api/freunde", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const jetzt = d.jetzt();
+      return { profil: await fr.profil(k.id), freunde: await fr.liste(k.id, jetzt), fahrten: await fr.geteilteFahrten(k.id, jetzt) };
+    });
+    app.put("/api/freunde/profil", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ spitzname: z.string().trim().regex(SPITZNAME_F), figur: z.record(z.string(), z.unknown()).nullable() }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spitzname: 2–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, . _ -"));
+      const g = grundPruefen(p.data.spitzname); if (g) return reply.code(400).send(fehler("ungueltige_anfrage", g));
+      if (p.data.figur && JSON.stringify(p.data.figur).length > 4000) return reply.code(400).send(fehler("ungueltige_anfrage", "Figur zu groß"));
+      await fr.profilSetzen(k.id, p.data.spitzname, p.data.figur);
+      return { ok: true };
+    });
+    app.post("/api/freunde/code", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!codeBegrenzerF.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Codes – bitte später"));
+      const r = await fr.codeErzeugen(k.id, d.jetzt());
+      if (r === "kein_profil") return reply.code(409).send(fehler("ungueltige_anfrage", "Lege zuerst deinen Spitznamen fest."));
+      if (r === "zu_viele") return reply.code(409).send(fehler("ungueltige_anfrage", "Es gibt schon 5 offene Codes – warte, bis einer benutzt oder abgelaufen ist."));
+      return r;
+    });
+    app.post("/api/freunde/einloesen", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ code: z.string().trim().min(6).max(16) }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Code fehlt"));
+      if (!einloeseBegrenzer.erlaubt(k.id) || !einloeseBegrenzer.erlaubt(`ip:${req.ip}`)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Versuche – bitte in 15 Minuten"));
+      const r = await fr.codeEinloesen(k.id, p.data.code, d.jetzt());
+      return r.ok ? r : reply.code(400).send(fehler("ungueltige_anfrage", r.grund));
+    });
+    app.post<{ Params: { id: string } }>("/api/freunde/:id/partner", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund unbekannt"));
+      const r = await fr.partner(k.id, req.params.id);
+      if (r === "nicht_befreundet") return reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
+      if (r === "schon_vergeben") return reply.code(409).send(fehler("ungueltige_anfrage", "Einer von euch hat schon einen Partner eingetragen."));
+      return { zustand: r };
+    });
+    app.delete<{ Params: { id: string } }>("/api/freunde/:id/partner", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund unbekannt"));
+      return (await fr.partnerBeenden(k.id, req.params.id)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
+    });
+    app.delete<{ Params: { id: string } }>("/api/freunde/:id", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund unbekannt"));
+      return (await fr.entfernen(k.id, req.params.id, d.jetzt())) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
+    });
+    app.put<{ Params: { id: string } }>("/api/freunde/:id/standort", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ dauer: z.enum(["aus", "1h", "3h", "heute", "dauerhaft", "bis"]), bis: z.iso.datetime().optional() }).strict().safeParse(req.body);
+      if (!p.success || !uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "dauer: aus, 1h, 3h, heute, dauerhaft oder bis"));
+      const jetzt = d.jetzt();
+      const abend = new Date(jetzt); abend.setHours(23, 59, 0, 0);
+      const bisWert = p.data.dauer === "bis" && p.data.bis ? new Date(Math.min(Date.parse(p.data.bis), jetzt.getTime() + 24 * 3_600_000)) : null;
+      const bis = p.data.dauer === "aus" ? null : p.data.dauer === "dauerhaft" ? "dauerhaft" as const
+        : p.data.dauer === "1h" ? new Date(jetzt.getTime() + 3_600_000) : p.data.dauer === "3h" ? new Date(jetzt.getTime() + 3 * 3_600_000)
+        : p.data.dauer === "heute" ? abend : bisWert;
+      if (p.data.dauer === "bis" && (!bisWert || bisWert.getTime() <= jetzt.getTime())) return reply.code(400).send(fehler("ungueltige_anfrage", "Ende liegt in der Vergangenheit"));
+      return (await fr.standortFreigabe(k.id, req.params.id, bis, jetzt)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
+    });
+    app.post("/api/freunde/standort", { logLevel: "warn" }, async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ lat: z.number().min(47).max(55.2), lon: z.number().min(5.5).max(15.5), genauigkeitM: z.number().min(0).max(5000) }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Position ungültig"));
+      if (!standortBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu häufig"));
+      return { geteilt: await fr.standortMelden(k.id, p.data, d.jetzt()) };
+    });
+    app.delete("/api/freunde/standort", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      await fr.standortLoeschen(k.id);
+      return { ok: true };
+    });
+    app.post<{ Params: { id: string } }>("/api/freunde/:id/fahrt", { bodyLimit: 128 * 1024 }, async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ reise: z.record(z.string(), z.unknown()), ende: z.iso.datetime() }).strict().safeParse(req.body);
+      if (!p.success || !uuid(req.params.id) || JSON.stringify(p.data.reise).length > 96 * 1024) return reply.code(400).send(fehler("ungueltige_anfrage", "Verbindung ungültig"));
+      if (!teilBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele geteilte Fahrten – bitte später"));
+      const jetzt = d.jetzt();
+      const ende = new Date(p.data.ende);
+      if (ende.getTime() < jetzt.getTime() || ende.getTime() > jetzt.getTime() + 7 * 86_400_000) return reply.code(400).send(fehler("ungueltige_anfrage", "Die Fahrt ist schon vorbei oder zu weit in der Zukunft"));
+      const r = await fr.fahrtTeilen(k.id, req.params.id, p.data.reise, ende, jetzt);
+      if (r === "nicht_befreundet") return reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
+      if (r === "zu_viele") return reply.code(409).send(fehler("ungueltige_anfrage", "Zu viele offene geteilte Fahrten"));
+      return reply.code(201).send({ id: r });
+    });
+    app.post<{ Params: { id: string } }>("/api/freunde/fahrten/:id", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ annehmen: z.boolean() }).strict().safeParse(req.body);
+      if (!p.success || !uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "annehmen: true/false"));
+      return (await fr.fahrtAntwort(k.id, req.params.id, p.data.annehmen)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Fahrt unbekannt"));
+    });
+  }
 }

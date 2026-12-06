@@ -2,6 +2,8 @@
  * „Mein Radar“ (0022): eigene Figur (lebendig), Funken, Serie, Wochenziele, Stempelheft – und der Figuren-Editor.
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
+import { textPruefen } from "@radar/contracts";
+import { FreundeAnsicht } from "./FreundeAnsicht.tsx";
 import { useRadarHinweise } from "./hinweise.ts";
 import { useEffect, useRef, useState } from "react";
 import { AKZENT, ANSTECKER, BART, figurErzeugen, figurSvg, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
@@ -125,13 +127,14 @@ function Inventar() {
 function Spitzname() {
   const a = useAussehen();
   const [text, setText] = useState(a.spitzname ?? "");
-  const ok = !text.trim() || SPITZNAME.test(text.trim());
+  const wort = textPruefen(text);
+  const ok = !text.trim() || (SPITZNAME.test(text.trim()) && !wort);
   return (
     <div className="ed-zeile">
       <label className="ed-label" htmlFor="ed-spitzname">Spitzname</label>
       <input id="ed-spitzname" className="ed-text" value={text} maxLength={20} autoComplete="nickname" placeholder="z. B. Tram-Fan"
-        onChange={(e) => { setText(e.target.value); if (SPITZNAME.test(e.target.value.trim())) aussehenSetzen({ spitzname: e.target.value.trim() }); else if (!e.target.value.trim()) aussehenSetzen({ spitzname: "" }); }} />
-      <span className={`klein${ok ? "" : " warn"}`}>{ok ? "Sichtbar für andere, wenn du später deinen Kiez für Besuche öffnest. Bitte nicht deinen echten Namen." : "2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, . - _"}</span>
+        onChange={(e) => { setText(e.target.value); if (SPITZNAME.test(e.target.value.trim()) && !textPruefen(e.target.value)) aussehenSetzen({ spitzname: e.target.value.trim() }); else if (!e.target.value.trim()) aussehenSetzen({ spitzname: "" }); }} />
+      <span className={`klein${ok ? "" : " warn"}`}>{ok ? "Sichtbar für Freunde und Kiez-Besucher. Bitte nicht deinen echten Namen." : wort ?? "2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, . - _"}</span>
     </div>
   );
 }
@@ -225,13 +228,15 @@ export function KopfBild({ groesse = 26 }: { groesse?: number }) {
   return <span className="kopf-bild-rahmen" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-export function ProfilAnsicht({ kiezAuf = false }: { kiezAuf?: boolean }) {
+export function ProfilAnsicht({ kiezAuf = false, freundeAuf = false }: { kiezAuf?: boolean; freundeAuf?: boolean }) {
   const sp = useSpiel();
   const [editor, setEditor] = useState(false);
   const [kiez, setKiez] = useState(kiezAuf);
+  const [freunde, setFreunde] = useState(freundeAuf);
   const hinweise = useRadarHinweise();
   if (editor) return <Editor onFertig={() => setEditor(false)} />;
   if (kiez) return <KiezAnsicht onZurueck={() => setKiez(false)} />;
+  if (freunde) return <FreundeAnsicht onZurueck={() => setFreunde(false)} onFigur={() => { setFreunde(false); setEditor(true); }} />;
   const kw = isoWoche(new Date());
   const heute = tagKey(new Date());
   const tagZaehler = sp.tag?.datum === heute ? sp.tag.zaehler : {};
@@ -251,6 +256,7 @@ export function ProfilAnsicht({ kiezAuf = false }: { kiezAuf?: boolean }) {
           <span className="pr-knoepfe">
             <button className="knopf" onClick={() => setEditor(true)}><UiSymbol name="person" groesse={18} /> Figur gestalten</button>
             <button className="knopf" onClick={() => setKiez(true)}>🏠 Mein Kiez</button>
+            <button className="knopf" onClick={() => setFreunde(true)}>👥 Freunde</button>
           </span>
         </div>
       </div>

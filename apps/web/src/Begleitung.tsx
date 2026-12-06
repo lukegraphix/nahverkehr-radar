@@ -2,6 +2,8 @@
  * Reisebegleitung im Vordergrund (Paket 4): Phase, nächste Aktion, Losgehzeit, Richtungsprüfung und Push.
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
+import { fahrtMitFreund, standortFreigeben } from "./api.ts";
+import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
@@ -46,9 +48,27 @@ const PHASE_TEXT = { fussweg: "Fußweg zum Einstieg", warten: "Warten am Halt", 
 
 export interface LiveMeldung { schritt: LiveSchritt | null; erinnerungUm: string | null; erinnerungStatus: string | null }
 
+/** Was die Karte zeigt (0039): echte Messung (Genauigkeitskreis), Figur-Position (im Fahrzeug auf die Linie gezogen) und Gehziel. */
+export interface KartenPosition { lat: number; lon: number; genauigkeitM: number; anzeige: { lat: number; lon: number }; imFahrzeug: boolean; gehZiel: { lat: number; lon: number; name: string } | null }
+/** Nächster Punkt auf einer Linie (für die Anzeige im Fahrzeug). */
+function aufLinie(linie: LonLat[], p: LonLat): { punkt: LonLat; abstandM: number } {
+  let best = { punkt: p, abstandM: Infinity };
+  for (let i = 0; i < linie.length - 1; i++) {
+    const a = linie[i]!, b = linie[i + 1]!;
+    const k = Math.cos(a[1] * (Math.PI / 180));
+    const bx = (b[0] - a[0]) * 111_320 * k, by = (b[1] - a[1]) * 110_540;
+    const px = (p[0] - a[0]) * 111_320 * k, py = (p[1] - a[1]) * 110_540;
+    const l2 = bx * bx + by * by;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, (px * bx + py * by) / l2)) : 0;
+    const d = Math.hypot(px - t * bx, py - t * by);
+    if (d < best.abstandM) best = { punkt: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], abstandM: d };
+  }
+  return best;
+}
+
 export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive, onFigur }: {
   reise: Reise; onBeenden: () => void; onAlternative: (von: { lat: number; lon: number }) => void;
-  onPosition?: (p: { lat: number; lon: number; genauigkeitM: number } | null) => void;
+  onPosition?: (p: KartenPosition | null) => void;
   onLive?: (l: LiveMeldung) => void;
   /** Zustand der Positionsfigur auf der Karte (0022). */
   onFigur?: (z: { zustand: Zustand; farbe?: string }) => void;
@@ -162,7 +182,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   }, [reise.id, wach]);
 
   // Eigene Position nur lokal auf der Karte zeichnen
-  useEffect(() => { const m = messungen.at(-1); onPosition?.(m ? { lat: m.lat, lon: m.lon, genauigkeitM: m.genauigkeitM } : null); }, [messungen]);
+
   useEffect(() => () => onPosition?.(null), []);
 
   const amEinstieg = useMemo(() => {
@@ -185,11 +205,33 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
 
   // ---------- Gamification G1 (0022) ----------
   const aktFahrt = reise.abschnitte[index]?.art === "fahrt" ? (reise.abschnitte[index] as Fahrt) : null;
+  // Wo bin ich wirklich? (0039) Laut Fahrplan „in der Bahn“, aber weit weg von ihrer Strecke -> noch zu Fuß unterwegs.
+  const fahrtLinie = useMemo((): LonLat[] => {
+    if (!aktFahrt) return [];
+    const l = aktFahrt.verlauf.polyline ? dekodiere(aktFahrt.verlauf.polyline, aktFahrt.verlauf.praezision) : [];
+    // ohne gerouteten Verlauf: Halte als Ersatzlinie
+    return l.length > 1 ? l : [[aktFahrt.einstieg.lon, aktFahrt.einstieg.lat], ...aktFahrt.zwischenhalte.map((z) => [z.lon, z.lat] as LonLat), [aktFahrt.ausstieg.lon, aktFahrt.ausstieg.lat]];
+  }, [aktFahrt]);
+  const letzteM = messungen.at(-1);
+  const aufStrecke = letzteM && fahrtLinie.length > 1 ? aufLinie(fahrtLinie, [letzteM.lon, letzteM.lat]) : null;
+  const nichtImFahrzeug = phase === "fahrt" && Boolean(aufStrecke && letzteM && letzteM.genauigkeitM < 150 && aufStrecke.abstandM > 250);
+  const imFahrzeug = phase === "fahrt" && !nichtImFahrzeug;
   // Figur folgt der Phase: laufen, warten (Bank), fahrt (Fenster in Linienfarbe), ankunft (jubelt)
   useEffect(() => {
-    const z: Zustand = phase === "fahrt" ? "fahrt" : phase === "warten" ? "warten" : phase === "beendet" ? "ankunft" : "laufen";
+    const z: Zustand = imFahrzeug ? "fahrt" : nichtImFahrzeug ? "laufen" : phase === "warten" ? "warten" : phase === "beendet" ? "ankunft" : "laufen";
     onFigur?.({ zustand: z, farbe: aktFahrt ? VM_FARBE[aktFahrt.verkehrsmittel] : undefined });
-  }, [phase, index]);
+  }, [phase, index, imFahrzeug, nichtImFahrzeug]);
+  // Karte: Messung, Anzeige (im Fahrzeug auf der Linie) und Gehziel (nächster Einstieg, solange man hinläuft)
+  useEffect(() => {
+    if (!letzteM) { onPosition?.(null); return; }
+    const naechsteFahrt = (phase === "fahrt" ? aktFahrt : (reise.abschnitte.slice(index).find((a) => a.art === "fahrt") as Fahrt | undefined)) ?? null;
+    const zuFuss = phase === "fussweg" || phase === "warten" || phase === "umstieg" || nichtImFahrzeug;
+    const ziel = zuFuss && naechsteFahrt ? naechsteFahrt.einstieg : null;
+    const nahAmZiel = ziel ? Math.hypot((letzteM.lon - ziel.lon) * 69_800, (letzteM.lat - ziel.lat) * 110_540) < 25 : true;
+    const anzeige = imFahrzeug && aufStrecke && aufStrecke.abstandM <= 250 ? { lon: aufStrecke.punkt[0], lat: aufStrecke.punkt[1] } : { lat: letzteM.lat, lon: letzteM.lon };
+    onPosition?.({ lat: letzteM.lat, lon: letzteM.lon, genauigkeitM: letzteM.genauigkeitM, anzeige, imFahrzeug,
+      gehZiel: ziel && !nahAmZiel ? { lat: ziel.lat, lon: ziel.lon, name: ziel.name } : null });
+  }, [letzteM, phase, index, imFahrzeug, nichtImFahrzeug]);
   useEffect(() => () => { onFigur?.({ zustand: "frei" }); simulationStoppen(); }, []);
   // Angekommen: Simulation endet, Begleitung schließt sich nach 2 Minuten von selbst (0037)
   const [autoEnde, setAutoEnde] = useState<number | null>(null);
@@ -512,6 +554,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
           haltIndex: phase === "fahrt" ? 1 : 0,
         }} />
       )}
+      {phase !== "beendet" && <MitFreundFahren reise={reise} />}
 
       <div className="gps-zeile klein">
         <VmSymbol vm="fuss" groesse={16} />
@@ -522,6 +565,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         <button className="link" onClick={() => setPausiert(!pausiert)}>{pausiert ? "Standort fortsetzen" : "Pausieren"}</button>
       </div>
       {kursDetail?.grund && kurs !== "abweichung" && <p className="klein">{kursDetail.grund}</p>}
+      {nichtImFahrzeug && aktFahrt && aufStrecke && <p className="klein hinweis" role="status">Laut Plan sitzt du schon in der {aktFahrt.linie} – dein Standort ist aber {aufStrecke.abstandM >= 1000 ? `${(aufStrecke.abstandM / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(aufStrecke.abstandM / 10) * 10} m`} von ihrer Strecke entfernt. Die Figur läuft, bis du einsteigst.</p>}
 
       <div className="filter">
         <label>Zugangspuffer<select value={zugangMin} onChange={(e) => setZugangMin(Number(e.target.value))}>{[0, 1, 2, 3, 5].map((v) => <option key={v} value={v}>{v} min</option>)}</select></label>
@@ -556,5 +600,38 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       </div>
       <p className="klein">Planzeiten; der Server kann einen geänderten Aufenthaltsort bei gesperrtem Gerät nicht berücksichtigen.</p>
     </section>
+  );
+}
+
+/** Gemeinsam fahren (0039): Verbindung an Freunde schicken, auf Wunsch Standort bis Fahrtende teilen. */
+function MitFreundFahren({ reise }: { reise: Reise }) {
+  const fr = useFreunde();
+  const [offen, setOffen] = useState(false);
+  const [teilen, setTeilen] = useState(true);
+  const [meldung, setMeldung] = useState<string | null>(null);
+  if (!fr.freunde.length) return null;
+  return (
+    <div className="mit-freund">
+      {!offen ? <button className="knopf" onClick={() => { setOffen(true); setMeldung(null); }}>👥 Mit Freund fahren</button> : (
+        <div className="mf-wahl" role="group" aria-label="Mit Freund fahren">
+          <span className="klein">Wen lädst du zu dieser Fahrt ein? Er bekommt sie in „Mein Radar → Freunde“ und kann sie selbst begleiten.</span>
+          <label className="klein mf-teilen"><input type="checkbox" checked={teilen} onChange={(e) => setTeilen(e.target.checked)} /> Meinen Standort bis Fahrtende ({uhrzeit(reise.ende)}) teilen – sichtbar, wenn er auch teilt</label>
+          <span className="mf-knoepfe">
+            {fr.freunde.map((f) => (
+              <button key={f.id} className="knopf" onClick={async () => {
+                try {
+                  await fahrtMitFreund(f.id, reise, reise.ende);
+                  if (teilen) await standortFreigeben(f.id, "bis", reise.ende);
+                  setMeldung(`Einladung an ${f.spitzname} geschickt${teilen ? " – dein Standort ist bis Fahrtende freigegeben" : ""}.`);
+                  setOffen(false); void freundeAktualisieren();
+                } catch (e) { setMeldung((e as Error).message); }
+              }}>{f.beziehung === "partner" ? "❤️ " : ""}{f.spitzname}</button>
+            ))}
+            <button className="knopf" onClick={() => setOffen(false)}>Abbrechen</button>
+          </span>
+        </div>
+      )}
+      {meldung && <p className="klein" role="status">{meldung}</p>}
+    </div>
   );
 }

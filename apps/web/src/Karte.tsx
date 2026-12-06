@@ -11,7 +11,7 @@ import { kartenstil } from "./kartenstil.ts";
 import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
-import { figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
+import { bereinigen, figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
 import { heimatListe, kiezAmHeimatOeffnen, useHeimat } from "./heimat.ts";
 
 /** Gebiet des Deutschland-Fahrplans (wie die API-Prüfung); die Karte lässt etwas Rand zum Umsehen. */
@@ -35,11 +35,14 @@ interface Props {
   onFahrt: (id: string) => void;
   onFahrzeugStatus?: (s: { anzahl: number; hinweis: string | null }) => void;
   /** Nur lokal gezeichnet (Begleitung), wird nie übertragen. */
-  eigenePosition?: { lat: number; lon: number; genauigkeitM: number } | null;
+  /** Begleitung (0039): Messung für den Genauigkeitskreis; anzeige = Figur (im Fahrzeug auf der Linie); gehZiel = gestrichelte Gehlinie. */
+  eigenePosition?: { lat: number; lon: number; genauigkeitM: number; anzeige?: { lat: number; lon: number }; imFahrzeug?: boolean; gehZiel?: { lat: number; lon: number; name: string } | null } | null;
   /** Kamera-Befehl der Kartenknöpfe; n zählt hoch, damit derselbe Befehl erneut ausgelöst werden kann. */
   kamera?: { art: "strecke" | "ich"; n: number } | null;
   /** Zustand der eigenen Figur in der Begleitung (laufen/warten/fahrt/ankunft) und Fahrzeugfarbe (0022). */
   ichZustand?: { zustand: Zustand; farbe?: string } | null;
+  /** Freunde mit beidseitiger Standortfreigabe (0039) */
+  freunde?: { id: string; spitzname: string; figur: unknown; lat: number; lon: number; partner: boolean }[];
   /** Zählt jedes Tippen auf „Standort“: Karte zentriert den Suchpunkt immer, auch an gleicher Stelle (0022). */
   zentrieren?: number;
   /** Haltestelle/Bereich aus einer Liste zeigen (kartenfokus.ts). */
@@ -71,7 +74,8 @@ function zoomAnker(m: MlMap): [number, number] {
 function kartenRand(): { top: number; bottom: number; left: number; right: number } {
   const r = { top: 40, bottom: 40, left: 40, right: 40 };
   const oben = document.querySelector(".oben")?.getBoundingClientRect();
-  if (oben && oben.height > 0 && innerWidth < 768) r.top = Math.max(40, oben.bottom + 12);
+  // Suchleiste, Chips und Live-Leiste liegen über der Karte – auch auf Tablet/Desktop freihalten (0039)
+  if (oben && oben.height > 0) r.top = Math.max(40, Math.min(innerHeight * 0.45, oben.bottom + 12));
   const panel = document.querySelector(".panel")?.getBoundingClientRect();
   if (!panel || panel.height === 0) return r;
   if (innerWidth < 768) r.bottom = Math.max(40, innerHeight - panel.top + 16);
@@ -159,13 +163,15 @@ export function Karte(p: Props) {
     }, true);
     m.on("load", async () => {
       await bilderLaden(m);
-      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "reisezwischen", "ueberwege"]) m.addSource(q, { type: "geojson", data: LEER });
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "reisezwischen", "ueberwege", "gehlinie"]) m.addSource(q, { type: "geojson", data: LEER });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
       m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
       m.addLayer({ id: "reise-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({ id: "reise", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fahrt"], paint: { "line-color": ["get", "farbe"], "line-width": 5.5 } });
       m.addLayer({ id: "reise-fuss-hg", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.9 } });
+      m.addLayer({ id: "gehlinie-hg", type: "line", source: "gehlinie", layout: { "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.85 } });
+      m.addLayer({ id: "gehlinie", type: "line", source: "gehlinie", layout: { "line-cap": "round" }, paint: { "line-color": "#2563eb", "line-width": 4, "line-dasharray": [1.2, 1.6] } });
       m.addLayer({ id: "reise-fuss", type: "line", source: "reise", layout: { "line-cap": "round", "line-join": "round" }, filter: ["==", ["get", "art"], "fuss"], paint: { "line-color": "#2563eb", "line-width": 5, "line-dasharray": [0.01, 1.8] } });
       m.addLayer({ id: "fahrt-hg", type: "line", source: "fahrt", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9 } });
       m.addLayer({
@@ -336,14 +342,50 @@ export function Karte(p: Props) {
     const e = p.eigenePosition;
     if (!e) { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); ichMarker.current = null; return; }
     if (!m) return;
+    const a = e.anzeige ?? e;
     if (!ichMarker.current) {
       const f = figurErzeugen("mensch", "Deine Position");
-      ichMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([e.lon, e.lat]).addTo(m), f };
+      ichMarker.current = { m: new Marker({ element: f.el, anchor: "bottom" }).setLngLat([a.lon, a.lat]).addTo(m), f };
       if (rueck.current.ichZustand) f.zustand(rueck.current.ichZustand.zustand, rueck.current.ichZustand.farbe);
-    } else ichMarker.current.m.setLngLat([e.lon, e.lat]);
-  }, [p.eigenePosition?.lat, p.eigenePosition?.lon]);
+    } else ichMarker.current.m.setLngLat([a.lon, a.lat]);
+    // Im Fahrzeug sitzt das Fahrzeug mittig AUF der Linie (wie die anderen Fahrzeuge), zu Fuß stehen die Füße am Punkt
+    const fz = ichMarker.current.f.el.querySelector<SVGElement>(".f-fahrzeug-svg");
+    const h = e.imFahrzeug && fz ? fz.getBoundingClientRect().height : 0;
+    ichMarker.current.m.setOffset([0, e.imFahrzeug ? Math.round((h || 40) / 2) : 0]);
+  }, [p.eigenePosition?.anzeige?.lat, p.eigenePosition?.anzeige?.lon, p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.imFahrzeug, p.ichZustand?.zustand]);
+  // Gestrichelte Gehlinie vom Standort zum nächsten Einstieg (0039)
+  useEffect(() => {
+    const m = karte.current; if (!m) return;
+    wennBereit(() => {
+      const e = rueck.current.eigenePosition;
+      const z = e?.gehZiel;
+      (m.getSource("gehlinie") as GeoJSONSource | undefined)?.setData(e && z ? { type: "Feature", properties: { name: z.name }, geometry: { type: "LineString", coordinates: [[e.lon, e.lat], [z.lon, z.lat]] } } : LEER);
+    });
+  }, [p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.gehZiel?.lat, p.eigenePosition?.gehZiel?.lon]);
   useEffect(() => { if (p.ichZustand) ichMarker.current?.f.zustand(p.ichZustand.zustand, p.ichZustand.farbe); }, [p.ichZustand?.zustand, p.ichZustand?.farbe]);
   useEffect(() => () => { ichMarker.current?.f.stoppen(); ichMarker.current?.m.remove(); }, []);
+
+  // Freunde auf der Karte (0039): ihre Figur mit Spitzname – nur bei beidseitiger Freigabe vom Server geliefert
+  const freundMarker = useRef(new Map<string, { m: Marker; f: FigurSteuerung; el: HTMLDivElement }>());
+  const freundSchluessel = (p.freunde ?? []).map((f) => `${f.id}@${f.lat.toFixed(5)},${f.lon.toFixed(5)}`).join("|");
+  useEffect(() => {
+    const m = karte.current; if (!m) return;
+    const da = new Set<string>();
+    for (const f of p.freunde ?? []) {
+      da.add(f.id);
+      const alt = freundMarker.current.get(f.id);
+      if (alt) { alt.m.setLngLat([f.lon, f.lat]); continue; }
+      const fig = figurErzeugen("mensch", `${f.spitzname} (Freund)`, { aussehen: bereinigen(f.figur), zuhause: () => [] });
+      fig.pausieren(true);
+      const el = document.createElement("div");
+      el.className = `freund-marker${f.partner ? " partner" : ""}`;
+      el.appendChild(fig.el);
+      const name = document.createElement("span"); name.className = "fm-name"; name.textContent = `${f.partner ? "❤️ " : ""}${f.spitzname}`; el.appendChild(name);
+      freundMarker.current.set(f.id, { m: new Marker({ element: el, anchor: "bottom" }).setLngLat([f.lon, f.lat]).addTo(m), f: fig, el });
+    }
+    for (const [id, x] of freundMarker.current) if (!da.has(id)) { x.f.stoppen(); x.m.remove(); freundMarker.current.delete(id); }
+  }, [freundSchluessel]);
+  useEffect(() => () => { for (const x of freundMarker.current.values()) { x.f.stoppen(); x.m.remove(); } freundMarker.current.clear(); }, []);
 
   // Heimathalte (0023): kleines Haus, nur auf diesem Gerät; Tipp zeigt den Namen
   const heimat = useHeimat();
@@ -454,6 +496,9 @@ export function Karte(p: Props) {
         properties: { art: u.art, empfohlen: empfohlen.has(`${u.lat},${u.lon}`) ? 1 : 0 },
       })));
       (m.getSource("ueberwege") as GeoJSONSource).setData({ type: "FeatureCollection", features: uw });
+      // Eigene Position mit einpassen (Begleitung: man sieht sich und den Weg zum Einstieg)
+      const eig = rueck.current.eigenePosition;
+      if (eig) b.extend([eig.lon, eig.lat]);
       if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 500, maxZoom: 16 });
     });
   }, [p.reise]);

@@ -901,7 +901,8 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
   background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 24'><g fill='none' stroke='%231f2937' stroke-width='2.4'><circle cx='12' cy='14' r='8'/><circle cx='48' cy='14' r='8'/></g><path d='M12 14 L24 3 L40 3 L48 14 M24 3 L30 14 L12 14' fill='none' stroke='%232563eb' stroke-width='2.6' stroke-linejoin='round'/></svg>") center / contain no-repeat; }
 
 .kb-name { position: absolute; bottom: calc(var(--s, 1.25) * 60px); transform: none; font-size: 0.62rem; font-weight: 700; background: rgb(255 255 255 / 0.85); color: #1f2937; padding: 0 0.3rem; border-radius: 6px; white-space: nowrap; }
-.kiez-blase { position: absolute; bottom: calc(var(--s, 1.25) * 76px); left: 50%; transform: translateX(-50%); background: #fff; color: #1f2937; border: 1.5px solid #1f2937; border-radius: 10px; padding: 0.05rem 0.4rem; font-size: 0.8rem; white-space: nowrap; animation: funken-ein 0.25s ease-out; }
+.kiez-blase { position: absolute; bottom: calc(var(--s, 1.25) * 76px); left: 50%; transform: translateX(-50%); background: #fff; color: #1f2937; border: 1.5px solid #1f2937; border-radius: 10px; padding: 0.05rem 0.4rem; font-size: 0.8rem; white-space: nowrap; animation: blase-ein 0.25s ease-out; }
+@keyframes blase-ein { from { transform: translate(-50%, 6px) scale(0.9); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 .kiez-szene .kz-teil { transition: opacity 0.45s; }
 .kiez-szene .kz-teil.kz-weg { opacity: 0; }
 /* Bahnhofsdackel (0030): steht normal, alle 9 s Kunststück auf den Hinterpfoten mit Jonglieren */
@@ -1081,3 +1082,48 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-zeitung.umblaettern { transform: translateX(-50%) rotate(5deg) scaleX(-1); }
 .kiez-szene .kz-teil.e-glitzer ellipse { animation: glitzer 1.2s ease-out; }
 @keyframes glitzer { 30% { fill: #bae6fd; filter: drop-shadow(0 0 4px #fde68a); } }
+
+/* Begleitung: „Figur folgen“ sieht anders aus als „Mein Standort“ unten rechts (0039) */
+.karten-knoepfe .knopf-folgen { position: relative; box-shadow: var(--schatten), inset 0 0 0 3px #16a34a; }
+.karten-knoepfe .knopf-folgen.aktiv { background: #16a34a; }
+.knopf-folgen .kf-pfeil { position: absolute; right: 3px; bottom: 2px; font-size: 11px; color: #16a34a; transform: rotate(-45deg); }
+.knopf-folgen.aktiv .kf-pfeil { color: #fff; }
+
+/* Kiez (0039): Sprechblasen über allem, Gesten auf der Bank */
+.kiez-blase-oben { z-index: 30; margin-left: 0; transform: translateX(-50%); }
+.kiez-geste { position: absolute; z-index: 30; transform: translateX(-50%); font-size: clamp(18px, 4.5vw, 30px); line-height: 1; pointer-events: none; animation: geste 2.2s ease-out forwards; }
+@keyframes geste { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.4); } 18% { opacity: 1; transform: translate(-50%, -4px) scale(1.15); } 70% { opacity: 1; transform: translate(-50%, -22px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -38px) scale(.9); } }
+.kiez-akteur .figur { transition: transform .45s ease; }
+.kiez-akteur.lehnt-rechts .figur { transform: translateX(calc(4px * var(--s, 1.25))) rotate(7deg); transform-origin: 50% 90%; }
+.kiez-akteur.lehnt-links .figur { transform: translateX(calc(-4px * var(--s, 1.25))) rotate(-7deg); transform-origin: 50% 90%; }
+@media (prefers-reduced-motion: reduce) { .kiez-geste { animation-duration: .01s; } }
+
+/* Freunde (0039) */
+.freunde .fr-karte { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.4rem 0.7rem; align-items: center; padding: 0.7rem; border-radius: 14px; background: var(--hg2); margin: 0.4rem 0; }
+.freunde .fr-karte.partner { box-shadow: inset 4px 0 0 #e11d48; }
+.freunde .fr-anfrage { box-shadow: inset 4px 0 0 #e11d48; background: color-mix(in srgb, #e11d48 10%, var(--hg2)); }
+.freunde .fr-knoepfe { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.freunde .fr-text { display: grid; gap: 0.15rem; }
+.freunde .fr-kopf { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--akzent) 12%, var(--hg)); display: grid; place-items: center; }
+.freunde .fr-symbol { font-size: 1.6rem; }
+.fr-liste { list-style: none; padding: 0; margin: 0; }
+.fr-marke { font-size: 0.72rem; font-weight: 700; padding: 0.05rem 0.45rem; border-radius: 999px; background: color-mix(in srgb, var(--akzent) 15%, transparent); color: var(--akzent); }
+.fr-marke.partner { background: color-mix(in srgb, #e11d48 15%, transparent); color: #e11d48; }
+.fr-hinzu { display: grid; gap: 0.7rem; }
+.fr-feld { display: grid; gap: 0.35rem; padding: 0.7rem; border-radius: 14px; background: var(--hg2); }
+.fr-zeile { display: flex; gap: 0.4rem; }
+.fr-zeile input { flex: 1; min-width: 0; font: 700 1.05rem/1.2 ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; padding: 0.5rem 0.6rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); }
+.fr-code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.fr-code strong { font: 800 1.5rem/1 ui-monospace, monospace; letter-spacing: 0.15em; }
+.fr-teilen { display: inline-grid; gap: 0.1rem; }
+.fr-gut { color: #16a34a; }
+.freund-marker { display: grid; justify-items: center; pointer-events: auto; }
+.freund-marker .fm-name { margin-top: -2px; padding: 0 0.4rem; border-radius: 8px; background: #fff; color: #1f2937; font: 700 11px/1.5 system-ui, sans-serif; box-shadow: 0 1px 3px rgb(0 0 0 / .3); white-space: nowrap; }
+.freund-marker.partner .fm-name { background: #ffe4e6; color: #9f1239; }
+.chip-teilen { background: color-mix(in srgb, #e11d48 16%, var(--hg)); color: var(--text); }
+.mk-kommentar { display: grid; gap: 0.1rem; margin-top: 0.35rem; padding: 0.4rem 0.6rem; border-radius: 10px; background: color-mix(in srgb, var(--akzent) 8%, var(--hg)); font-size: 0.88rem; }
+.mit-freund { margin: 0.5rem 0; }
+.mf-wahl { display: grid; gap: 0.45rem; padding: 0.7rem; border-radius: 14px; background: var(--hg2); }
+.mf-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.mf-teilen { display: flex; gap: 0.4rem; align-items: center; }
+.fr-knoepfe .primaer, .fr-zeile .primaer { width: auto; padding: 0.55rem 1rem; }

@@ -1,0 +1,194 @@
+/**
+ * Freunde, Beziehungsstatus, Standort teilen und gemeinsam fahren (0039).
+ * - Hinzufügen nur per Einmal-Code (8 Zeichen, 24 h, gehasht) – keine Suche nach Namen oder E-Mail.
+ * - Partner: eine Seite schlägt vor, die andere bestätigt; höchstens ein Partner je Konto.
+ * - Standort: jede Seite gibt frei (Ende oder bis auf Widerruf). Sichtbar nur, wenn BEIDE teilen.
+ *   Gespeichert wird nur die letzte Position; älter als 15 min oder ohne beidseitige Freigabe wird sie gelöscht.
+ * - Gemeinsam fahren: Verbindung an einen Freund schicken; er kann sie übernehmen und selbst begleiten.
+ */
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import type pg from "pg";
+
+export const FREUNDE_GRENZEN = { maxFreunde: 50, maxCodes: 5, codeStunden: 24, positionMin: 15, maxOffeneFahrten: 20 } as const;
+const ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne 0/O/1/I
+const h = (s: string) => createHash("sha256").update(`freund|${s}`).digest("hex");
+/** „bis auf Widerruf“ als ferner Zeitpunkt (statt infinity, das der Treiber nicht als Datum liefert). */
+const DAUERHAFT = new Date("9999-01-01T00:00:00Z");
+const paar = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
+
+export interface FreundEintrag {
+  id: string; spitzname: string; figur: unknown | null; seit: string;
+  beziehung: "freunde" | "partner"; partnerAnfrage: "ich" | "freund" | null;
+  ichTeileBis: string | null; freundTeiltBis: string | null;
+  /** nur wenn beide teilen und die Position frisch ist */
+  standort: { lat: number; lon: number; genauigkeitM: number; um: string } | null;
+}
+
+export class Freunde {
+  constructor(private db: pg.Pool) {}
+
+  async profilSetzen(kontoId: string, spitzname: string, figur: unknown | null): Promise<void> {
+    await this.db.query(
+      `INSERT INTO konto_profil (konto_id, spitzname, figur) VALUES ($1, $2, $3)
+       ON CONFLICT (konto_id) DO UPDATE SET spitzname = EXCLUDED.spitzname, figur = EXCLUDED.figur, geaendert = now()`,
+      [kontoId, spitzname, figur === null ? null : JSON.stringify(figur)]);
+  }
+  async profil(kontoId: string): Promise<{ spitzname: string; figur: unknown | null } | null> {
+    const r = await this.db.query<{ spitzname: string; figur: unknown }>("SELECT spitzname, figur FROM konto_profil WHERE konto_id = $1", [kontoId]);
+    return r.rows[0] ?? null;
+  }
+
+  /** Neuer Einmal-Code (höchstens 5 gleichzeitig gültige). */
+  async codeErzeugen(kontoId: string, jetzt: Date): Promise<{ code: string; ablauf: string } | "kein_profil" | "zu_viele"> {
+    if (!(await this.profil(kontoId))) return "kein_profil";
+    await this.db.query("DELETE FROM freund_code WHERE ablauf < $1", [jetzt]);
+    const n = (await this.db.query<{ n: number }>("SELECT count(*)::int n FROM freund_code WHERE konto_id = $1", [kontoId])).rows[0]!.n;
+    if (n >= FREUNDE_GRENZEN.maxCodes) return "zu_viele";
+    const code = Array.from({ length: 8 }, () => ZEICHEN[randomInt(ZEICHEN.length)]).join("");
+    const ablauf = new Date(jetzt.getTime() + FREUNDE_GRENZEN.codeStunden * 3_600_000);
+    await this.db.query("INSERT INTO freund_code (code_hash, konto_id, ablauf) VALUES ($1, $2, $3)", [h(code), kontoId, ablauf]);
+    return { code, ablauf: ablauf.toISOString() };
+  }
+
+  /** Code einlösen: beide sind danach befreundet, der Code ist verbraucht. */
+  async codeEinloesen(kontoId: string, code: string, jetzt: Date): Promise<{ ok: true; spitzname: string } | { ok: false; grund: string }> {
+    const norm = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!(await this.profil(kontoId))) return { ok: false, grund: "Lege zuerst deinen Spitznamen fest (Figur gestalten)." };
+    const c = await this.db.query<{ konto_id: string }>("DELETE FROM freund_code WHERE code_hash = $1 AND ablauf > $2 RETURNING konto_id", [h(norm), jetzt]);
+    const von = c.rows[0]?.konto_id;
+    if (!von) return { ok: false, grund: "Der Code ist ungültig oder abgelaufen." };
+    if (von === kontoId) return { ok: false, grund: "Das ist dein eigener Code." };
+    for (const k of [kontoId, von]) {
+      const n = (await this.db.query<{ n: number }>("SELECT count(*)::int n FROM freundschaft WHERE a = $1 OR b = $1", [k])).rows[0]!.n;
+      if (n >= FREUNDE_GRENZEN.maxFreunde) return { ok: false, grund: "Es sind schon zu viele Freunde (höchstens 50)." };
+    }
+    const [a, b] = paar(kontoId, von);
+    await this.db.query("INSERT INTO freundschaft (a, b) VALUES ($1, $2) ON CONFLICT DO NOTHING", [a, b]);
+    return { ok: true, spitzname: (await this.profil(von))?.spitzname ?? "Freund" };
+  }
+
+  private async zeile(kontoId: string, freundId: string) {
+    const [a, b] = paar(kontoId, freundId);
+    const r = await this.db.query<{ a: string; b: string; beziehung: "freunde" | "partner"; partner_anfrage: string | null; standort_a_bis: Date | null; standort_b_bis: Date | null }>(
+      "SELECT a, b, beziehung, partner_anfrage, standort_a_bis, standort_b_bis FROM freundschaft WHERE a = $1 AND b = $2", [a, b]);
+    return r.rows[0] ? { ...r.rows[0], ichBinA: kontoId === a } : null;
+  }
+
+  async liste(kontoId: string, jetzt: Date): Promise<FreundEintrag[]> {
+    await this.aufraeumen(jetzt);
+    const r = await this.db.query<{ freund: string; seit: Date; beziehung: "freunde" | "partner"; partner_anfrage: string | null; ich_bis: Date | null; er_bis: Date | null; spitzname: string | null; figur: unknown; lat: number | null; lon: number | null; genauigkeit: number | null; um: Date | null }>(
+      `SELECT x.freund, x.seit, x.beziehung, x.partner_anfrage, x.ich_bis, x.er_bis, p.spitzname, p.figur, s.lat, s.lon, s.genauigkeit, s.um
+         FROM (SELECT CASE WHEN a = $1 THEN b ELSE a END AS freund, seit, beziehung, partner_anfrage,
+                      CASE WHEN a = $1 THEN standort_a_bis ELSE standort_b_bis END AS ich_bis,
+                      CASE WHEN a = $1 THEN standort_b_bis ELSE standort_a_bis END AS er_bis
+                 FROM freundschaft WHERE a = $1 OR b = $1) x
+         LEFT JOIN konto_profil p ON p.konto_id = x.freund
+         LEFT JOIN standort_live s ON s.konto_id = x.freund AND s.um > $2
+        ORDER BY (x.beziehung = 'partner') DESC, p.spitzname`, [kontoId, new Date(jetzt.getTime() - FREUNDE_GRENZEN.positionMin * 60_000)]);
+    const aktiv = (d: Date | null) => d !== null && d.getTime() > jetzt.getTime();
+    const iso = (d: Date | null) => (d === null ? null : d.getTime() >= DAUERHAFT.getTime() ? "dauerhaft" : d.toISOString());
+    return r.rows.map((z) => ({
+      id: z.freund, spitzname: z.spitzname ?? "Freund", figur: z.figur ?? null, seit: z.seit.toISOString(), beziehung: z.beziehung,
+      partnerAnfrage: z.partner_anfrage === null ? null : z.partner_anfrage === kontoId ? "ich" : "freund",
+      ichTeileBis: aktiv(z.ich_bis) ? iso(z.ich_bis) : null, freundTeiltBis: aktiv(z.er_bis) ? iso(z.er_bis) : null,
+      standort: aktiv(z.ich_bis) && aktiv(z.er_bis) && z.lat !== null && z.lon !== null && z.um
+        ? { lat: z.lat, lon: z.lon, genauigkeitM: z.genauigkeit ?? 50, um: z.um.toISOString() } : null,
+    }));
+  }
+
+  /** Partner vorschlagen oder bestätigen. */
+  async partner(kontoId: string, freundId: string): Promise<"vorgeschlagen" | "partner" | "nicht_befreundet" | "schon_vergeben"> {
+    const z = await this.zeile(kontoId, freundId);
+    if (!z) return "nicht_befreundet";
+    if (z.beziehung === "partner") return "partner";
+    const vergeben = await this.db.query("SELECT 1 FROM freundschaft WHERE beziehung = 'partner' AND (a = ANY($1) OR b = ANY($1))", [[kontoId, freundId]]);
+    if (vergeben.rowCount) return "schon_vergeben";
+    const [a, b] = paar(kontoId, freundId);
+    if (z.partner_anfrage === freundId) {
+      await this.db.query("UPDATE freundschaft SET beziehung = 'partner', partner_anfrage = NULL WHERE a = $1 AND b = $2", [a, b]);
+      return "partner";
+    }
+    await this.db.query("UPDATE freundschaft SET partner_anfrage = $3 WHERE a = $1 AND b = $2", [a, b, kontoId]);
+    return "vorgeschlagen";
+  }
+  /** Partnerschaft beenden oder Vorschlag zurückziehen/ablehnen – jede Seite allein. */
+  async partnerBeenden(kontoId: string, freundId: string): Promise<boolean> {
+    const [a, b] = paar(kontoId, freundId);
+    return Boolean((await this.db.query("UPDATE freundschaft SET beziehung = 'freunde', partner_anfrage = NULL WHERE a = $1 AND b = $2", [a, b])).rowCount);
+  }
+  async entfernen(kontoId: string, freundId: string, jetzt: Date): Promise<boolean> {
+    const [a, b] = paar(kontoId, freundId);
+    const r = await this.db.query("DELETE FROM freundschaft WHERE a = $1 AND b = $2", [a, b]);
+    await this.db.query("DELETE FROM fahrt_geteilt WHERE (von = $1 AND an = $2) OR (von = $2 AND an = $1)", [kontoId, freundId]);
+    await this.aufraeumen(jetzt);
+    return Boolean(r.rowCount);
+  }
+
+  /** Eigene Freigabe für einen Freund: bis (Zeitpunkt), "dauerhaft" oder null (aus). */
+  async standortFreigabe(kontoId: string, freundId: string, bis: Date | "dauerhaft" | null, jetzt: Date): Promise<boolean> {
+    const z = await this.zeile(kontoId, freundId);
+    if (!z) return false;
+    const [a, b] = paar(kontoId, freundId);
+    const wert = bis === "dauerhaft" ? DAUERHAFT : bis;
+    await this.db.query(`UPDATE freundschaft SET ${z.ichBinA ? "standort_a_bis" : "standort_b_bis"} = $3 WHERE a = $1 AND b = $2`, [a, b, wert]);
+    await this.aufraeumen(jetzt);
+    return true;
+  }
+
+  /** Teilt dieses Konto gerade beidseitig mit mindestens einem Freund? Nur dann wird eine Position angenommen. */
+  async teiltBeidseitig(kontoId: string, jetzt: Date): Promise<boolean> {
+    const r = await this.db.query(
+      "SELECT 1 FROM freundschaft WHERE (a = $1 OR b = $1) AND standort_a_bis > $2 AND standort_b_bis > $2 LIMIT 1", [kontoId, jetzt]);
+    return Boolean(r.rowCount);
+  }
+  async standortMelden(kontoId: string, p: { lat: number; lon: number; genauigkeitM: number }, jetzt: Date): Promise<boolean> {
+    if (!(await this.teiltBeidseitig(kontoId, jetzt))) { await this.db.query("DELETE FROM standort_live WHERE konto_id = $1", [kontoId]); return false; }
+    await this.db.query(
+      `INSERT INTO standort_live (konto_id, lat, lon, genauigkeit, um) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (konto_id) DO UPDATE SET lat = EXCLUDED.lat, lon = EXCLUDED.lon, genauigkeit = EXCLUDED.genauigkeit, um = EXCLUDED.um`,
+      [kontoId, p.lat, p.lon, Math.round(p.genauigkeitM), jetzt]);
+    return true;
+  }
+  async standortLoeschen(kontoId: string): Promise<void> { await this.db.query("DELETE FROM standort_live WHERE konto_id = $1", [kontoId]); }
+
+  async fahrtTeilen(kontoId: string, freundId: string, reise: unknown, ende: Date, jetzt: Date): Promise<string | "nicht_befreundet" | "zu_viele"> {
+    if (!(await this.zeile(kontoId, freundId))) return "nicht_befreundet";
+    const n = (await this.db.query<{ n: number }>("SELECT count(*)::int n FROM fahrt_geteilt WHERE von = $1 AND ende > $2", [kontoId, jetzt])).rows[0]!.n;
+    if (n >= FREUNDE_GRENZEN.maxOffeneFahrten) return "zu_viele";
+    const id = randomUUID();
+    await this.db.query("INSERT INTO fahrt_geteilt (id, von, an, reise, ende) VALUES ($1, $2, $3, $4, $5)", [id, kontoId, freundId, JSON.stringify(reise), ende]);
+    return id;
+  }
+  async geteilteFahrten(kontoId: string, jetzt: Date): Promise<{ id: string; von: string; spitzname: string; reise: unknown; ende: string; angenommen: boolean }[]> {
+    const r = await this.db.query<{ id: string; von: string; spitzname: string | null; reise: unknown; ende: Date; angenommen: boolean }>(
+      `SELECT g.id, g.von, p.spitzname, g.reise, g.ende, g.angenommen FROM fahrt_geteilt g
+         JOIN freundschaft f ON (f.a = LEAST(g.von, g.an) AND f.b = GREATEST(g.von, g.an))
+         LEFT JOIN konto_profil p ON p.konto_id = g.von
+        WHERE g.an = $1 AND g.ende > $2 ORDER BY g.ende`, [kontoId, new Date(jetzt.getTime() - 3_600_000)]);
+    return r.rows.map((z) => ({ id: z.id, von: z.von, spitzname: z.spitzname ?? "Freund", reise: z.reise, ende: z.ende.toISOString(), angenommen: z.angenommen }));
+  }
+  async fahrtAntwort(kontoId: string, id: string, annehmen: boolean): Promise<boolean> {
+    const r = annehmen
+      ? await this.db.query("UPDATE fahrt_geteilt SET angenommen = true WHERE id = $1 AND an = $2", [id, kontoId])
+      : await this.db.query("DELETE FROM fahrt_geteilt WHERE id = $1 AND an = $2", [id, kontoId]);
+    return Boolean(r.rowCount);
+  }
+
+  /** IDs aller Freunde (für Kommentare an Meldungen). */
+  async freundIds(kontoId: string): Promise<string[]> {
+    const r = await this.db.query<{ f: string }>("SELECT CASE WHEN a = $1 THEN b ELSE a END AS f FROM freundschaft WHERE a = $1 OR b = $1", [kontoId]);
+    return r.rows.map((z) => z.f);
+  }
+
+  /** Abgelaufenes löschen: Codes, alte Positionen, Positionen ohne beidseitige Freigabe, alte geteilte Fahrten. */
+  async aufraeumen(jetzt: Date): Promise<void> {
+    await this.db.query("DELETE FROM freund_code WHERE ablauf < $1", [jetzt]);
+    await this.db.query("UPDATE freundschaft SET standort_a_bis = NULL WHERE standort_a_bis <= $1", [jetzt]);
+    await this.db.query("UPDATE freundschaft SET standort_b_bis = NULL WHERE standort_b_bis <= $1", [jetzt]);
+    await this.db.query(
+      `DELETE FROM standort_live s WHERE s.um < $2 OR NOT EXISTS (
+         SELECT 1 FROM freundschaft f WHERE (f.a = s.konto_id OR f.b = s.konto_id) AND f.standort_a_bis > $1 AND f.standort_b_bis > $1)`,
+      [jetzt, new Date(jetzt.getTime() - FREUNDE_GRENZEN.positionMin * 60_000)]);
+    await this.db.query("DELETE FROM fahrt_geteilt WHERE ende < $1", [new Date(jetzt.getTime() - 86_400_000)]);
+  }
+}

@@ -137,7 +137,9 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     },
   });
 
-  app.addHook("onSend", async (_req, reply) => {
+  app.addHook("onSend", async (req, reply) => {
+    // Kontobezogene Antworten nie zwischenspeichern (Proxy, geteilte Geräte) – 0039
+    if (req.url.startsWith("/api/") && !reply.hasHeader("cache-control") && (req.headers.cookie?.includes("radar_sitzung=") || req.method !== "GET")) reply.header("cache-control", "private, no-store");
     reply.header("x-content-type-options", "nosniff");
     reply.header("referrer-policy", "no-referrer");
     reply.header("permissions-policy", "geolocation=(self), camera=(), microphone=()");
@@ -542,7 +544,12 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   });
 
   app.setErrorHandler((err, _req, reply) => {
-    const e = err as Error;
+    const e = err as Error & { statusCode?: number; code?: string };
+    // Fehler der Anfrage selbst (kaputtes JSON, zu groß, falscher Content-Type) sind 4xx, kein Serverfehler (Pentest 0039)
+    if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
+      const text = e.statusCode === 413 ? "Anfrage zu groß" : e.statusCode === 415 ? "Nur JSON erlaubt" : "Anfrage ungültig";
+      return reply.code(e.statusCode).send(fehler("ungueltige_anfrage", text));
+    }
     app.log.error({ err: { message: e.message, name: e.name } }, "Fehler");
     reply.code(500).send(fehler("intern", "Interner Fehler"));
   });

@@ -94,6 +94,8 @@ export interface MeldungsGruppe {
   zustimmung: number; widerspruch: number; bewertung: "unbestaetigt" | "mehrfach_gemeldet" | "umstritten";
   meldungIds: string[]; eigene: boolean; eigeneStimme: -1 | 0 | 1;
   antworten: { absender: string; text: string; um: string }[];
+  /** Kommentare – nur eigene und die von Freunden (0039). */
+  kommentare?: { von: string; text: string; um: string }[];
 }
 export interface ModerationsEintrag { id: string; kategorie: string; linie: string; haltName: string; minuten: number | null; grund: string | null; status: string; beobachtetUm: string; autor: string; stimmen: string }
 const post = <T,>(pfad: string, body: unknown, method = "POST") => hole<T>(pfad, undefined, { method, body: JSON.stringify(body) });
@@ -152,3 +154,26 @@ export const kiezMelden = (id: string) => post<{ ok: boolean }>(`/api/kiez/${id}
 export interface KiezModeration { id: string; spitzname: string; haltName: string; gesperrt: boolean; grund: string | null; meldungen: number; aktualisiert: string }
 export const kiezModerationListe = () => hole<{ kieze: KiezModeration[] }>("/api/moderation/kieze");
 export const kiezModerieren = (id: string, aktion: "sperren" | "freigeben") => post<{ ok: boolean }>(`/api/moderation/kieze/${id}`, { aktion });
+
+// ---- Freunde (0039) ----
+export interface FreundEintrag {
+  id: string; spitzname: string; figur: unknown | null; seit: string;
+  beziehung: "freunde" | "partner"; partnerAnfrage: "ich" | "freund" | null;
+  ichTeileBis: string | null; freundTeiltBis: string | null;
+  standort: { lat: number; lon: number; genauigkeitM: number; um: string } | null;
+}
+export interface GeteilteFahrt { id: string; von: string; spitzname: string; reise: unknown; ende: string; angenommen: boolean }
+export type Freigabe = "aus" | "1h" | "3h" | "heute" | "dauerhaft" | "bis";
+const sende = <T,>(pfad: string, method: string, body?: unknown) => hole<T>(pfad, undefined, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+export const freundeLaden = () => hole<{ profil: { spitzname: string; figur: unknown } | null; freunde: FreundEintrag[]; fahrten: GeteilteFahrt[] }>("/api/freunde");
+export const freundProfilSetzen = (spitzname: string, figur: unknown | null) => sende<{ ok: true }>("/api/freunde/profil", "PUT", { spitzname, figur });
+export const freundCode = () => sende<{ code: string; ablauf: string }>("/api/freunde/code", "POST");
+export const freundEinloesen = (code: string) => sende<{ ok: true; spitzname: string }>("/api/freunde/einloesen", "POST", { code });
+export const partnerVorschlagen = (id: string) => sende<{ zustand: "vorgeschlagen" | "partner" }>(`/api/freunde/${encodeURIComponent(id)}/partner`, "POST");
+export const partnerBeenden = (id: string) => sende<{ ok: true }>(`/api/freunde/${encodeURIComponent(id)}/partner`, "DELETE");
+export const freundEntfernen = (id: string) => sende<{ ok: true }>(`/api/freunde/${encodeURIComponent(id)}`, "DELETE");
+export const standortFreigeben = (id: string, dauer: Freigabe, bis?: string) => sende<{ ok: true }>(`/api/freunde/${encodeURIComponent(id)}/standort`, "PUT", { dauer, ...(bis ? { bis } : {}) });
+export const standortSenden = (p: { lat: number; lon: number; genauigkeitM: number }) => sende<{ geteilt: boolean }>("/api/freunde/standort", "POST", p);
+export const standortZurueckziehen = () => sende<{ ok: true }>("/api/freunde/standort", "DELETE");
+export const fahrtMitFreund = (id: string, reise: unknown, ende: string) => sende<{ id: string }>(`/api/freunde/${encodeURIComponent(id)}/fahrt`, "POST", { reise, ende });
+export const geteilteFahrtAntwort = (id: string, annehmen: boolean) => sende<{ ok: true }>(`/api/freunde/fahrten/${encodeURIComponent(id)}`, "POST", { annehmen });
