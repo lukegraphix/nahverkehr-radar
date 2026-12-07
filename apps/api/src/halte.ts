@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { anzeigeName, haltSchluessel, type Halt, type Steig, type Verkehrsmittel } from "@radar/contracts";
-import { unzuverlaessig, type SteigOrt } from "./steiglage.ts";
+import { meter } from "./geometrie.ts";
+import { MITTE_EIGEN_M, unzuverlaessig, type SteigOrt } from "./steiglage.ts";
 
 export interface AktiverStand { name: string; prefix: string; gueltigBis: string; feedQuelle: string; feedLizenz: string }
 
@@ -129,14 +130,13 @@ export class HalteIndex {
         `SELECT parent_id, stop_id, steig, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
            FROM stop WHERE snapshot = $1 AND parent_id = ANY($2) AND steig IS NOT NULL AND steig <> ''`,
         [stand.name, ids]);
-      const anzahl = new Map<string, number>();
-      for (const z of r.rows) anzahl.set(z.parent_id, (anzahl.get(z.parent_id) ?? 0) + 1);
       for (const z of r.rows) {
         const k = stand.prefix + z.parent_id;
         if (bahnhoefe.some((h) => h.id === k) && erg.get(k)?.length) continue; // OSM-Gleise haben Vorrang
         // Unzuverlässiger Bus-/Tramsteig weit neben der Haltestelle (0052): nicht anzeigen
         const mitte = halte.find((h) => h.id === k);
-        if (mitte && !bahnhoefe.includes(mitte) && unzuverlaessig([z.lon, z.lat], [mitte.lon, mitte.lat], anzahl.get(z.parent_id) ?? 0)) continue;
+        // … und Steige an der Mitte (auch die beim Import dorthin gelegten, 0054): Nummernschilder würden sich auf dem Haltestellenzeichen stapeln
+        if (mitte && !bahnhoefe.includes(mitte) && (unzuverlaessig([z.lon, z.lat], [mitte.lon, mitte.lat]) || meter([z.lon, z.lat], [mitte.lon, mitte.lat]) < MITTE_EIGEN_M)) continue;
         add(k, { id: stand.prefix + z.stop_id, bezeichnung: z.steig, lat: z.lat, lon: z.lon });
       }
     }
@@ -147,16 +147,15 @@ export class HalteIndex {
   async steigeLaden(stand: AktiverStand, routerIds: string[]): Promise<void> {
     const fehlend = [...new Set(routerIds)].filter((id) => id.startsWith(stand.prefix) && !this.steigCache.has(id));
     if (!fehlend.length) return;
-    const r = await this.db.query<{ stop_id: string; steig: string | null; lat: number; lon: number; mlat: number | null; mlon: number | null; n: number }>(
-      `SELECT s.stop_id, s.steig, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon, ST_Y(p.geom::geometry) AS mlat, ST_X(p.geom::geometry) AS mlon,
-              (SELECT count(*)::int FROM stop g WHERE g.snapshot = s.snapshot AND g.parent_id = s.parent_id) AS n
+    const r = await this.db.query<{ stop_id: string; steig: string | null; lat: number; lon: number; mlat: number | null; mlon: number | null }>(
+      `SELECT s.stop_id, s.steig, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon, ST_Y(p.geom::geometry) AS mlat, ST_X(p.geom::geometry) AS mlon
          FROM stop s LEFT JOIN stop p ON p.snapshot = s.snapshot AND p.stop_id = s.parent_id
         WHERE s.snapshot = $1 AND s.stop_id = ANY($2)`,
       [stand.name, fehlend.map((id) => id.slice(stand.prefix.length))]);
     for (const id of fehlend) this.steigCache.set(id, null);
     for (const z of r.rows) {
       this.steigCache.set(stand.prefix + z.stop_id, z.steig);
-      this.ortCache.set(stand.prefix + z.stop_id, { lat: z.lat, lon: z.lon, mitteLat: z.mlat, mitteLon: z.mlon, steige: z.n });
+      this.ortCache.set(stand.prefix + z.stop_id, { lat: z.lat, lon: z.lon, mitteLat: z.mlat, mitteLon: z.mlon });
     }
     if (this.steigCache.size > 200_000) { this.steigCache.clear(); this.ortCache.clear(); }
   }

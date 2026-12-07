@@ -36,7 +36,7 @@ Rückmeldung: Linie weiter falsch, der Steig-Punkt „komisch weit weg“, „al
 
 ## Regel
 
-Gilt für Bus und Tram, ab Haltestellen mit weniger als 4 Steigen: Ein Steig, der mehr als **30 m** von seiner Haltestellenmitte entfernt liegt, gilt als unzuverlässig.
+Gilt für Bus und Tram: Ein Steig, der mehr als **30 m** von seiner Haltestellenmitte entfernt liegt, gilt als unzuverlässig.
 
 Für unzuverlässige Steige:
 
@@ -47,10 +47,13 @@ Für unzuverlässige Steige:
 
 Zuverlässige Steige (bis 30 m) behalten ihre Lage, damit der Hinweis zur Straßenseite (0018, 0040) bleibt. Weicht die Mitte mehr als 8 m ab, liefert die API `mitte` mit. Die Karte setzt dann das Haltestellenzeichen wie im Radar an die Mitte und zeigt den nahen Steig als kleinen Punkt.
 
-Ausgenommen:
+Ausgenommen sind **Bahnsteige** (Züge, U-Bahn): Bahnhöfe sind weitläufig, und die Gleise kommen aus OSM.
 
-- **Große Haltestellen ab 4 Steigen**, z. B. Busbahnhöfe: Dort sind weite Abstände echt.
-- **Bahnsteige** (Züge, U-Bahn): Bahnhöfe sind weitläufig, und die Gleise kommen aus OSM.
+**Nachtrag (zweite Rückmeldung am selben Tag):**
+
+- Eine Ausnahme für große Haltestellen ab 4 Steigen war zunächst vorgesehen und ist wieder entfernt. Am Busbahnhof des gemeldeten Orts liegen alle 7 Steige laut Feed 25–181 m verstreut (Steig 11 mit 181 m). Ortskundig geprüft liegen sie alle am Busbahnhof, und der Bus fährt auch dorthin.
+- Fußwege und Linien werden an Anfang und Ende jetzt am Punkt angeschlossen, der der Mitte am nächsten kommt (bis 60 m, sonst bis 250 m). Die erste Fassung schnitt an der Stelle mit der größten Wegersparnis. Bei verwinkelten Fußwegen blieb dann nur eine Luftlinie übrig.
+- Die eigentliche Lösung ist die Korrektur beim Import (0054). Die API-Regel bleibt als Absicherung für Stände, die vor 0054 gebaut wurden.
 
 ## Messwerte (alle aktiven Fahrplandaten, Bus und Tram, Steig zur Mitte)
 
@@ -61,19 +64,19 @@ Ausgenommen:
 | p90 | 52 m |
 | p99 | 151 m |
 | über 30 m | 89.291 |
-| davon an Haltestellen unter 4 Steigen, die jetzt an die Mitte gehen | 65.465 (15 %) |
-| an großen Haltestellen ab 4 Steigen, unverändert | 40.262 |
+| an Haltestellen unter 4 Steigen | 65.465 (15 %) |
+| an großen Haltestellen ab 4 Steigen (nach dem Nachtrag ebenfalls korrigiert) | 40.262 |
 
-Ein Teil der 65.465 Steige dürfte richtig sein, etwa versetzte Steige vor und hinter einer Kreuzung. Für diese gilt künftig die Mitte statt des Steigs. Der Fußweg endet dann bis zu einige Dutzend Meter neben dem echten Steig, die Steignummer steht weiter im Text.
+Ein Teil dieser Steige dürfte richtig sein, etwa versetzte Steige vor und hinter einer Kreuzung. Für diese gilt künftig die Mitte statt des Steigs. Der Fußweg endet dann bis zu einige Dutzend Meter neben dem echten Steig, die Steignummer steht weiter im Text.
 
 Das ist der kleinere Fehler gegenüber Haltestellen in Wohnblöcken und Linien durch Höfe. Eine genauere Prüfung braucht OSM-Bushalte, siehe Offen.
 
 ## Umsetzung
 
-- `apps/api/src/steiglage.ts`: `halteAufbereiten` (Regel, Verlauf kürzen, Fußwege, `mitte`), `unzuverlaessig`, `verlaufAnpassen`
+- `apps/api/src/steiglage.ts`: `halteAufbereiten` (Regel, Verlauf kürzen, Fußwege, `mitte`, Umstieg an derselben Haltestelle ohne Weg), `unzuverlaessig`, `verlaufAnpassen`
 - Aufgerufen für Verbindungssuche, „Diese Fahrt nehmen“ und Fahrtverlauf
 - `HalteIndex.steigeLaden` lädt die Lage, die Mitte und die Zahl der Steige je Haltestelle
-- `steigeVon` blendet unzuverlässige Steige aus
+- `steigeVon` blendet unzuverlässige Steige aus, außerdem Steige direkt an der Mitte (unter 8 m), deren Nummernschilder sich sonst auf dem Haltestellenzeichen stapeln
 - Vertrag: optionales Feld `mitte` an Einstieg, Ausstieg, Zwischenhalten und Fahrtverlauf (rückwärtskompatibel)
 - Karte: Haltestellenzeichen und Zwischenhalte an `mitte ?? Steig`, naher Steig als kleiner Punkt
 - Ältere Begleitungen im Gerätespeicher zeigen den alten Stand, bis neu gesucht wird

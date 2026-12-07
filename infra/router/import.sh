@@ -11,7 +11,7 @@
 #                    Dateien neu und würde sonst den aktiven Stand verändern). MOTIS überspringt dann Schritte,
 #                    deren Eingaben (Hash in data/meta) unverändert sind, z. B. OSM, Straßenrouting, Kacheln.
 #
-# Ergebnis: $RADAR_DATA/snapshots/<stand-name>/ mit data/, import.log, messung.txt
+# Ergebnis: $RADAR_DATA/snapshots/<stand-name>/ mit data/, gtfs.zip (Steige korrigiert, 0054), import.log, messung.txt
 # Der Stand wird NICHT aktiviert; das macht infra/router/aktivieren.sh nach der Prüfung.
 set -euo pipefail
 
@@ -55,6 +55,13 @@ if ! python3 -I "$repo/apps/worker/scripts/stand_pruefen.py" gtfs-profil.json ${
   echo "pruefung=abgelehnt" >> messung.txt; echo "Fahrplan abgelehnt, kein Import" >&2; exit 2
 fi
 echo "pruefung=bestanden" >> messung.txt
+
+# Unzuverlässige Bus-/Tramsteige (> 30 m neben der Haltestelle) auf die Haltestellenmitte legen (0054). Router und
+# Haltestellenindex lesen danach dieselbe korrigierte gtfs.zip; die Änderungszeit des Originals bleibt erhalten
+# (auto-update.sh vergleicht sie mit gtfs.de).
+python3 -I "$repo/apps/worker/scripts/steige_korrigieren.py" "$gtfs" gtfs-korrigiert.zip --json steige.json | tee steige.txt
+rm gtfs.zip && mv gtfs-korrigiert.zip gtfs.zip && touch -r "$gtfs" gtfs.zip
+echo "steige=$(cat steige.txt)" >> messung.txt
 
 # Systemspeicher alle 30 s protokollieren (zeigt Druck auf andere Dienste).
 ( while sleep 30; do echo "$(date +%T) $(free -m | awk '/Mem:/{print "used="$3"M avail="$7"M"} /Swap:/{print "swap="$3"M"}' | tr '\n' ' ') data=$(du -sm data 2>/dev/null | cut -f1)M"; done ) > speicher.log &

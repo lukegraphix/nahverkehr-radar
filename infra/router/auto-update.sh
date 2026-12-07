@@ -5,6 +5,7 @@
 #
 #   infra/router/auto-update.sh            # normal
 #   infra/router/auto-update.sh --pruefen  # nur prüfen, ob ein neuer Stand da ist (keine Änderung)
+#   ERZWINGEN=1 infra/router/auto-update.sh  # auch ohne neuen Fahrplan neu bauen (z. B. nach geänderter Aufbereitung, 0054)
 #
 # Während des Imports ist der Router aus (RAM auf dem Entwicklungsrechner). Die App zeigt dann „Update läuft“ (Wartung, kein Fehler).
 set -euo pipefail
@@ -36,12 +37,12 @@ lm=$(curl -sSfIL --max-time 60 "$QUELLE" | tr -d '\r' | awk -F': ' 'tolower($1)=
 neu_ts=$(date -d "$lm" +%s)
 alt_ts=$(stat -c %Y "$aktiv_zip")
 log "gtfs.de Stand $(date -d "$lm" '+%F %T'), aktiv $aktiv (Feed $(date -d "@$alt_ts" '+%F %T'))"
-if (( neu_ts <= alt_ts )); then log "kein neuer Fahrplan"; exit 0; fi
+if (( neu_ts <= alt_ts )) && [[ -z ${ERZWINGEN:-} ]]; then log "kein neuer Fahrplan"; exit 0; fi
 [[ ${1:-} == --pruefen ]] && { log "neuer Fahrplan verfügbar"; exit 0; }
 
 datum=$(date -d "$lm" +%Y%m%d)
 stand="${datum}-gtfsde"
-[[ $stand == "$aktiv" ]] && stand="${datum}b-gtfsde"
+for x in b c d e f; do [[ $stand == "$aktiv" || -e $RADAR_DATA/snapshots/$stand ]] || break; stand="${datum}${x}-gtfsde"; done
 zip="$RADAR_DATA/downloads/gtfs-de-full-$datum.zip"
 osm=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/germany.osm.pbf")
 t_start=$SECONDS
