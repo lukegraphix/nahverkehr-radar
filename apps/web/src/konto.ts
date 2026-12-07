@@ -5,10 +5,22 @@ import { kontoStatus, linkEinloesen, type KontoStatus } from "./api.ts";
 let stand: KontoStatus | null = null;
 let fehler = false;
 const hoerer = new Set<() => void>();
-const melden = () => { for (const h of hoerer) h(); };
+/** Beobachteter Zustand als ein Objekt – so löst auch ein Fehlschlag ohne Status ein Neuzeichnen aus (0050). */
+let zustand: { stand: KontoStatus | null; fehler: boolean } = { stand: null, fehler: false };
+const melden = () => { zustand = { stand, fehler }; for (const h of hoerer) h(); };
 
-export async function kontoAktualisieren(): Promise<KontoStatus | null> {
-  try { stand = await kontoStatus(); fehler = false; } catch { fehler = true; }
+/**
+ * Status vom Server holen – mit Zeitlimit und Wiederholung (0050). Vorher konnte eine hängende oder blockierte erste
+ * Abfrage (Funkloch, Schutzfilter mancher Browser) die App ohne Anmeldeseite auf der leeren Karte stehen lassen.
+ */
+export async function kontoAktualisieren(versuche = 3): Promise<KontoStatus | null> {
+  for (let i = 0; i < versuche; i++) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 8000);
+    try { stand = await kontoStatus(ac.signal); fehler = false; clearTimeout(t); melden(); return stand; }
+    catch { clearTimeout(t); fehler = i === versuche - 1; }
+    if (i < versuche - 1) await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
+  }
   melden();
   return stand;
 }
@@ -21,8 +33,7 @@ export const kontoStand = () => stand;
 export function kontoAbonnieren(h: () => void) { hoerer.add(h); return () => { hoerer.delete(h); }; }
 
 export function useKonto(): { stand: KontoStatus | null; fehler: boolean } {
-  const s = useSyncExternalStore((h) => { hoerer.add(h); return () => hoerer.delete(h); }, () => stand, () => stand);
-  return { stand: s, fehler };
+  return useSyncExternalStore((h) => { hoerer.add(h); return () => hoerer.delete(h); }, () => zustand, () => zustand);
 }
 
 const EINLADUNG = "radar.einladung";

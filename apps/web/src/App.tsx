@@ -21,7 +21,7 @@ import { useRadarHinweise } from "./hinweise.ts";
 import { abonnieren as fahrtenAbonnieren, abgelaufeneBegleitungenBeenden, altbestandUebernehmen, begleitungBeenden, fahrt as gespeicherteFahrt, merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
-import { kontoAktualisieren, linkParameterAuswerten, useKonto } from "./konto.ts";
+import { kontoAktualisieren, kontoStand, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
 import { useGewinne } from "./spiel.ts";
 import { KopfBild, ProfilAnsicht } from "./ProfilAnsicht.tsx";
@@ -88,6 +88,25 @@ function SimUhr() {
   if (!u && !simulation()) return null;
   const t = new Date(u ? u.ms : Date.now());
   return <span className="sim-uhr" aria-label="Simulierte Uhrzeit"> · 🕒 {t.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}{u && u.faktor > 1 ? ` · ${u.faktor}×` : ""}</span>;
+}
+
+/** Start, solange der Kontostatus fehlt (0050): Ladebild, nach Fehlschlag ein klarer Hinweis mit „Erneut versuchen“. */
+function StartBildschirm({ fehler }: { fehler: boolean }) {
+  const [versucht, setVersucht] = useState(false);
+  return (
+    <div className="anmelde-seite start-laden" role="status" aria-live="polite">
+      <div className="anmelde-box">
+        <Logo groesse={72} />
+        <h1>Nahverkehr-Radar</h1>
+        {!fehler ? <p className="anmelde-unter">Verbinde mit dem Server …</p> : (
+          <>
+            <p className="hinweis fehler">Der Server ist gerade nicht erreichbar. Prüfe die Internetverbindung. Manche Browser-Schutzfunktionen (z. B. Tracker- oder Werbeblocker) blockieren die Verbindung – dann diese Seite dort als vertrauenswürdig markieren.</p>
+            <button className="primaer" disabled={versucht} onClick={async () => { setVersucht(true); await kontoAktualisieren(); setVersucht(false); }}>{versucht ? "Verbinde …" : "Erneut versuchen"}</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function App() {
@@ -168,6 +187,7 @@ export function App() {
       if (!m) { await kontoAktualisieren(); return; }
       setKontoMeldung(m); setTab("einstellungen");
       if (m.art === "angemeldet") setTimeout(() => setKontoMeldung(null), 8000);
+      if (!kontoStand()) await kontoAktualisieren(); // Einladungslink: Status trotzdem holen (sonst bliebe das Ladebild)
     })();
   }, []);
   /** Neue Begleitung starten: eine laufende wird vorher sauber beendet (Erinnerung und Live-Updates stoppen). */
@@ -333,7 +353,9 @@ export function App() {
   const teileMit = freundeStandLokal.freunde.filter(beidseitig);
   // Alle Hooks vor dem frühen Return: sonst stürzt React ab, sobald der Kontostatus „nicht angemeldet“ eintrifft (leere Seite)
   const test = useTestmodus();
-  if (konto.stand && konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
+  // Erst wenn der Server antwortet, wissen wir, ob Einladung nötig ist – bis dahin Ladebild statt leerer Karte (0050)
+  if (!konto.stand) return <StartBildschirm fehler={konto.fehler} />;
+  if (konto.stand.zugang === "invite" && !konto.stand.angemeldet) return <AnmeldeSeite meldung={kontoMeldung} />;
 
   return (
     <>

@@ -102,7 +102,7 @@ export interface MeldungsGruppe {
 }
 export interface ModerationsEintrag { id: string; kategorie: string; linie: string; haltName: string; minuten: number | null; grund: string | null; status: string; beobachtetUm: string; autor: string; stimmen: string }
 const post = <T,>(pfad: string, body: unknown, method = "POST") => hole<T>(pfad, undefined, { method, body: JSON.stringify(body) });
-export const kontoStatus = () => hole<KontoStatus>("/api/auth/ich");
+export const kontoStatus = (signal?: AbortSignal) => hole<KontoStatus>("/api/auth/ich", signal);
 export const linkAnfordern = (email: string, einladung?: string | null) => post<{ hinweis: string }>("/api/auth/link", { email, ...(einladung ? { einladung } : {}) });
 export const linkEinloesen = (token: string) => post<{ angemeldet: true; konto: { email: string; rolle: Rolle } }>("/api/auth/einloesen", { token });
 export const codeEinloesen = (email: string, code: string) => post<{ angemeldet: true; konto: { email: string; rolle: Rolle } }>("/api/auth/code", { email, code });
@@ -186,3 +186,9 @@ export interface ZugangsAnfrage { id: string; email: string; name: string | null
 export const zugangAnfragen = (b: { email: string; name?: string; zweck: string; text?: string; einverstanden: true; webseite?: string }) => post<{ ok: true; hinweis: string }>("/api/zugang/anfrage", b);
 export const zugangsAnfragenListe = () => hole<{ anfragen: ZugangsAnfrage[] }>("/api/zugang/anfragen");
 export const zugangEntscheiden = (id: string, annehmen: boolean, grund: string | null) => post<{ ok: true; mailGesendet: boolean }>(`/api/zugang/anfragen/${encodeURIComponent(id)}`, { annehmen, grund });
+
+// ---- Fehler melden (0050) ----
+export interface Fehlerbericht { id: string; text: string; kontext: unknown; erstelltUm: string; status: "offen" | "erledigt"; konto: string | null; kontoGesperrt: boolean; ipGesperrt: boolean }
+export const fehlerMelden = (b: { text: string; kontext: Record<string, string | undefined>; dauerMs: number; webseite?: string }) => post<{ ok: true; hinweis: string }>("/api/fehler/melden", b);
+export const fehlerListe = () => hole<{ berichte: Fehlerbericht[] }>("/api/fehler");
+export const fehlerAktion = (id: string, aktion: "erledigt" | "konto_sperren" | "ip_sperren" | "konto_frei" | "ip_frei") => post<{ ok: true }>(`/api/fehler/${encodeURIComponent(id)}`, { aktion });

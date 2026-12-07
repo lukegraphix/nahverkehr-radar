@@ -1187,3 +1187,12 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .zugang-liste { margin-bottom: 1.2rem; }
 .zugang-ablehnen { display: grid; gap: 0.4rem; margin-top: 0.4rem; }
 .zugang-ablehnen input { font: inherit; padding: 0.5rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); }
+.anmelde-abschnitt { font-size: 1rem; margin: 1.2rem 0 0.2rem; text-align: left; }
+.anmelde-selbst { margin-top: 0.8rem; }
+
+/* Fehler melden (0050) */
+.fehler-form { display: grid; gap: 0.45rem; padding: 0.4rem 0; }
+.fehler-form textarea { font: inherit; padding: 0.6rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); min-width: 0; resize: vertical; }
+.fehler-liste { margin-bottom: 1.2rem; }
+.fehler-text { white-space: pre-wrap; }
+.start-laden .anmelde-unter { margin-top: 0.6rem; }

@@ -6,6 +6,7 @@ import { setzen, useEinstellungen, type Thema } from "./einstellungen.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { kartenbildSvg, UiSymbol } from "./symbole.tsx";
 import { Logo } from "./Logo.tsx";
+import { FehlerMeldenFormular } from "./FehlerMelden.tsx";
 import { ALLE_FAHRZEUGTYPEN, FAHRZEUG_NAME, fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
 import { useInstanz } from "./instanz.tsx";
 
@@ -112,13 +113,11 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
         </ul>
       </KlappGruppe>
 
-      {onAnleitung && (
-        <KlappGruppe titel="Hilfe">
-          <button className="einst-link" onClick={onAnleitung}><UiSymbol name="info" groesse={18} /> Kurzanleitung ansehen <UiSymbol name="rechts" groesse={16} /></button>
-          <p className="klein einst-hinweis">Route planen, Fahrt nehmen, Begleitung, Verspätung melden, Meldungen bewerten, Anmelden – jeweils als kurzes Video.</p>
-        </KlappGruppe>
-      )}
-
+      <Gruppe titel="Hilfe und Feedback">
+        <FehlerMeldenFormular seite="Einstellungen" />
+        {onAnleitung && <button className="einst-link" onClick={onAnleitung}><UiSymbol name="info" groesse={18} /> Kurzanleitung ansehen <UiSymbol name="rechts" groesse={16} /></button>}
+        {onAnleitung && <p className="klein einst-hinweis">Route planen, Fahrt nehmen, Begleitung, Verspätung melden, Meldungen bewerten, Anmelden – jeweils als kurzes Video.</p>}
+      </Gruppe>
       <KlappGruppe titel="Über">
         <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan (DELFI über gtfs.de), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>
         {instanz.impressum && <a className="einst-link" href={instanz.impressum} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Impressum</a>}

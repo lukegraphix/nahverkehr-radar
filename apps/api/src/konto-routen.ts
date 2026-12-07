@@ -9,8 +9,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
-import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, type MailSender } from "./mail.ts";
+import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, type MailSender } from "./mail.ts";
 import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
+import { FEHLER_GRENZEN, type Fehlerberichte } from "./fehlerberichte.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 import { funkenPlausibel, HEIMAT_SYNC, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
@@ -28,6 +29,7 @@ export interface KontoDeps {
   freunde?: Freunde;
   heimatOrte?: HeimatOrte;
   zugangsAnfragen?: ZugangsAnfragen;
+  fehlerberichte?: Fehlerberichte;
   umgebung?: Umgebung;
   mail: MailSender | null;
   zugang: "invite" | "offen";
@@ -36,7 +38,7 @@ export interface KontoDeps {
 }
 
 const COOKIE = "radar_sitzung";
-const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel", "/api/zugang/anfrage"];
+const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel", "/api/zugang/anfrage", "/api/fehler/melden", "/api/fehler/sperre"];
 
 declare module "fastify" { interface FastifyRequest { konto: Konto | null } }
 
@@ -553,6 +555,74 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
         if (d.mail && d.appOrigin) { const m = anfrageAngenommenText(`${d.appOrigin}/?einladung=${code}`, code); await d.mail(a.email, m.betreff, m.text).then(() => { gesendet = true; }).catch(() => {}); }
       } else if (d.mail) { const m = anfrageAbgelehntText(grund); await d.mail(a.email, m.betreff, m.text).then(() => { gesendet = true; }).catch(() => {}); }
       return { ok: true, mailGesendet: gesendet };
+    });
+  }
+
+  // ---- Fehler melden (0050) ----
+  if (d.fehlerberichte) {
+    const fb = d.fehlerberichte;
+    app.post("/api/fehler/melden", { logLevel: "warn" }, async (req, reply) => {
+      const p = z.object({
+        text: z.string().trim().min(10).max(2000),
+        kontext: z.object({ seite: z.string().max(60).optional(), geraet: z.string().max(200).optional(), version: z.string().max(40).optional(), fenster: z.string().max(20).optional() }).strict().optional(),
+        dauerMs: z.number().int().min(0), webseite: z.string().max(0).optional(),
+      }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Bitte mindestens 10 Zeichen beschreiben (höchstens 2000)."));
+      if (p.data.dauerMs < FEHLER_GRENZEN.minSekunden * 1000) return reply.code(400).send(fehler("ungueltige_anfrage", "Das ging zu schnell – bitte kurz beschreiben, was passiert ist."));
+      const wort = textPruefen(p.data.text); if (wort) return reply.code(400).send(fehler("ungueltige_anfrage", wort));
+      const ipHash = await fb.ipHash(req.ip);
+      const r = await fb.melden(req.konto?.id ?? null, ipHash, p.data.text, p.data.kontext ?? null);
+      if (r.art === "zu_oft") return reply.code(429).send(fehler("ungueltige_anfrage", "Danke! Du hast in der letzten Stunde schon einen Fehler gemeldet – bitte später wieder."));
+      if (r.art === "voll") return reply.code(429).send(fehler("ungueltige_anfrage", "Gerade kommen sehr viele Meldungen an – bitte später noch einmal."));
+      if (r.art === "ok" && d.mail && d.appOrigin) {
+        const k = p.data.kontext ?? {};
+        const m = fehlerberichtText({
+          text: p.data.text, kontext: [k.seite && `Seite ${k.seite}`, k.fenster && `Fenster ${k.fenster}`, k.version && `Version ${k.version}`, k.geraet].filter(Boolean).join(" · ") || "–",
+          konto: req.konto ? req.konto.email : "nicht angemeldet", app: d.appOrigin,
+          sperreKonto: req.konto ? `${d.appOrigin}/api/fehler/sperre?t=${await fb.token(r.id, "konto")}` : null,
+          sperreIp: `${d.appOrigin}/api/fehler/sperre?t=${await fb.token(r.id, "ip")}`,
+        });
+        const za = d.zugangsAnfragen;
+        const admins = za ? await za.adminAdressen() : [];
+        for (const a of admins) d.mail(a, m.betreff, m.text).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mail Fehlerbericht fehlgeschlagen"));
+      }
+      return reply.code(201).send({ ok: true, hinweis: "Danke! Dein Bericht ist angekommen." }); // auch bei Sperre gleich (nichts verraten)
+    });
+    // Sperr-Link aus der Mail: GET zeigt nur eine Bestätigung (Mail-Programme rufen Links teils automatisch ab), POST sperrt
+    const seite = (titel: string, inhalt: string) => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titel}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#e5e7eb;background:#111827}button{font:inherit;padding:.6rem 1.2rem;border-radius:10px;border:0;background:#dc2626;color:#fff}</style></head><body>${inhalt}</body></html>`;
+    const tokenAus = (x: unknown) => (typeof x === "string" && /^[0-9a-f-]{36}\.(konto|ip)\.\d+\.[A-Za-z0-9_-]+$/.test(x) ? x : null);
+    app.get("/api/fehler/sperre", async (req, reply) => {
+      const t = tokenAus((req.query as Record<string, unknown>).t);
+      const g = t ? await fb.tokenPruefen(t) : null;
+      reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
+      if (!g) return reply.code(400).send(seite("Link ungültig", "<p>Der Link ist ungültig oder abgelaufen.</p>"));
+      return seite("Sperren bestätigen", `<h1>${g.art === "konto" ? "Konto" : "IP-Adresse"} sperren?</h1><p>Weitere Fehlerberichte von ${g.art === "konto" ? "diesem Konto" : "dieser IP-Adresse"} werden 30 Tage lang verworfen (die Person merkt davon nichts).</p><form method="post" action="/api/fehler/sperre"><input type="hidden" name="t" value="${t}"><button>Ja, 30 Tage sperren</button></form>`);
+    });
+    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string", bodyLimit: 2048 }, (_req, body, done) => { done(null, Object.fromEntries(new URLSearchParams(String(body)))); });
+    app.post("/api/fehler/sperre", async (req, reply) => {
+      const t = tokenAus((req.body as Record<string, unknown> | null)?.t);
+      const g = t ? await fb.tokenPruefen(t) : null;
+      reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
+      if (!g || !(await fb.sperren(g.berichtId, g.art))) return reply.code(400).send(seite("Nicht möglich", "<p>Der Link ist ungültig oder abgelaufen.</p>"));
+      return seite("Gesperrt", `<h1>Gesperrt</h1><p>${g.art === "konto" ? "Das Konto" : "Die IP-Adresse"} ist für 30 Tage für Fehlerberichte gesperrt. Aufheben kannst du das in der App unter Einstellungen → Moderation.</p>`);
+    });
+    const verwaltungF = (req: FastifyRequest, reply: FastifyReply) => {
+      const k = brauchtKonto(req, reply); if (!k) return null;
+      if (k.rolle !== "admin" && k.rolle !== "moderator") { void reply.code(403).send(fehler("ungueltige_anfrage", "Nur für die Verwaltung")); return null; }
+      return k;
+    };
+    app.get("/api/fehler", async (req, reply) => {
+      if (!verwaltungF(req, reply)) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { berichte: await fb.liste() };
+    });
+    app.post<{ Params: { id: string } }>("/api/fehler/:id", async (req, reply) => {
+      if (!verwaltungF(req, reply)) return reply;
+      const p = z.object({ aktion: z.enum(["erledigt", "konto_sperren", "ip_sperren", "konto_frei", "ip_frei"]) }).strict().safeParse(req.body);
+      if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Aktion ungültig"));
+      const a = p.data.aktion;
+      const ok = a === "erledigt" ? await fb.erledigt(req.params.id) : await fb.sperren(req.params.id, a.startsWith("konto") ? "konto" : "ip", a.endsWith("frei"));
+      return ok ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Bericht nicht gefunden (oder ohne Konto)"));
     });
   }
 }

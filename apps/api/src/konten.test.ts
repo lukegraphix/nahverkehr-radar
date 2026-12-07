@@ -14,6 +14,7 @@ import { Umgebung } from "./umgebung.ts";
 import { Freunde } from "./freunde.ts";
 import { HeimatOrte } from "./heimatorte.ts";
 import { ZugangsAnfragen } from "./zugang.ts";
+import { Fehlerberichte } from "./fehlerberichte.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -29,7 +30,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -44,7 +45,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, zugang_anfrage, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, zugang_anfrage, fehlerbericht, sperre, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -468,5 +469,48 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     post.length = 0;
     await a.inject({ method: "POST", url: `/api/zugang/anfragen/${id2}`, headers: { cookie: admin.cookie, origin: ORIGIN }, payload: { annehmen: false, grund: "Gerade nur Familie und Freunde" } });
     expect(post.find((m) => m.an === "presse@example.org")!.text).toMatch(/Begründung: Gerade nur Familie und Freunde/);
+  });
+
+  it("Fehler melden (0050): 1×/Stunde, Bot-Schutz, Mail mit Sperr-Links, Bestätigung, Sperre stumm, Verwaltung", async () => {
+    const a = await app("invite");
+    const k = new Konten(db);
+    const admin = await anmelden(a, "chef@example.org", await k.einladungErstellen({ email: "chef@example.org", rolle: "admin" }));
+    const nutzer = await anmelden(a, "melder@example.org", await k.einladungErstellen({ email: "melder@example.org" }));
+    post.length = 0;
+    const melde = (c: string | null, b: object, ip = "10.0.0.1") => a.inject({ method: "POST", url: "/api/fehler/melden", remoteAddress: ip, headers: { origin: ORIGIN, ...(c ? { cookie: c } : {}) }, payload: b });
+    const gut = { text: "Karte bleibt beim Zoomen hängen", kontext: { seite: "radar", version: "test" }, dauerMs: 8000 };
+    expect((await melde(nutzer.cookie, { ...gut, dauerMs: 500 })).statusCode).toBe(400); // zu schnell (Bot)
+    expect((await melde(nutzer.cookie, { ...gut, webseite: "x" })).statusCode).toBe(400); // Honigtopf
+    expect((await melde(nutzer.cookie, { ...gut, text: "kurz" })).statusCode).toBe(400);
+    expect((await melde(nutzer.cookie, { ...gut, text: "Ihr Idioten, nichts geht" })).statusCode).toBe(400);
+    expect((await melde(nutzer.cookie, gut)).statusCode).toBe(201);
+    expect((await melde(nutzer.cookie, gut, "10.0.0.9")).statusCode).toBe(429); // gleiches Konto, andere IP
+    expect((await melde(null, gut)).statusCode).toBe(429); // gleiche IP ohne Konto
+    await new Promise((x) => setTimeout(x, 30));
+    const mail = post.find((m) => m.an === "chef@example.org")!.text;
+    expect(mail).toMatch(/Karte bleibt beim Zoomen/); expect(mail).toMatch(/melder@example.org/);
+    const link = /IP sperren: \S+\/api\/fehler\/sperre\?t=(\S+)/.exec(mail)![1]!;
+    // GET zeigt nur die Bestätigung, sperrt nicht
+    const bestaetigung = await a.inject({ url: `/api/fehler/sperre?t=${link}` });
+    expect(bestaetigung.statusCode).toBe(200); expect(bestaetigung.body).toMatch(/<form method="post"/);
+    expect((await db.query("SELECT count(*)::int n FROM sperre")).rows[0].n).toBe(0);
+    expect((await a.inject({ url: `/api/fehler/sperre?t=${link.slice(0, -2)}xx` })).statusCode).toBe(400); // gefälscht
+    const sperre = await a.inject({ method: "POST", url: "/api/fehler/sperre", headers: { origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" }, payload: `t=${encodeURIComponent(link)}` });
+    expect(sperre.statusCode).toBe(200); expect(sperre.body).toMatch(/Gesperrt/);
+    // Gesperrte IP: Antwort gleich (201), aber nichts gespeichert, keine Mail
+    await db.query("UPDATE fehlerbericht SET erstellt_um = now() - interval '2 hours'");
+    post.length = 0;
+    expect((await melde(null, gut)).statusCode).toBe(201);
+    expect((await db.query("SELECT count(*)::int n FROM fehlerbericht")).rows[0].n).toBe(1);
+    await new Promise((x) => setTimeout(x, 30));
+    expect(post.length).toBe(0);
+    // Verwaltung: Liste, Sperre aufheben, erledigt; Nutzer darf nicht
+    expect((await a.inject({ url: "/api/fehler", headers: { cookie: nutzer.cookie } })).statusCode).toBe(403);
+    const l = (await a.inject({ url: "/api/fehler", headers: { cookie: admin.cookie } })).json().berichte;
+    expect(l).toMatchObject([{ konto: "melder@example.org", ipGesperrt: true, kontoGesperrt: false, status: "offen" }]);
+    const akt = (aktion: string) => a.inject({ method: "POST", url: `/api/fehler/${l[0].id}`, headers: { cookie: admin.cookie, origin: ORIGIN }, payload: { aktion } });
+    expect((await akt("ip_frei")).statusCode).toBe(200);
+    expect((await akt("erledigt")).statusCode).toBe(200);
+    expect((await a.inject({ url: "/api/fehler", headers: { cookie: admin.cookie } })).json().berichte[0]).toMatchObject({ ipGesperrt: false, status: "erledigt" });
   });
 });

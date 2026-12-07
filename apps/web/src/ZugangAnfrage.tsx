@@ -13,10 +13,10 @@ export const ZWECK_NAME: Record<string, string> = {
   entwicklung: "Mitentwickeln / Feedback", presse: "Presse / Blog", sonstiges: "Sonstiges",
 };
 
-export function ZugangAnfrageFormular() {
+export function ZugangAnfrageFormular({ offenStart = false, emailStart = "" }: { offenStart?: boolean; emailStart?: string } = {}) {
   const i = useInstanz();
-  const [offen, setOffen] = useState(false);
-  const [email, setEmail] = useState("");
+  const [offen, setOffen] = useState(offenStart);
+  const [email, setEmail] = useState(emailStart);
   const [name, setName] = useState("");
   const [zweck, setZweck] = useState("");
   const [text, setText] = useState("");
@@ -25,7 +25,7 @@ export function ZugangAnfrageFormular() {
   const [sendet, setSendet] = useState(false);
   const [antwort, setAntwort] = useState<{ text: string; gut: boolean } | null>(null);
   const wort = textPruefen(name) ?? textPruefen(text);
-  if (!offen) return <button className="link zugang-oeffnen" onClick={() => setOffen(true)}>Noch keine Einladung? Zugang anfragen</button>;
+  if (!offen) return <button className="knopf zugang-oeffnen" onClick={() => setOffen(true)}>Zugang anfragen</button>;
   if (antwort?.gut) return <p className="hinweis info" role="status">{antwort.text}</p>;
   return (
     <form className="zugang-form" onSubmit={async (e) => {

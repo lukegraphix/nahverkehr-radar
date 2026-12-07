@@ -33,6 +33,9 @@ Die App fragt deinen Standort nur, wenn du „In der Nähe“, Routen ab Standor
 ### 6a. Zugang anfragen (nur bei Instanzen mit Einladung)
 Wer keine Einladung hat, kann auf der Startseite um Zugang bitten. Dafür speichern wir deine E-Mail-Adresse, den gewählten Zweck und – falls du sie angibst – einen Namen/Spitznamen und einen kurzen Text. Zweck: Entscheidung über die Einladung und Benachrichtigung per E-Mail. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Anbahnung der Nutzung) bzw. deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), die du beim Absenden erteilst und jederzeit per E-Mail an uns widerrufen kannst. Die Verwaltung der Instanz wird per E-Mail über neue Anfragen informiert (ohne deinen Text im Betreff). Entschiedene Anfragen löschen wir nach 30 Tagen, unbeantwortete nach 90 Tagen. Wird die Anfrage angenommen, schicken wir dir eine Einladung; bei Ablehnung eine kurze Nachricht, ggf. mit Begründung.
 
+### 6b. Fehler melden
+Über „Fehler melden“ in den Einstellungen kannst du einen Fehler beschreiben. Gespeichert werden dein Text, Gerät, Browser, Fenstergröße und App-Version, bei Anmeldung dein Konto sowie eine gesalzene Prüfsumme deiner IP-Adresse (nicht die Adresse selbst) – nur zum Schutz vor Missbrauch (höchstens eine Meldung pro Stunde, Sperre bei Missbrauch). Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (Fehlerbehebung, Schutz vor Missbrauch). Die Verwaltung wird per E-Mail benachrichtigt. Berichte werden nach 90 Tagen gelöscht, Sperren enden nach 30 Tagen.
+
 ### 7. Freiwillige Sicherung im Konto („Meine Fahrten“, „Mein Radar“)
 Nur wenn du es auf dem Gerät einschaltest: deine Fahrten (bis 24 Stunden nach Fahrtende) bzw. Spielstand, Figur und **Heimathalte** (Haltestelle mit Lage, nie eine Adresse) werden im Konto gespeichert, damit sie auf deinen anderen Geräten erscheinen. Ausschalten löscht die Kopie im Konto. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
 

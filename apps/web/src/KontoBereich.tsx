@@ -19,8 +19,9 @@ import { BEGLEITER, HUETE, MEILENSTEINE, UMHAENGE } from "./hute.ts";
 import { PRODUKTE, saisonsAm, sortiment } from "./wirtschaft.ts";
 import { zufallsAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
-import { RechtLinks } from "./instanz.tsx";
+import { RechtLinks, useInstanz } from "./instanz.tsx";
 import { ZugangAnfrageFormular, ZugangsAnfragenListe } from "./ZugangAnfrage.tsx";
+import { FehlerberichteListe } from "./FehlerMelden.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
 function FahrtenSichern() {
@@ -150,7 +151,7 @@ function AdminTest() {
 
 const ROLLE = { nutzer: "Fahrgast", moderator: "Moderation", admin: "Verwaltung", betreiber: "Verkehrsunternehmen" } as const;
 
-function AnmeldeFormular({ gross }: { gross?: boolean }) {
+function AnmeldeFormular({ gross, onAnfragen }: { gross?: boolean; onAnfragen?: (email: string) => void }) {
   const { stand } = useKonto();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState(() => einladungsCode() ?? "");
@@ -174,7 +175,7 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
     } catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Senden fehlgeschlagen"); }
     finally { setSendet(false); }
   }
-  if (gesendet) return <CodeEingabe email={email} gross={gross} onZurueck={() => setGesendet(null)} />;
+  if (gesendet) return <CodeEingabe email={email} gross={gross} onZurueck={() => setGesendet(null)} einladungsModus={stand?.zugang === "invite"} onAnfragen={onAnfragen ? () => onAnfragen(email) : undefined} />;
   return (
     <form className="anmelde-form" noValidate onSubmit={(e) => { e.preventDefault(); void senden(e.currentTarget); }}>
       <p className="anmelde-schritte klein"><strong>1.</strong> E-Mail eingeben{codeOffen ? <> · <strong>2.</strong> Einladungscode</> : null} · <strong>{codeOffen ? 3 : 2}.</strong> Code aus der Mail eingeben</p>
@@ -188,7 +189,7 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
       ) : <button type="button" className="link" onClick={() => setCodeOffen(true)}>Ich habe einen Einladungscode</button>}
       {fehler && <p className="hinweis fehler">{fehler}</p>}
       <button className="primaer" type="submit" disabled={sendet}>{sendet ? "Sende …" : code.trim() ? "Registrieren – Code senden" : "Anmelden – Code senden"}</button>
-      <p className="klein">Kein Passwort: Du bekommst einen 6-stelligen Code per Mail, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle.</p>
+      <p className="klein">{stand?.zugang === "invite" ? "Kein Passwort: Ist deine Adresse eingeladen oder schon registriert, bekommst du einen 6-stelligen Code per Mail (15 Minuten gültig)." : "Kein Passwort: Du bekommst einen 6-stelligen Code per Mail, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle."}</p>
     </form>
   );
 }
@@ -197,7 +198,7 @@ function AnmeldeFormular({ gross }: { gross?: boolean }) {
  * Code aus der Mail eingeben – funktioniert auch in der Home-Bildschirm-App (iOS öffnet Links aus Mail in Safari,
  * dessen Anmeldung die App nicht sieht). autocomplete=one-time-code: iOS schlägt den Code über der Tastatur vor.
  */
-function CodeEingabe({ email, gross, onZurueck }: { email: string; gross?: boolean; onZurueck: () => void }) {
+function CodeEingabe({ email, gross, onZurueck, einladungsModus = false, onAnfragen }: { email: string; gross?: boolean; onZurueck: () => void; einladungsModus?: boolean; onAnfragen?: () => void }) {
   const [code, setCode] = useState("");
   const [pruefe, setPruefe] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -212,7 +213,9 @@ function CodeEingabe({ email, gross, onZurueck }: { email: string; gross?: boole
     <form className="anmelde-form code-form" noValidate onSubmit={(e) => { e.preventDefault(); void pruefen(String(new FormData(e.currentTarget).get("code") ?? code)); }}>
       <div className="anmelde-ok" role="status">
         <UiSymbol name="brief" groesse={gross ? 40 : 28} />
-        <div><strong>Code an {email} geschickt</strong><p className="klein">Gib den 6-stelligen Code aus der Mail hier ein. Er gilt 15 Minuten. Keine Mail? Schau im Spam-Ordner nach.</p></div>
+        {einladungsModus
+          ? <div><strong>Wenn {email} eingeladen ist oder ein Konto hat, kommt gleich ein Code.</strong><p className="klein">Gib den 6-stelligen Code aus der Mail hier ein (15 Minuten gültig). Schau auch im Spam-Ordner. Kommt nach ein paar Minuten nichts, ist die Adresse noch nicht eingeladen – dann frag einfach Zugang an.</p></div>
+          : <div><strong>Code an {email} geschickt</strong><p className="klein">Gib den 6-stelligen Code aus der Mail hier ein. Er gilt 15 Minuten. Keine Mail? Schau im Spam-Ordner nach.</p></div>}
       </div>
       <label>Anmeldecode
         <input name="code" className="code-feld" value={code} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={7} placeholder="123456" autoFocus
@@ -221,22 +224,28 @@ function CodeEingabe({ email, gross, onZurueck }: { email: string; gross?: boole
       {fehler && <p className="hinweis fehler">{fehler}</p>}
       <button className="primaer" type="submit" disabled={pruefe}>{pruefe ? "Prüfe …" : "Anmelden"}</button>
       <button type="button" className="link" onClick={onZurueck}>Andere Adresse / Code neu senden</button>
+      {einladungsModus && onAnfragen && <button type="button" className="link" onClick={onAnfragen}>Keine Mail bekommen? Zugang anfragen</button>}
     </form>
   );
 }
 
 /** Vollbild im Einladungsmodus, solange niemand angemeldet ist. */
 export function AnmeldeSeite({ meldung }: { meldung: { art: string; text: string } | null }) {
+  const i = useInstanz();
+  const [anfrage, setAnfrage] = useState<{ offen: boolean; email: string }>({ offen: false, email: "" });
   return (
     <div className="anmelde-seite">
       <div className="anmelde-box">
         <Logo groesse={72} />
         <h1>Nahverkehr-Radar</h1>
-        <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. Gerade nur mit Einladung.</p>
+        <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. Diese Demo ist <strong>nur mit Einladung</strong> nutzbar.</p>
         {meldung && <p className={`hinweis ${meldung.art === "fehler" ? "fehler" : "info"}`} role="status">{meldung.text}</p>}
-        <AnmeldeFormular gross />
+        <h2 className="anmelde-abschnitt">Schon eingeladen oder registriert?</h2>
+        <AnmeldeFormular gross onAnfragen={(email) => setAnfrage({ offen: true, email })} />
+        <h2 className="anmelde-abschnitt">Noch keine Einladung?</h2>
         {/* Demo nur mit Einladung: wer keine hat, kann mit Zweck anfragen (0049) */}
-        <ZugangAnfrageFormular />
+        <ZugangAnfrageFormular key={anfrage.email} offenStart={anfrage.offen} emailStart={anfrage.email} />
+        <p className="klein anmelde-selbst">Oder selbst betreiben: Die App ist frei (AGPL-3.0) – <a href={i.quellcode} target="_blank" rel="noopener">Quellcode und Anleitung</a>.</p>
         <RechtLinks />
       </div>
     </div>
@@ -322,6 +331,7 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
     <section aria-label="Moderation" className="moderation">
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Einstellungen</button>
       {darfModerieren && <ZugangsAnfragenListe />}
+      {darfModerieren && <FehlerberichteListe />}
       <h2>Meldungen der letzten 7 Tage</h2>
       <p className="klein">{darfModerieren ? "Autor nur als Kürzel. Ausblenden entfernt eine Meldung sofort aus allen Ansichten; jede Aktion wird 30 Tage protokolliert." : "Antworten erscheinen öffentlich als „Antwort · " + (stand?.konto?.betreiberName ?? "Verkehrsunternehmen") + "“ bei der Meldung."}</p>
       {fehler && <p className="hinweis fehler">{fehler}</p>}
@@ -380,7 +390,7 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
             <div className="einst-wert"><button className="knopf" aria-expanded={einladen} onClick={() => setEinladen(!einladen)}>{einladen ? "Schließen" : "Einladen"}</button></div>
           </div>
           {einladen && <EinladungErstellen />}
-          <button className="einst-link" onClick={onModeration}><UiSymbol name="schild" groesse={18} /> Zugangsanfragen und Meldungen <UiSymbol name="rechts" groesse={16} /></button>
+          <button className="einst-link" onClick={onModeration}><UiSymbol name="schild" groesse={18} /> Zugangsanfragen, Fehlerberichte, Meldungen <UiSymbol name="rechts" groesse={16} /></button>
         </>
       )}
       <div className="einst-zeile">

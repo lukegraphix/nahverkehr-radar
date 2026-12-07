@@ -1,6 +1,7 @@
 import { Freunde } from "./freunde.ts";
 import { HeimatOrte } from "./heimatorte.ts";
 import { ZugangsAnfragen } from "./zugang.ts";
+import { Fehlerberichte } from "./fehlerberichte.ts";
 import pg from "pg";
 import { buildApp } from "./app.ts";
 import { DbfClient } from "./dbf.ts";
@@ -42,7 +43,7 @@ const konten = new Konten(db);
 // Erstes Verwaltungskonto ohne Einladung (docs/betrieb/live.md); Adresse nie ins Protokoll
 if (process.env.ADMIN_EMAIL) { await konten.adminSicherstellen(process.env.ADMIN_EMAIL); app.log.info("Verwaltungskonto aus ADMIN_EMAIL bereit"); }
 await kontoRoutenRegistrieren(app, {
-  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
+  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
   zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang, mail: Boolean(smtpOptionen(process.env)) }, "Zugang");
