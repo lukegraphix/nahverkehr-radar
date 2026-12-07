@@ -12,7 +12,7 @@ import { steigHinweis } from "./steigseite.ts";
 import { abgleichen, dbfStationsName, ersatzverkehrHinweise, type DbfClient } from "./dbf.ts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
-import { mitteErgaenzen } from "./steiglage.ts";
+import { halteAufbereiten } from "./steiglage.ts";
 import { erlaubt, fahrzeugAus, motisModi, ortAus, platzhalterErsetzen, reiseAus, sortieren } from "./reise.ts";
 import type { Wachen } from "./wachen.ts";
 import { besterAusstieg, einstiegFinden, fahrtLeg, halteDerFahrt, itinerary } from "./mitfahrt.ts";
@@ -355,7 +355,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     if (!leg) return reply.code(404).send(fehler("nicht_gefunden", "Fahrt im aktuellen Fahrplan nicht gefunden"));
     const ids = [leg.from, ...(leg.intermediateStops ?? []), leg.to].map((p) => p.stopId ?? "");
     await d.halte.steigeLaden(stand, ids);
-    mitteErgaenzen([leg], ortVon);
+    halteAufbereiten([leg], ortVon);
     const antwort: FahrtDetail = {
       vertrag: VERTRAGSVERSION, ...fahrtAus(leg, d.halte.steig, jetzt()), datenstand: stand.name, quellen: await quellen(stand, true),
     };
@@ -402,7 +402,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     }
     const alleIds = roh.itineraries.flatMap((i) => i.legs.flatMap((l) => [l.from, ...(l.intermediateStops ?? []), l.to].map((h) => h.stopId ?? "")));
     await d.halte.steigeLaden(stand, alleIds);
-    for (const it of roh.itineraries) mitteErgaenzen(it.legs, ortVon);
+    for (const it of roh.itineraries) halteAufbereiten(it.legs, ortVon);
     const t = jetzt();
     const name = (w: typeof b.von) => ("name" in w && w.name ? w.name : null);
     const reisen = await Promise.all(sortieren(roh.itineraries.map((i) => reiseAus(i, d.halte.steig, t, reserve)).filter((r) => erlaubt(r, b.verkehrsmittel)))
@@ -450,7 +450,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
         if (!it) return reply.code(404).send(fehler("nicht_gefunden", "Mit dieser Fahrt ist das Ziel nicht erreichbar"));
       }
       await d.halte.steigeLaden(stand, it.legs.flatMap((l) => [l.from, ...(l.intermediateStops ?? []), l.to].map((h) => h.stopId ?? "")));
-      mitteErgaenzen(it.legs, ortVon);
+      halteAufbereiten(it.legs, ortVon);
       const zielName = b.nach && "name" in b.nach && b.nach.name ? b.nach.name : null;
       const antwort: ReiseAntwort = { vertrag: VERTRAGSVERSION, reisen: [await ergaenzen(platzhalterErsetzen(reiseAus(it, d.halte.steig, t, reserve), null, zielName))], fussweg: null, datenstand: stand.name, quellen: await quellen(stand, true) };
       reply.header("cache-control", "no-store");
