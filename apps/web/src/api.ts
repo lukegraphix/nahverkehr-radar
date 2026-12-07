@@ -90,7 +90,7 @@ export const mitFahrt = (b: { fahrtId: string; einstiegHaltId?: string; ausstieg
 
 // ---- Paket 5: Konto, Einladung, Meldungen, Moderation ----
 export type Rolle = "nutzer" | "moderator" | "admin" | "betreiber";
-export interface KontoStatus { angemeldet: boolean; zugang: "invite" | "offen"; mailBereit: boolean; konto: { email: string; rolle: Rolle; betreiberName?: string | null } | null }
+export interface KontoStatus { angemeldet: boolean; zugang: "invite" | "offen"; registrierungFrei?: boolean; mailBereit: boolean; konto: { email: string; rolle: Rolle; betreiberName?: string | null } | null }
 export type MeldeKategorie = "wartezeit" | "abweichung" | "ausfall_anzeige" | "halt_entfaellt" | "umleitung" | "ueberfuellung" | "puenktlich";
 export interface MeldungsGruppe {
   kategorie: MeldeKategorie; text: string; personen: number; minutenMedian: number | null; letzteUm: string;
@@ -192,3 +192,29 @@ export interface Fehlerbericht { id: string; text: string; kontext: unknown; ers
 export const fehlerMelden = (b: { text: string; kontext: Record<string, string | undefined>; dauerMs: number; webseite?: string }) => post<{ ok: true; hinweis: string }>("/api/fehler/melden", b);
 export const fehlerListe = () => hole<{ berichte: Fehlerbericht[] }>("/api/fehler");
 export const fehlerAktion = (id: string, aktion: "erledigt" | "konto_sperren" | "ip_sperren" | "konto_frei" | "ip_frei") => post<{ ok: true }>(`/api/fehler/${encodeURIComponent(id)}`, { aktion });
+
+// ---- Betrieb (0051, nur admin) ----
+export interface BetriebZugang { nurMitAnmeldung: boolean; registrierungFrei: boolean; geaendertUm: string | null }
+export interface Messwerte {
+  um: string; last1: number; last5: number; last15: number; kerne: number; speicherGesamt: number; speicherFrei: number; prozessRss: number;
+  platteGesamt: number | null; platteFrei: number | null; dbGroesse: number | null; dbVerbindungen: number | null;
+  anfragen: number; anfragenJeMin: number; p50: number | null; p95: number | null; p99: number | null; fehler5xx: number; begrenzt429: number; eventLoopP99: number;
+  routerOk: boolean | null; routerMs: number | null; besucher5: number; besucher60: number; besucherHeute: number; angemeldetHeute: number;
+  langsam: { route: string; p95: number; anzahl: number }[];
+}
+export interface BetriebAntwort {
+  zugang: BetriebZugang;
+  statistik: {
+    konten: { gesamt: number; neu24h: number; neu7: number; neu30: number; aktiv24h: number; aktiv7: number; aktiv30: number; verwaltung: number; fahrtenSicherung: number; spielSicherung: number; freundschaften: number; sitzungen: number };
+    offen: { einladungen: number; anfragen: number; fehlerberichte: number };
+    besucher: { jetzt: number; stunde: number; heute: number; angemeldetHeute: number };
+    tage: { tag: string; besucher: number; angemeldet: number; anfragen: number; neu: number }[];
+  };
+  jetzt: Messwerte; verlauf: Messwerte[];
+  schwellen: { lastJeKern: number; speicherProzent: number; plattenProzent: number; p95Ms: number; besucherStunde: number; intervallMin: number; pauseStunden: number };
+  alarme: { art: string; titel: string; wert: string; grenze: string }[];
+  bericht: { empfaenger: number; mail: boolean };
+}
+export const betriebLaden = (stunden = 24) => hole<BetriebAntwort>(`/api/admin/betrieb?stunden=${stunden}`);
+export const betriebZugangSetzen = (z: { nurMitAnmeldung: boolean; registrierungFrei: boolean }) => post<{ zugang: BetriebZugang }>("/api/admin/zugang", z, "PUT");
+export const betriebBerichtSenden = () => post<{ gesendet: number }>("/api/admin/bericht", {});

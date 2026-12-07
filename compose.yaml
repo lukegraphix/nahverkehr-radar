@@ -47,6 +47,10 @@ services:
       # Erstes Verwaltungskonto (Anmeldung mit Adresse + Code, ohne Einladung); leer = keins
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       APP_ORIGIN: ${APP_ORIGIN:-}
+      # Leistungsbericht bei Auffälligkeiten (0051): Empfänger, mehrere mit Komma; leer = alle Admin-Konten
+      BERICHT_EMAIL: ${BERICHT_EMAIL:-}
+      # Proxys, deren X-Forwarded-For gilt (Standard: private Netze); "aus" = keine
+      TRUST_PROXY: ${TRUST_PROXY:-}
       # Eigene Rechtstexte (https-Links, z. B. auf der eigenen Website) und Quellcode der laufenden Version
       IMPRESSUM_URL: ${IMPRESSUM_URL:-}
       DATENSCHUTZ_URL: ${DATENSCHUTZ_URL:-}

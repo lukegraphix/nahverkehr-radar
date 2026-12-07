@@ -19,6 +19,7 @@ import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 import type { Umgebung } from "./umgebung.ts";
 import type { Freunde } from "./freunde.ts";
 import { HEIMAT_REGELN, type HeimatOrte } from "./heimatorte.ts";
+import { SCHWELLEN, type Betrieb } from "./betrieb.ts";
 
 export interface KontoDeps {
   konten: Konten;
@@ -32,7 +33,9 @@ export interface KontoDeps {
   fehlerberichte?: Fehlerberichte;
   umgebung?: Umgebung;
   mail: MailSender | null;
+  /** Standard aus ACCESS_MODE; mit betrieb schaltet die Verwaltung zur Laufzeit um (0051). */
   zugang: "invite" | "offen";
+  betrieb?: Betrieb;
   appOrigin: string | null;
   jetzt: () => Date;
 }
@@ -49,6 +52,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
   const ipBegrenzer = new Begrenzer(10, 60 * 60_000);
   const meldeBegrenzer = new Begrenzer(10, 60 * 60_000);
   const fehler = (code: string, text: string) => ({ fehler: text, code });
+  const zugang = () => d.betrieb?.zugang() ?? { nurMitAnmeldung: d.zugang === "invite", registrierungFrei: false, geaendertUm: null };
 
   app.decorateRequest("konto", null);
   app.addHook("onRequest", async (req, reply) => {
@@ -61,7 +65,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const erlaubt = !o || o === d.appOrigin || o === `${sicher ? "https" : "http"}://${req.headers.host}` || o === `https://${req.headers.host}` || o === `http://${req.headers.host}`;
       if (!erlaubt) return reply.code(403).send(fehler("ungueltige_anfrage", "Ursprung nicht erlaubt"));
     }
-    if (d.zugang === "invite" && !req.konto && !OFFEN.some((p) => pfad === p || pfad.startsWith(p))) {
+    if (zugang().nurMitAnmeldung && !req.konto && !OFFEN.some((p) => pfad === p || pfad.startsWith(p))) {
       return reply.code(401).send(fehler("anmeldung_noetig", "Bitte anmelden (Einladung erforderlich)"));
     }
   });
@@ -73,7 +77,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
 
   // ---- Anmeldung ----
   app.get("/api/auth/ich", async (req) => ({
-    angemeldet: Boolean(req.konto), zugang: d.zugang, mailBereit: Boolean(d.mail),
+    angemeldet: Boolean(req.konto), zugang: zugang().nurMitAnmeldung ? "invite" : "offen", registrierungFrei: zugang().registrierungFrei, mailBereit: Boolean(d.mail),
     konto: req.konto ? { email: req.konto.email, rolle: req.konto.rolle, betreiberName: req.konto.betreiberName ?? null } : null,
   }));
 
@@ -85,7 +89,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     const ok = { ok: true, hinweis: "Wenn die Adresse berechtigt ist, ist eine E-Mail mit Code und Link unterwegs. Beides gilt 15 Minuten." };
     const email = p.data.email.trim().toLowerCase();
     if (!linkBegrenzer.erlaubt(email) || !ipBegrenzer.erlaubt(req.ip)) return reply.code(202).send(ok);
-    const r = await d.konten.linkAnfordern(email, p.data.einladung ?? null);
+    const r = await d.konten.linkAnfordern(email, p.data.einladung ?? null, zugang().registrierungFrei);
     if (r && d.appOrigin) {
       const m = anmeldeText(`${d.appOrigin}/?anmelden=${r.token}`, r.code, LINK_MIN);
       d.mail(r.email, m.betreff, m.text).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mailversand fehlgeschlagen"));
@@ -96,7 +100,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
   app.post("/api/auth/einloesen", { logLevel: "warn" }, async (req, reply) => {
     const p = z.object({ token: z.string().min(20).max(100) }).strict().safeParse(req.body);
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Link ungültig"));
-    const r = await d.konten.einloesen(p.data.token);
+    const r = await d.konten.einloesen(p.data.token, zugang().registrierungFrei);
     if (!r) return reply.code(400).send(fehler("ungueltige_anfrage", "Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern."));
     reply.setCookie(COOKIE, r.sitzung, { httpOnly: true, secure: sicher, sameSite: "lax", path: "/", maxAge: SITZUNG_TAGE * 86_400 });
     return { angemeldet: true, konto: { email: r.konto.email, rolle: r.konto.rolle } };
@@ -109,7 +113,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail und Code angeben"));
     const email = p.data.email.trim().toLowerCase();
     if (!codeBegrenzer.erlaubt(email) || !codeBegrenzer.erlaubt(`ip:${req.ip}`)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Versuche – bitte in 15 Minuten neu anfordern"));
-    const r = await d.konten.einloesenCode(email, p.data.code.replace(/\s/g, ""));
+    const r = await d.konten.einloesenCode(email, p.data.code.replace(/\s/g, ""), zugang().registrierungFrei);
     if (!r) return reply.code(400).send(fehler("ungueltige_anfrage", "Code falsch oder abgelaufen. Bitte prüfen oder neu anfordern."));
     reply.setCookie(COOKIE, r.sitzung, { httpOnly: true, secure: sicher, sameSite: "lax", path: "/", maxAge: SITZUNG_TAGE * 86_400 });
     return { angemeldet: true, konto: { email: r.konto.email, rolle: r.konto.rolle } };
@@ -623,6 +627,39 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const a = p.data.aktion;
       const ok = a === "erledigt" ? await fb.erledigt(req.params.id) : await fb.sperren(req.params.id, a.startsWith("konto") ? "konto" : "ip", a.endsWith("frei"));
       return ok ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Bericht nicht gefunden (oder ohne Konto)"));
+    });
+  }
+
+  // ---- Betrieb: Zugangsschalter, Statistik, Leistung (0051, nur admin) ----
+  if (d.betrieb) {
+    const b = d.betrieb;
+    const admin = (req: FastifyRequest, reply: FastifyReply) => {
+      const k = brauchtKonto(req, reply); if (!k) return null;
+      if (k.rolle !== "admin") { void reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Admins")); return null; }
+      reply.header("cache-control", "private, no-store");
+      return k;
+    };
+    app.get("/api/admin/betrieb", async (req, reply) => {
+      if (!admin(req, reply)) return reply;
+      const q = z.object({ stunden: z.coerce.number().int().min(1).max(24 * 30).default(24) }).safeParse(req.query);
+      const stunden = q.success ? q.data.stunden : 24;
+      const [statistik, jetzt, verlauf, an] = await Promise.all([b.statistik(), b.messen(false), b.verlauf(stunden), b.empfaenger()]);
+      return { zugang: b.zugang(), statistik, jetzt, verlauf, schwellen: SCHWELLEN, alarme: b.alarme(jetzt, statistik.konten.neu24h), bericht: { empfaenger: an.length, mail: Boolean(d.mail) } };
+    });
+    app.put("/api/admin/zugang", async (req, reply) => {
+      const k = admin(req, reply); if (!k) return reply;
+      const p = z.object({ nurMitAnmeldung: z.boolean(), registrierungFrei: z.boolean() }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "nurMitAnmeldung und registrierungFrei angeben"));
+      return { zugang: await b.zugangSetzen(p.data, k.id) };
+    });
+    const berichtBegrenzer = new Begrenzer(3, 60 * 60_000);
+    app.post("/api/admin/bericht", async (req, reply) => {
+      const k = admin(req, reply); if (!k) return reply;
+      if (!d.mail) return reply.code(503).send(fehler("quelle_ausgefallen", "E-Mail-Versand ist nicht eingerichtet"));
+      if (!berichtBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Höchstens 3 Berichte je Stunde"));
+      const jetzt = await b.messen(false);
+      const st = await b.statistik();
+      return { gesendet: await b.berichtSenden(b.alarme(jetzt, st.konten.neu24h), jetzt) };
     });
   }
 }

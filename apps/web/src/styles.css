@@ -1196,3 +1196,38 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .fehler-liste { margin-bottom: 1.2rem; }
 .fehler-text { white-space: pre-wrap; }
 .start-laden .anmelde-unter { margin-top: 0.6rem; }
+
+/* Betrieb (0051): Zugang, Nutzung, Serverleistung für Admins */
+.betrieb { display: grid; gap: 0.6rem; padding-bottom: 1.5rem; }
+.betrieb h2 { margin: 0.2rem 0 0; }
+.betrieb h3 { margin: 0.9rem 0 0; font-size: 1rem; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.betrieb h3 .klein { font-weight: 400; color: var(--leise); }
+.bt-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.5rem; }
+.bt-kachel { background: var(--hg2); border-radius: 14px; padding: 0.6rem 0.75rem; display: grid; gap: 0.1rem; min-width: 0; }
+.bt-kachel strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
+.bt-kachel span { font-size: 0.8rem; color: var(--leise); }
+.bt-kachel.warn { background: var(--warn-hg); }
+.bt-kachel.warn strong { color: var(--warn); }
+.bt-verlauf { margin: 0.2rem 0 0.4rem; display: grid; gap: 0.25rem; }
+.bt-verlauf figcaption { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; font-weight: 600; flex-wrap: wrap; }
+.bt-verlauf figcaption .klein { font-weight: 400; font-variant-numeric: tabular-nums; }
+.bt-verlauf svg { width: 100%; height: 90px; background: var(--hg2); border-radius: 12px; touch-action: pan-y; cursor: crosshair; }
+.bt-linie { fill: none; stroke: var(--akzent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.bt-achse { stroke: var(--linie); stroke-width: 1; }
+.bt-grenze { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: 0.8; }
+.bt-fadenkreuz { stroke: var(--leise); stroke-width: 1; }
+.bt-legende { display: flex; align-items: center; gap: 0.35rem; }
+.bt-grenze-muster { display: inline-block; width: 18px; border-top: 2px dashed var(--warn); }
+.bt-balken { display: flex; align-items: flex-end; gap: 2px; height: 80px; background: var(--hg2); border-radius: 12px; padding: 6px; touch-action: pan-y; }
+.bt-balken span { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: pointer; }
+.bt-balken i { display: block; width: 100%; background: var(--akzent); border-radius: 4px 4px 0 0; opacity: 0.85; }
+.bt-balken span.gewaehlt i { opacity: 1; outline: 2px solid var(--akzent-tief); }
+.bt-zeitraum { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.bt-zeitraum .knopf.aktiv { background: var(--akzent); color: #fff; }
+.bt-fein { padding: 0.3rem 0; }
+.bt-fein summary { cursor: pointer; padding: 0.3rem 0; }
+.bt-fuss { margin: 0.4rem 0 0; }
+.bt-alarme p { margin: 0.2rem 0; }
+.bt-langsam { list-style: none; padding: 0; margin: 0.3rem 0; display: grid; gap: 0.3rem; font-size: 0.85rem; }
+.bt-langsam li { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.bt-langsam code { overflow-wrap: anywhere; }

@@ -27,6 +27,8 @@ export interface Abhaengigkeiten {
   vapidPublic?: string | null;
   /** Datenbank für Betriebszustand (Wartung); ohne bleibt „wartung“ aus. */
   db?: pg.Pool | null;
+  /** Proxys, deren X-Forwarded-For gilt (Fastify trustProxy); false = keine. */
+  trustProxy?: string | boolean;
   /** Nur für Tests: Ziel der Logausgabe. */
   logStream?: NodeJS.WritableStream;
 }
@@ -127,6 +129,9 @@ export function pruefText(e: z.ZodError): string {
 export function buildApp(d: Abhaengigkeiten): FastifyInstance {
   const jetzt = d.jetzt ?? (() => new Date());
   const app = Fastify({
+    // Hinter dem eigenen HTTPS-Proxy (Coolify/Traefik, Caddy) die echte Client-IP nehmen – nur von Proxys im
+    // privaten Netz; die API selbst ist nicht direkt veröffentlicht (compose: expose). TRUST_PROXY=aus schaltet ab.
+    trustProxy: d.trustProxy ?? "loopback,linklocal,uniquelocal",
     // Datenschutz: keine Query-Strings (Koordinaten, Haltewahl) in Logs, nur Route und Status.
     logger: d.logger === false ? false : {
       level: "info",

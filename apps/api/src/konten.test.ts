@@ -15,6 +15,7 @@ import { Freunde } from "./freunde.ts";
 import { HeimatOrte } from "./heimatorte.ts";
 import { ZugangsAnfragen } from "./zugang.ts";
 import { Fehlerberichte } from "./fehlerberichte.ts";
+import { Betrieb, type Messwerte } from "./betrieb.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -24,13 +25,14 @@ const ORIGIN = "https://radar.example";
 
 describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   let db: pg.Pool;
-  const post: { an: string; text: string }[] = [];
+  const post: { an: string; text: string; betreff?: string; html?: string }[] = [];
   const apps: FastifyInstance[] = [];
-  async function app(zugang: "invite" | "offen") {
+  async function app(zugang: "invite" | "offen", betrieb?: Betrieb) {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    betrieb?.registrieren(a);
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, betreff, text, html) => { post.push({ an, text, betreff, html }); }, zugang, betrieb, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -45,7 +47,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, zugang_anfrage, fehlerbericht, sperre, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE betrieb_einstellung, nutzung_tag, leistung_messung, leistung_alarm, konto, konto_fahrt, zugang_anfrage, fehlerbericht, sperre, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -512,5 +514,71 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect((await akt("ip_frei")).statusCode).toBe(200);
     expect((await akt("erledigt")).statusCode).toBe(200);
     expect((await a.inject({ url: "/api/fehler", headers: { cookie: admin.cookie } })).json().berichte[0]).toMatchObject({ ipGesperrt: false, status: "erledigt" });
+  });
+  it("Betrieb (0051): Einladungsmodus zur Laufzeit, freie Registrierung, Statistik, Messung, Alarm-Bericht", async () => {
+    const mail = async (an: string, betreff: string, text: string, html?: string) => { post.push({ an, text, betreff, html }); };
+    const b = new Betrieb(db, { zugangStandard: "invite", mail, berichtAn: [], appOrigin: ORIGIN, routerBasis: null });
+    await b.laden();
+    const a = await app("invite", b);
+    const k = new Konten(db);
+    await k.adminSicherstellen("chefin@example.org");
+    const admin = (await anmelden(a, "chefin@example.org")).cookie;
+    const code = await k.einladungErstellen({});
+    const nutzer = (await anmelden(a, "nutzer@example.org", code)).cookie;
+    // nur Admin
+    expect((await a.inject({ url: "/api/admin/betrieb", headers: { cookie: nutzer } })).statusCode).toBe(403);
+    expect((await a.inject({ method: "PUT", url: "/api/admin/zugang", headers: { cookie: nutzer, origin: ORIGIN }, payload: { nurMitAnmeldung: false, registrierungFrei: true } })).statusCode).toBe(403);
+    expect((await a.inject({ url: "/api/admin/betrieb" })).statusCode).toBe(401);
+    // Einladungsmodus an: fremde Adresse bekommt keine Mail
+    post.length = 0;
+    await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "neu@example.org" } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(post).toHaveLength(0);
+    // Admin schaltet aus: offen lesen + freie Registrierung
+    const s = await a.inject({ method: "PUT", url: "/api/admin/zugang", headers: { cookie: admin, origin: ORIGIN }, payload: { nurMitAnmeldung: false, registrierungFrei: true } });
+    expect(s.json().zugang).toMatchObject({ nurMitAnmeldung: false, registrierungFrei: true });
+    expect((await a.inject({ url: "/api/auth/ich" })).json()).toMatchObject({ zugang: "offen", registrierungFrei: true });
+    expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12" })).statusCode).toBe(200);
+    const neu = await anmelden(a, "neu@example.org");
+    expect((await a.inject({ url: "/api/auth/ich", headers: { cookie: neu.cookie } })).json()).toMatchObject({ angemeldet: true, konto: { email: "neu@example.org", rolle: "nutzer" } });
+    // Link angefordert, dann Registrierung geschlossen: Einlösen legt kein Konto an
+    post.length = 0;
+    await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "spaet@example.org" } });
+    await new Promise((r) => setTimeout(r, 20));
+    const token = tokenAus(post.at(-1)!.text);
+    await a.inject({ method: "PUT", url: "/api/admin/zugang", headers: { cookie: admin, origin: ORIGIN }, payload: { nurMitAnmeldung: true, registrierungFrei: false } });
+    expect((await a.inject({ method: "POST", url: "/api/auth/einloesen", headers: { origin: ORIGIN }, payload: { token } })).statusCode).toBe(400);
+    expect((await db.query("SELECT 1 FROM konto WHERE email = 'spaet@example.org'")).rowCount).toBe(0);
+    expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12" })).statusCode).toBe(401);
+    // bestehendes Konto bleibt nutzbar
+    expect((await a.inject({ url: "/api/nearby?lat=51.2&lon=12", headers: { cookie: neu.cookie } })).statusCode).toBe(200);
+    // Einstellung überlebt einen Neustart
+    const b2 = new Betrieb(db, { zugangStandard: "offen", mail, berichtAn: [], appOrigin: ORIGIN, routerBasis: null });
+    await b2.laden();
+    expect(b2.zugang()).toMatchObject({ nurMitAnmeldung: true, registrierungFrei: false });
+    b2.stoppen();
+    // Statistik: Konten und Besucher (nur gezählt, keine IP in der DB)
+    const st = (await a.inject({ url: "/api/admin/betrieb", headers: { cookie: admin } })).json();
+    expect(st.statistik.konten).toMatchObject({ gesamt: 3, neu24h: 3, verwaltung: 1 });
+    expect(st.statistik.besucher.heute).toBeGreaterThanOrEqual(1);
+    expect(st.statistik.besucher.angemeldetHeute).toBe(1); // nur „neu“ hat Daten abgerufen, Admin-Aufrufe zählen nicht
+    expect(st.statistik.tage).toHaveLength(30);
+    expect(st.jetzt.kerne).toBeGreaterThan(0);
+    // Messung speichern -> Verlauf; Tageszahlen ohne IP
+    await b.messen(true);
+    expect((await a.inject({ url: "/api/admin/betrieb", headers: { cookie: admin } })).json().verlauf).toHaveLength(1);
+    const tag = (await db.query("SELECT * FROM nutzung_tag")).rows[0];
+    expect(Object.keys(tag).sort()).toEqual(["anfragen", "angemeldet", "besucher", "tag"]);
+    // Alarme aus Grenzwerten
+    const w = { ...(st.jetzt as Messwerte), last5: 99, kerne: 4, routerOk: false, routerMs: 5000, besucher60: 999 };
+    expect(b.alarme(w, 0).map((x) => x.art)).toEqual(expect.arrayContaining(["last", "router", "ansturm"]));
+    // Bericht jetzt senden: an Admins (ohne BERICHT_EMAIL), Text + HTML
+    post.length = 0;
+    const r = await a.inject({ method: "POST", url: "/api/admin/bericht", headers: { cookie: admin, origin: ORIGIN }, payload: {} });
+    expect(r.json()).toEqual({ gesendet: 1 });
+    expect(post[0]).toMatchObject({ an: "chefin@example.org" });
+    expect(post[0]!.text).toMatch(/== Server ==/);
+    expect(post[0]!.html).toMatch(/<table/);
+    b.stoppen();
   });
 });

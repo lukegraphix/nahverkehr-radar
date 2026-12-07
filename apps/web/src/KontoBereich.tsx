@@ -21,6 +21,7 @@ import { zufallsAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 import { RechtLinks, useInstanz } from "./instanz.tsx";
 import { ZugangAnfrageFormular, ZugangsAnfragenListe } from "./ZugangAnfrage.tsx";
+import { EinladungsmodusZeile } from "./BetriebAnsicht.tsx";
 import { FehlerberichteListe } from "./FehlerMelden.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
@@ -175,7 +176,7 @@ function AnmeldeFormular({ gross, onAnfragen }: { gross?: boolean; onAnfragen?: 
     } catch (e) { setFehler(e instanceof ApiFehler ? e.message : "Senden fehlgeschlagen"); }
     finally { setSendet(false); }
   }
-  if (gesendet) return <CodeEingabe email={email} gross={gross} onZurueck={() => setGesendet(null)} einladungsModus={stand?.zugang === "invite"} onAnfragen={onAnfragen ? () => onAnfragen(email) : undefined} />;
+  if (gesendet) return <CodeEingabe email={email} gross={gross} onZurueck={() => setGesendet(null)} einladungsModus={!stand?.registrierungFrei} onAnfragen={onAnfragen ? () => onAnfragen(email) : undefined} />;
   return (
     <form className="anmelde-form" noValidate onSubmit={(e) => { e.preventDefault(); void senden(e.currentTarget); }}>
       <p className="anmelde-schritte klein"><strong>1.</strong> E-Mail eingeben{codeOffen ? <> · <strong>2.</strong> Einladungscode</> : null} · <strong>{codeOffen ? 3 : 2}.</strong> Code aus der Mail eingeben</p>
@@ -188,8 +189,8 @@ function AnmeldeFormular({ gross, onAnfragen }: { gross?: boolean; onAnfragen?: 
         </label>
       ) : <button type="button" className="link" onClick={() => setCodeOffen(true)}>Ich habe einen Einladungscode</button>}
       {fehler && <p className="hinweis fehler">{fehler}</p>}
-      <button className="primaer" type="submit" disabled={sendet}>{sendet ? "Sende …" : code.trim() ? "Registrieren – Code senden" : "Anmelden – Code senden"}</button>
-      <p className="klein">{stand?.zugang === "invite" ? "Kein Passwort: Ist deine Adresse eingeladen oder schon registriert, bekommst du einen 6-stelligen Code per Mail (15 Minuten gültig)." : "Kein Passwort: Du bekommst einen 6-stelligen Code per Mail, der 15 Minuten gilt. Wir speichern nur deine Adresse und Rolle."}</p>
+      <button className="primaer" type="submit" disabled={sendet}>{sendet ? "Sende …" : code.trim() ? "Registrieren – Code senden" : stand?.registrierungFrei ? "Anmelden oder registrieren – Code senden" : "Anmelden – Code senden"}</button>
+      <p className="klein">{stand?.registrierungFrei ? "Kein Passwort: Du bekommst einen 6-stelligen Code per Mail (15 Minuten gültig). Ist die Adresse neu, legen wir damit dein Konto an – gespeichert werden nur Adresse und Rolle." : stand?.zugang === "invite" || !stand ? "Kein Passwort: Ist deine Adresse eingeladen oder schon registriert, bekommst du einen 6-stelligen Code per Mail (15 Minuten gültig)." : "Kein Passwort: Hast du schon ein Konto oder eine Einladung, bekommst du einen 6-stelligen Code per Mail (15 Minuten gültig). Neue Konten gibt es gerade nur mit Einladung."}</p>
     </form>
   );
 }
@@ -233,18 +234,21 @@ function CodeEingabe({ email, gross, onZurueck, einladungsModus = false, onAnfra
 export function AnmeldeSeite({ meldung }: { meldung: { art: string; text: string } | null }) {
   const i = useInstanz();
   const [anfrage, setAnfrage] = useState<{ offen: boolean; email: string }>({ offen: false, email: "" });
+  const frei = Boolean(useKonto().stand?.registrierungFrei);
   return (
     <div className="anmelde-seite">
       <div className="anmelde-box">
         <Logo groesse={72} />
         <h1>Nahverkehr-Radar</h1>
-        <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. Diese Demo ist <strong>nur mit Einladung</strong> nutzbar.</p>
+        <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. {frei ? <>Zum Nutzen bitte anmelden – ein Konto bekommst du direkt mit deiner E-Mail-Adresse.</> : <>Diese Demo ist <strong>nur mit Einladung</strong> nutzbar.</>}</p>
         {meldung && <p className={`hinweis ${meldung.art === "fehler" ? "fehler" : "info"}`} role="status">{meldung.text}</p>}
-        <h2 className="anmelde-abschnitt">Schon eingeladen oder registriert?</h2>
-        <AnmeldeFormular gross onAnfragen={(email) => setAnfrage({ offen: true, email })} />
-        <h2 className="anmelde-abschnitt">Noch keine Einladung?</h2>
-        {/* Demo nur mit Einladung: wer keine hat, kann mit Zweck anfragen (0049) */}
-        <ZugangAnfrageFormular key={anfrage.email} offenStart={anfrage.offen} emailStart={anfrage.email} />
+        <h2 className="anmelde-abschnitt">{frei ? "Anmelden oder Konto anlegen" : "Schon eingeladen oder registriert?"}</h2>
+        <AnmeldeFormular gross onAnfragen={frei ? undefined : (email) => setAnfrage({ offen: true, email })} />
+        {!frei && <>
+          <h2 className="anmelde-abschnitt">Noch keine Einladung?</h2>
+          {/* Demo nur mit Einladung: wer keine hat, kann mit Zweck anfragen (0049) */}
+          <ZugangAnfrageFormular key={anfrage.email} offenStart={anfrage.offen} emailStart={anfrage.email} />
+        </>}
         <p className="klein anmelde-selbst">Oder selbst betreiben: Die App ist frei (AGPL-3.0) – <a href={i.quellcode} target="_blank" rel="noopener">Quellcode und Anleitung</a>.</p>
         <RechtLinks />
       </div>
@@ -357,7 +361,7 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
 }
 
 /** Inhalt der Gruppe „Konto“ in den Einstellungen. */
-export function KontoBereich({ onModeration }: { onModeration: () => void }) {
+export function KontoBereich({ onModeration, onBetrieb }: { onModeration: () => void; onBetrieb?: () => void }) {
   const { stand, fehler } = useKonto();
   const [frage, setFrage] = useState(false);
   const [einladen, setEinladen] = useState(false);
@@ -367,6 +371,7 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
       <div className="konto-aus">
         <p className="klein einst-hinweis">Ein Konto brauchst du nur zum Melden von Beobachtungen{stand.zugang === "invite" ? " und während der Testphase" : ""}. Merken, Begleiten und Erinnerungen funktionieren ohne.</p>
         <AnmeldeFormular />
+        {!stand.registrierungFrei && <ZugangAnfrageFormular />}
       </div>
     );
   }
@@ -381,7 +386,11 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
       </div>
       <FahrtenSichern />
       <SpielSichern />
-      {k.rolle === "admin" && <AdminTest />}
+      {k.rolle === "admin" && <>
+        <EinladungsmodusZeile />
+        {onBetrieb && <button className="einst-link" onClick={onBetrieb}><UiSymbol name="info" groesse={18} /> Betrieb: Statistik und Serverleistung <UiSymbol name="rechts" groesse={16} /></button>}
+        <AdminTest />
+      </>}
       {betreiber && <button className="einst-link" onClick={onModeration}><UiSymbol name="melden" groesse={18} /> Fahrgastmeldungen beantworten <UiSymbol name="rechts" groesse={16} /></button>}
       {mod && (
         <>

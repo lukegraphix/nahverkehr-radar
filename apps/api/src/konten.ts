@@ -61,20 +61,18 @@ export class Konten {
 
   /**
    * Link anfordern. Gibt das Klartext-Token nur zurück, wenn ein Link verschickt werden darf
-   * (bestehendes Konto oder gültige Einladung). Der Aufrufer antwortet in beiden Fällen gleich.
+   * (bestehendes Konto, gültige Einladung oder freie Registrierung). Der Aufrufer antwortet in allen Fällen gleich.
    */
-  async linkAnfordern(emailRoh: string, einladung: string | null): Promise<{ token: string; code: string; email: string } | null> {
+  async linkAnfordern(emailRoh: string, einladung: string | null, frei = false): Promise<{ token: string; code: string; email: string } | null> {
     const email = emailNormal(emailRoh);
     if (!email) return null;
     const konto = await this.db.query("SELECT 1 FROM konto WHERE email = $1", [email]);
     let einladungHash: string | null = null;
     if (!konto.rowCount) {
-      if (!einladung) return null;
-      const e = await this.db.query<{ email: string | null }>(
-        "SELECT email FROM einladung WHERE code_hash = $1 AND ablauf > now() AND nutzungen < max_nutzungen", [h(einladung)]);
-      const z = e.rows[0];
-      if (!z || (z.email && z.email !== email)) return null;
-      einladungHash = h(einladung);
+      const z = einladung ? (await this.db.query<{ email: string | null }>(
+        "SELECT email FROM einladung WHERE code_hash = $1 AND ablauf > now() AND nutzungen < max_nutzungen", [h(einladung)])).rows[0] : undefined;
+      if (einladung && z && (!z.email || z.email === email)) einladungHash = h(einladung);
+      else if (!frei) return null; // ohne gültige Einladung nur bei freier Registrierung (0051)
     }
     const token = zufall(32);
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -86,15 +84,15 @@ export class Konten {
   }
 
   /** Link einlösen: atomar, einmalig; legt bei Einladung das Konto an. Liefert Sitzungs-Token. */
-  async einloesen(token: string): Promise<{ konto: Konto; sitzung: string } | null> {
-    return this.abschliessen(h(token));
+  async einloesen(token: string, frei = false): Promise<{ konto: Konto; sitzung: string } | null> {
+    return this.abschliessen(h(token), frei);
   }
 
   /**
    * 6-stelliger Code aus der Mail (für die Home-Bildschirm-App). Nur der neueste offene Code der Adresse zählt,
    * höchstens 5 Fehlversuche, danach ist er verbraucht.
    */
-  async einloesenCode(emailRoh: string, code: string): Promise<{ konto: Konto; sitzung: string } | null> {
+  async einloesenCode(emailRoh: string, code: string, frei = false): Promise<{ konto: Konto; sitzung: string } | null> {
     const email = emailNormal(emailRoh);
     if (!email || !/^\d{6}$/.test(code)) return null;
     const t = (await this.db.query<{ token_hash: string; code_hash: string | null }>(
@@ -106,10 +104,11 @@ export class Konten {
         [t.token_hash, CODE_VERSUCHE]);
       return null;
     }
-    return this.abschliessen(t.token_hash);
+    return this.abschliessen(t.token_hash, frei);
   }
 
-  private async abschliessen(tokenHash: string): Promise<{ konto: Konto; sitzung: string } | null> {
+  /** frei: freie Registrierung ist beim Einlösen (noch) erlaubt – neues Konto ohne Einladung mit Rolle nutzer. */
+  private async abschliessen(tokenHash: string, frei = false): Promise<{ konto: Konto; sitzung: string } | null> {
     const c = await this.db.connect();
     try {
       await c.query("BEGIN");
@@ -118,9 +117,9 @@ export class Konten {
       if (!t) { await c.query("ROLLBACK"); return null; }
       let konto = (await c.query<Konto>(`SELECT id, email, rolle, betreiber_name AS "betreiberName" FROM konto WHERE email = $1`, [t.email])).rows[0];
       if (!konto) {
-        if (!t.einladung) { await c.query("ROLLBACK"); return null; }
-        const e = (await c.query<{ rolle: Rolle; betreiber_name: string | null }>(
-          "UPDATE einladung SET nutzungen = nutzungen + 1 WHERE code_hash = $1 AND ablauf > now() AND nutzungen < max_nutzungen RETURNING rolle, betreiber_name", [t.einladung])).rows[0];
+        const e = t.einladung ? (await c.query<{ rolle: Rolle; betreiber_name: string | null }>(
+          "UPDATE einladung SET nutzungen = nutzungen + 1 WHERE code_hash = $1 AND ablauf > now() AND nutzungen < max_nutzungen RETURNING rolle, betreiber_name", [t.einladung])).rows[0]
+          : frei ? { rolle: "nutzer" as Rolle, betreiber_name: null } : undefined;
         if (!e) { await c.query("ROLLBACK"); return null; }
         konto = (await c.query<Konto>(`INSERT INTO konto (id, email, rolle, betreiber_name) VALUES ($1, $2, $3, $4) RETURNING id, email, rolle, betreiber_name AS "betreiberName"`,
           [randomUUID(), t.email, e.rolle, e.betreiber_name])).rows[0]!;

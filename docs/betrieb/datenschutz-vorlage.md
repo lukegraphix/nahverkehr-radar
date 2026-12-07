@@ -18,6 +18,10 @@ Die App zeigt Abfahrten, Routen und Fahrzeuge des öffentlichen Nahverkehrs. Kar
 - **Was:** Bei jedem Aufruf verarbeitet der Server technisch notwendig deine IP-Adresse, Zeitpunkt, angefragte Adresse und Browserkennung. Die App selbst protokolliert nur Methode, Route und Statuscode, **keine** Suchbegriffe, Koordinaten oder Haltestellen (`apps/api/src/app.ts`). <Angaben zum Reverse-Proxy/Hoster ergänzen: Werden dort Zugriffe mit IP protokolliert? Wie lange?>
 - **Zweck/Rechtsgrundlage:** Bereitstellung und Sicherheit der App, Art. 6 Abs. 1 lit. f DSGVO.
 
+### 3a. Nutzungszahlen und Leistungsmessung
+- **Was:** Um die Auslastung einschätzen zu können (z. B. ob die Anmeldung wieder auf Einladung beschränkt werden muss), zählt die App verschiedene Besucher. Dafür wird die IP-Adresse **nur im Arbeitsspeicher** mit einem täglich neu erzeugten, nirgends gespeicherten Schlüssel umgerechnet (HMAC) und nach spätestens einem Tag verworfen. Gespeichert werden nur Tageszahlen (Anzahl Besucher, angemeldete Konten, Anfragen) sowie technische Messwerte des Servers (Last, Speicher, Antwortzeiten) ohne Personenbezug, die Messwerte 30 Tage. Bei angemeldeten Konten wird „zuletzt aktiv“ höchstens stündlich aktualisiert (`apps/api/src/betrieb.ts`).
+- **Zweck/Rechtsgrundlage:** stabiler Betrieb und Schutz vor Überlastung, Art. 6 Abs. 1 lit. f DSGVO. Es gibt keine Profile, kein Tracking über Tage hinweg und keine Weitergabe.
+
 ### 4. Speicher auf deinem Gerät
 Einstellungen, „Meine Fahrten“, Spielstand, Heimathalte und Anmeldestatus liegen im Speicher deines Browsers (localStorage, Service Worker für die Offline-Fähigkeit). Das Anmelde-Cookie `radar_sitzung` (HttpOnly, Secure, 30 Tage) hält dich angemeldet. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Du kannst sie über die Browser-Einstellungen löschen.
 

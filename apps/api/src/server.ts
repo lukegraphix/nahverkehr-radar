@@ -2,6 +2,7 @@ import { Freunde } from "./freunde.ts";
 import { HeimatOrte } from "./heimatorte.ts";
 import { ZugangsAnfragen } from "./zugang.ts";
 import { Fehlerberichte } from "./fehlerberichte.ts";
+import { Betrieb } from "./betrieb.ts";
 import pg from "pg";
 import { buildApp } from "./app.ts";
 import { DbfClient } from "./dbf.ts";
@@ -35,18 +36,29 @@ const app = buildApp({
   wachen: process.env.VAPID_PUBLIC_KEY ? new Wachen(db) : null,
   vapidPublic: process.env.VAPID_PUBLIC_KEY || null,
   db,
+  trustProxy: process.env.TRUST_PROXY === "aus" ? false : process.env.TRUST_PROXY || undefined,
 });
 
 // Konten, Einladungen, Meldungen, Moderation und Zugangsregel (Paket 5)
 const zugang = process.env.ACCESS_MODE === "offen" ? "offen" : "invite";
 const konten = new Konten(db);
+const mail = smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM);
+// Betrieb (0051): Zugangsschalter aus der Verwaltung, Nutzungszahlen, Leistungsmessung alle 5 min; Bericht an BERICHT_EMAIL (sonst Admins)
+const betrieb = new Betrieb(db, {
+  zugangStandard: zugang, mail, appOrigin: process.env.APP_ORIGIN || null, routerBasis: pflicht("ROUTER_BASE_URL"),
+  berichtAn: (process.env.BERICHT_EMAIL ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  log: { info: (o, m) => app.log.info(o, m), error: (o, m) => app.log.error(o, m) },
+});
+await betrieb.laden();
+betrieb.registrieren(app);
+betrieb.starten();
 // Erstes Verwaltungskonto ohne Einladung (docs/betrieb/live.md); Adresse nie ins Protokoll
 if (process.env.ADMIN_EMAIL) { await konten.adminSicherstellen(process.env.ADMIN_EMAIL); app.log.info("Verwaltungskonto aus ADMIN_EMAIL bereit"); }
 await kontoRoutenRegistrieren(app, {
-  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail: smtpSender(smtpOptionen(process.env), process.env.MAIL_FROM),
-  zugang, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
+  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail,
+  zugang, betrieb, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
-app.log.info({ zugang, mail: Boolean(smtpOptionen(process.env)) }, "Zugang");
+app.log.info({ zugang: betrieb.zugang(), mail: Boolean(smtpOptionen(process.env)), bericht: Boolean(process.env.BERICHT_EMAIL) }, "Zugang");
 
 // Angaben der eigenen Instanz (Impressum, Datenschutz, Quellcode) – auch ohne Anmeldung lesbar
 const instanz = instanzAusUmgebung(process.env);
@@ -61,6 +73,7 @@ await app.listen({ port, host });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
+    betrieb.stoppen();
     void app.close().then(() => db.end()).then(() => process.exit(0));
   });
 }

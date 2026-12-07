@@ -35,7 +35,7 @@ export function ZugangAnfrageFormular({ offenStart = false, emailStart = "" }: {
       finally { setSendet(false); }
     }}>
       <strong>Zugang anfragen</strong>
-      <span className="klein">Die Demo ist nur mit Einladung nutzbar. Schreib kurz, wofür du sie nutzen möchtest – du bekommst eine E-Mail, sobald entschieden ist.</span>
+      <span className="klein">Neue Konten gibt es gerade nur mit Einladung. Schreib kurz, wofür du sie nutzen möchtest – du bekommst eine E-Mail, sobald entschieden ist.</span>
       <label>E-Mail für die Einladung<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label>Name oder Spitzname (optional)<input maxLength={40} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label>Wofür möchtest du die App nutzen?

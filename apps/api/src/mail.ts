@@ -1,7 +1,7 @@
 /** E-Mail-Versand für Anmeldelinks (SMTP über nodemailer). Ohne SMTP_URL: Fähigkeit aus (Status „nicht eingerichtet“). */
 import nodemailer from "nodemailer";
 
-export type MailSender = (an: string, betreff: string, text: string) => Promise<void>;
+export type MailSender = (an: string, betreff: string, text: string, html?: string) => Promise<void>;
 
 export interface SmtpEnv { SMTP_URL?: string; SMTP_HOST?: string; SMTP_PORT?: string; SMTP_USER?: string; SMTP_PASS?: string; SMTP_SECURE?: string }
 
@@ -21,7 +21,7 @@ export function smtpOptionen(e: SmtpEnv): string | { host: string; port: number;
 export function smtpSender(optionen: ReturnType<typeof smtpOptionen>, von: string | undefined): MailSender | null {
   if (!optionen || !von) return null;
   const t = nodemailer.createTransport(optionen as Parameters<typeof nodemailer.createTransport>[0]);
-  return async (an, betreff, text) => { await t.sendMail({ from: von, to: an, subject: betreff, text }); };
+  return async (an, betreff, text, html) => { await t.sendMail({ from: von, to: an, subject: betreff, text, ...(html ? { html } : {}) }); };
 }
 
 /** Sachlicher Text ohne Tracking, ohne externe Bilder. Code zuerst: die Home-Bildschirm-App öffnet keine Links. */

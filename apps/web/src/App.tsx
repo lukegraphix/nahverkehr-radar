@@ -21,6 +21,7 @@ import { useRadarHinweise } from "./hinweise.ts";
 import { abonnieren as fahrtenAbonnieren, abgelaufeneBegleitungenBeenden, altbestandUebernehmen, begleitungBeenden, fahrt as gespeicherteFahrt, merken as fahrtMerken, type FahrtSuche } from "./fahrten.ts";
 import { kartenbildSvg, UiSymbol, VmSymbol } from "./symbole.tsx";
 import { AnmeldeSeite, KontoBereich, ModerationAnsicht } from "./KontoBereich.tsx";
+import { BetriebAnsicht } from "./BetriebAnsicht.tsx";
 import { kontoAktualisieren, kontoStand, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
 import { useGewinne } from "./spiel.ts";
@@ -167,6 +168,7 @@ export function App() {
   // Heimathalte einmalig beim Server nachtragen (Monatsregel gilt geräteübergreifend, 0041)
   useEffect(() => { if (konto.stand?.angemeldet) void heimatAnKontoMelden(); }, [konto.stand?.angemeldet]);
   const [moderation, setModeration] = useState(false);
+  const [betriebSicht, setBetriebSicht] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);
   const [freundeStart, setFreundeStart] = useState(0);
   // Tipp auf „Mein Radar“ im Menü führt immer zur Übersicht zurück, auch aus Kiez/Freunde/Figur (0039)
@@ -222,7 +224,7 @@ export function App() {
     if (begleitung) { setTab("route"); setBegleitungSicht(true); } else setLive({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
   }, [begleitung]);
   // Link aus der Mail „Neue Zugangsanfrage“ öffnet die Moderation (0049)
-  useEffect(() => { if (new URLSearchParams(location.search).has("moderation")) { setTab("einstellungen"); setModeration(true); } }, []);
+  useEffect(() => { const q = new URLSearchParams(location.search); if (q.has("moderation")) { setTab("einstellungen"); setModeration(true); } if (q.has("betrieb")) { setTab("einstellungen"); setBetriebSicht(true); } }, []);
   // Tipp auf eine Mitteilung öffnet die Begleitung
   useEffect(() => { if (new URLSearchParams(location.search).has("begleitung") && begleitung) { setBegleitungSicht(true); setTab("route"); } }, []);
 
@@ -333,6 +335,8 @@ export function App() {
       onOeffnen={() => { setTab("route"); setBegleitungSicht(true); }}
       onAnpassen={(sv) => { setVorlage(sv); setTab("route"); setBegleitungSicht(false); setRouteFokus((n) => n + 1); }}
       onNeu={() => { setVorlage(null); setTab("route"); setRouteFokus((n) => n + 1); }} />
+  ) : betriebSicht && tab === "einstellungen" ? (
+    <BetriebAnsicht onZurueck={() => setBetriebSicht(false)} />
   ) : moderation ? (
     <ModerationAnsicht onZurueck={() => setModeration(false)} />
   ) : tab === "meinradar" ? (
@@ -340,11 +344,11 @@ export function App() {
   ) : (
     <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
-      <KontoBereich onModeration={() => setModeration(true)} />
+      <KontoBereich onModeration={() => setModeration(true)} onBetrieb={() => setBetriebSicht(true)} />
     </>} />
   );
 
-  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); if (t === "meinradar") { setKiezStart(0); setFreundeStart(0); setProfilNeu((n) => n + 1); } setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
+  const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); setBetriebSicht(false); if (t === "meinradar") { setKiezStart(0); setFreundeStart(0); setProfilNeu((n) => n + 1); } setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };
 
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
   const radarHinweise = useRadarHinweise();

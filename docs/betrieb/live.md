@@ -71,7 +71,7 @@ infra/betrieb/umzug.sh import < stand.sql.gz            # Ziel
 
 Alle Variablen stehen mit Erklärung in [`.env.example`](../../.env.example). In Coolify unter „Environment Variables“ setzen, sonst in `.env` (nie in Git).
 
-Pflicht: `POSTGRES_PASSWORD`, `APP_ORIGIN=https://<domain>`, `ROUTER_DATA_DIR`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, SMTP-Zugang, `MAIL_FROM`. `ACCESS_MODE=invite` für den Start (nur eingeladene Konten). `ADMIN_EMAIL` legt beim Start das erste Verwaltungskonto an (Anmeldung mit Adresse und Code, ohne Einladung).
+Pflicht: `POSTGRES_PASSWORD`, `APP_ORIGIN=https://<domain>`, `ROUTER_DATA_DIR`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, SMTP-Zugang, `MAIL_FROM`. `ACCESS_MODE=invite` für den Start (nur eingeladene Konten); danach schaltet die Verwaltung den Einladungsmodus in der App um (Einstellungen → Konto, 0051), die Einstellung überlebt Neustarts. `BERICHT_EMAIL` empfängt den Leistungsbericht bei Auffälligkeiten (leer = alle Admins). `ADMIN_EMAIL` legt beim Start das erste Verwaltungskonto an (Anmeldung mit Adresse und Code, ohne Einladung).
 
 In Coolify lassen sich alle Werte auf einmal in der „Developer view“ der Umgebungsvariablen einfügen. Werte dort **ohne** Anführungszeichen eintragen (Coolify speichert jede Variable einzeln); enthält ein Wert `$`, die Variable als „literal“ markieren. Für jede Instanz eigene Werte erzeugen, nicht die einer Entwicklungsumgebung übernehmen.
 
