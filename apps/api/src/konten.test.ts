@@ -13,6 +13,7 @@ import { KiezBesuche } from "./kiezbesuch.ts";
 import { Umgebung } from "./umgebung.ts";
 import { Freunde } from "./freunde.ts";
 import { HeimatOrte } from "./heimatorte.ts";
+import { ZugangsAnfragen } from "./zugang.ts";
 import type { HalteIndex } from "./halte.ts";
 import type { Motis } from "./motis.ts";
 import { migrieren } from "../../worker/src/db.ts";
@@ -28,7 +29,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), mail: async (an, _b, text) => { post.push({ an, text }); }, zugang, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -43,7 +44,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE konto, konto_fahrt, zugang_anfrage, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -428,5 +429,44 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const fc = (await req(chef.cookie, "POST", "/api/freunde/code")).json().code;
     await req(p2.cookie, "POST", "/api/freunde/einloesen", { code: fc });
     for (let i = 0; i < 14; i++) expect((await fern(p2.cookie)).statusCode).not.toBe(429);
+  });
+
+  it("Zugang anfragen (0049): ohne Konto möglich, gleiche Antwort, Mail an Admin, Annehmen = Einladung per Mail, Ablehnen mit Grund", async () => {
+    const a = await app("invite");
+    const k = new Konten(db);
+    const admin = await anmelden(a, "chef@example.org", await k.einladungErstellen({ email: "chef@example.org", rolle: "admin" }));
+    const nutzerCode = await k.einladungErstellen({ email: "nutzer@example.org" });
+    const nutzer = await anmelden(a, "nutzer@example.org", nutzerCode);
+    post.length = 0;
+    const frag = (b: object) => a.inject({ method: "POST", url: "/api/zugang/anfrage", headers: { origin: ORIGIN }, payload: b });
+    // ohne Einverständnis / mit Honigtopf / mit Schimpfwort abgelehnt
+    expect((await frag({ email: "neu@example.org", zweck: "ausprobieren" })).statusCode).toBe(400);
+    expect((await frag({ email: "neu@example.org", zweck: "ausprobieren", einverstanden: true, webseite: "spam" })).statusCode).toBe(400);
+    expect((await frag({ email: "neu@example.org", zweck: "ausprobieren", einverstanden: true, text: "ihr Idioten" })).statusCode).toBe(400);
+    const r1 = await frag({ email: "Neu@Example.org", name: "Mia", zweck: "pendeln", text: "Ich fahre täglich S1", einverstanden: true });
+    const r2 = await frag({ email: "nutzer@example.org", zweck: "pendeln", einverstanden: true }); // hat schon ein Konto
+    expect(r1.statusCode).toBe(202); expect(r2.statusCode).toBe(202); expect(r1.json()).toEqual(r2.json()); // nichts verraten
+    await new Promise((x) => setTimeout(x, 30));
+    expect(post.filter((m) => m.an === "chef@example.org").length).toBe(1);
+    expect(post.find((m) => m.an === "chef@example.org")!.text).toMatch(/Zweck: Für meine täglichen Wege/);
+    // Nur Verwaltung sieht die Liste
+    expect((await a.inject({ url: "/api/zugang/anfragen", headers: { cookie: nutzer.cookie } })).statusCode).toBe(403);
+    const liste = (await a.inject({ url: "/api/zugang/anfragen", headers: { cookie: admin.cookie } })).json().anfragen;
+    expect(liste).toMatchObject([{ email: "neu@example.org", name: "Mia", zweck: "pendeln", status: "offen" }]);
+    // Annehmen -> Einladung per Mail; damit klappt die Anmeldung
+    post.length = 0;
+    const an = await a.inject({ method: "POST", url: `/api/zugang/anfragen/${liste[0].id}`, headers: { cookie: admin.cookie, origin: ORIGIN }, payload: { annehmen: true } });
+    expect(an.json()).toEqual({ ok: true, mailGesendet: true });
+    const einladung = post.find((m) => m.an === "neu@example.org")!.text;
+    const code = /einladung=([A-Za-z0-9_-]+)/.exec(einladung)![1]!;
+    const neu = await anmelden(a, "neu@example.org", code);
+    expect((await a.inject({ url: "/api/auth/ich", headers: { cookie: neu.cookie } })).json().angemeldet).toBe(true);
+    expect((await a.inject({ method: "POST", url: `/api/zugang/anfragen/${liste[0].id}`, headers: { cookie: admin.cookie, origin: ORIGIN }, payload: { annehmen: true } })).statusCode).toBe(404); // schon entschieden
+    // Ablehnen mit Grund
+    await frag({ email: "presse@example.org", zweck: "presse", einverstanden: true });
+    const id2 = (await a.inject({ url: "/api/zugang/anfragen", headers: { cookie: admin.cookie } })).json().anfragen.find((x: { email: string }) => x.email === "presse@example.org").id;
+    post.length = 0;
+    await a.inject({ method: "POST", url: `/api/zugang/anfragen/${id2}`, headers: { cookie: admin.cookie, origin: ORIGIN }, payload: { annehmen: false, grund: "Gerade nur Familie und Freunde" } });
+    expect(post.find((m) => m.an === "presse@example.org")!.text).toMatch(/Begründung: Gerade nur Familie und Freunde/);
   });
 });

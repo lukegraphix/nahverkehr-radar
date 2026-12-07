@@ -20,6 +20,7 @@ import { PRODUKTE, saisonsAm, sortiment } from "./wirtschaft.ts";
 import { zufallsAussehen } from "./figur.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 import { RechtLinks } from "./instanz.tsx";
+import { ZugangAnfrageFormular, ZugangsAnfragenListe } from "./ZugangAnfrage.tsx";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
 function FahrtenSichern() {
@@ -234,6 +235,8 @@ export function AnmeldeSeite({ meldung }: { meldung: { art: string; text: string
         <p className="anmelde-unter">Abfahrten, Routen und Begleitung für ganz Deutschland. Gerade nur mit Einladung.</p>
         {meldung && <p className={`hinweis ${meldung.art === "fehler" ? "fehler" : "info"}`} role="status">{meldung.text}</p>}
         <AnmeldeFormular gross />
+        {/* Demo nur mit Einladung: wer keine hat, kann mit Zweck anfragen (0049) */}
+        <ZugangAnfrageFormular />
         <RechtLinks />
       </div>
     </div>
@@ -318,6 +321,7 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
   return (
     <section aria-label="Moderation" className="moderation">
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Einstellungen</button>
+      {darfModerieren && <ZugangsAnfragenListe />}
       <h2>Meldungen der letzten 7 Tage</h2>
       <p className="klein">{darfModerieren ? "Autor nur als Kürzel. Ausblenden entfernt eine Meldung sofort aus allen Ansichten; jede Aktion wird 30 Tage protokolliert." : "Antworten erscheinen öffentlich als „Antwort · " + (stand?.konto?.betreiberName ?? "Verkehrsunternehmen") + "“ bei der Meldung."}</p>
       {fehler && <p className="hinweis fehler">{fehler}</p>}
@@ -376,7 +380,7 @@ export function KontoBereich({ onModeration }: { onModeration: () => void }) {
             <div className="einst-wert"><button className="knopf" aria-expanded={einladen} onClick={() => setEinladen(!einladen)}>{einladen ? "Schließen" : "Einladen"}</button></div>
           </div>
           {einladen && <EinladungErstellen />}
-          <button className="einst-link" onClick={onModeration}><UiSymbol name="schild" groesse={18} /> Meldungen moderieren <UiSymbol name="rechts" groesse={16} /></button>
+          <button className="einst-link" onClick={onModeration}><UiSymbol name="schild" groesse={18} /> Zugangsanfragen und Meldungen <UiSymbol name="rechts" groesse={16} /></button>
         </>
       )}
       <div className="einst-zeile">

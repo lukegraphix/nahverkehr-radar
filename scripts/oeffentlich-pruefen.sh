@@ -11,7 +11,13 @@ liste=${RADAR_SPERRLISTE:-.privat/sperrliste.txt}
 [[ -f $liste ]] || { echo "Keine Sperrliste ($liste) – nichts zu prüfen"; exit 0; }
 muster=$(grep -vE '^\s*(#|$)' "$liste" | paste -sd'|')
 [[ -n $muster ]] || { echo "Sperrliste leer"; exit 0; }
+# Bewusst freigegebene Stellen (z. B. Demo-Link in der README): .privat/erlaubt.txt, eine feste Zeichenkette je Zeile.
+# Zeilen, die eine erlaubte Zeichenkette enthalten, zählen nicht – alles andere wird weiter geprüft.
+erlaubt=${RADAR_ERLAUBT:-.privat/erlaubt.txt}
 treffer=$(git grep -nIiE "$muster" -- . ':!package-lock.json' || true)
+if [[ -n $treffer && -f $erlaubt ]]; then
+  while IFS= read -r frei; do [[ -z $frei || $frei == \#* ]] && continue; treffer=$(printf '%s\n' "$treffer" | grep -vF -- "$frei" || true); done < "$erlaubt"
+fi
 if [[ -n $treffer ]]; then
   echo "$treffer" | awk -F: '{print $1}' | sort | uniq -c | sort -rn
   echo "$(echo "$treffer" | wc -l) Treffer in versionierten Dateien"

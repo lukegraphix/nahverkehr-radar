@@ -1175,3 +1175,15 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .schmal .karten-knoepfe { right: 72px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 76px + 1px); grid-auto-flow: column; }
 .schmal.panel-auf .karten-knoepfe { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 56dvh + 12px + 1px); }
 .standort-fab.ungenau::after { content: "!"; position: absolute; top: -2px; right: -2px; width: 18px; height: 18px; border-radius: 50%; background: #f59e0b; color: #fff; font: 800 12px/18px system-ui, sans-serif; text-align: center; }
+
+/* Zugang anfragen (0049) */
+.zugang-oeffnen { margin-top: 0.8rem; }
+.zugang-form { display: grid; gap: 0.55rem; margin-top: 1rem; padding: 1rem; border-radius: 16px; background: var(--hg2); text-align: left; }
+.zugang-form label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
+.zugang-form input, .zugang-form select, .zugang-form textarea { font: inherit; padding: 0.55rem 0.65rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); min-width: 0; }
+.zugang-form .zugang-ok { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.82rem; color: var(--leise); }
+.zugang-form .zugang-ok input { margin-top: 0.2rem; }
+.honigtopf { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+.zugang-liste { margin-bottom: 1.2rem; }
+.zugang-ablehnen { display: grid; gap: 0.4rem; margin-top: 0.4rem; }
+.zugang-ablehnen input { font: inherit; padding: 0.5rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); }

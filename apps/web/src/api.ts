@@ -180,3 +180,9 @@ export const standortSenden = (p: { lat: number; lon: number; genauigkeitM: numb
 export const standortZurueckziehen = () => sende<{ ok: true }>("/api/freunde/standort", "DELETE");
 export const fahrtMitFreund = (id: string, reise: unknown, ende: string) => sende<{ id: string }>(`/api/freunde/${encodeURIComponent(id)}/fahrt`, "POST", { reise, ende });
 export const geteilteFahrtAntwort = (id: string, annehmen: boolean) => sende<{ ok: true }>(`/api/freunde/fahrten/${encodeURIComponent(id)}`, "POST", { annehmen });
+
+// ---- Zugang anfragen (0049) ----
+export interface ZugangsAnfrage { id: string; email: string; name: string | null; zweck: string; text: string | null; erstelltUm: string; status: "offen" | "angenommen" | "abgelehnt"; entschiedenUm: string | null; grund: string | null }
+export const zugangAnfragen = (b: { email: string; name?: string; zweck: string; text?: string; einverstanden: true; webseite?: string }) => post<{ ok: true; hinweis: string }>("/api/zugang/anfrage", b);
+export const zugangsAnfragenListe = () => hole<{ anfragen: ZugangsAnfrage[] }>("/api/zugang/anfragen");
+export const zugangEntscheiden = (id: string, annehmen: boolean, grund: string | null) => post<{ ok: true; mailGesendet: boolean }>(`/api/zugang/anfragen/${encodeURIComponent(id)}`, { annehmen, grund });

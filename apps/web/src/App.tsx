@@ -201,6 +201,8 @@ export function App() {
     merken(BEGL_KEY, begleitung);
     if (begleitung) { setTab("route"); setBegleitungSicht(true); } else setLive({ schritt: null, erinnerungUm: null, erinnerungStatus: null });
   }, [begleitung]);
+  // Link aus der Mail „Neue Zugangsanfrage“ öffnet die Moderation (0049)
+  useEffect(() => { if (new URLSearchParams(location.search).has("moderation")) { setTab("einstellungen"); setModeration(true); } }, []);
   // Tipp auf eine Mitteilung öffnet die Begleitung
   useEffect(() => { if (new URLSearchParams(location.search).has("begleitung") && begleitung) { setBegleitungSicht(true); setTab("route"); } }, []);
 

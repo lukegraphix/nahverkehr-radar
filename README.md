@@ -3,6 +3,8 @@ Selbst hostbare ÖPNV-Karte für Deutschland: Abfahrten in der Nähe, Routen mit
 
 **Selbst entwickeln:** [Entwicklungsumgebung](docs/BETRIEB.md). **Selbst betreiben:** [Live-Betrieb mit Docker Compose oder Coolify](docs/betrieb/live.md). **Start für Claude Code:** [CLAUDE.md](CLAUDE.md), dann [erster Auftrag](docs/START.md). **Produkt und technische Entscheidungen:** [Projektplan](docs/PLAN.md). **Daten, Voraussetzungen, Upstream und Lizenzen:** [Selbsthosting](docs/DATEN.md). **Verträge und Abnahme:** [Datenmodell](docs/MODELL.md), [Testplan](docs/ABNAHME.md).
 
+**Demo:** https://radar.lukegraphix.de – nur mit Einladung; auf der Startseite kann man unter „Zugang anfragen“ mit kurzem Zweck um eine Einladung bitten.
+
 Quellrepo: https://github.com/lukegraphix/nahverkehr-radar. Wer eine Instanz öffentlich betreibt, verlinkt im App-Menü „Über / Selbst hosten“ auf das Repository und die zum Deployment passende Revision (AGPL-3.0, § 13) und ist selbst Anbieter (Impressum, Datenschutz, siehe [Live-Betrieb](docs/betrieb/live.md#8-recht-und-daten)).
 
 ## Weg vom Standort zum Fahrzeug

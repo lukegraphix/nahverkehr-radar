@@ -45,3 +45,37 @@ Wenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren.
 Nahverkehr-Radar`,
   };
 }
+
+/** Zugang anfragen (0049): Mail an die Verwaltung – ohne Freitext der anfragenden Person im Betreff. */
+export function anfrageAdminText(app: string, zweck: string, anzahlOffen: number): { betreff: string; text: string } {
+  return { betreff: `Neue Zugangsanfrage für Nahverkehr-Radar (${anzahlOffen} offen)`, text: `Hallo,
+
+es gibt eine neue Zugangsanfrage (Zweck: ${zweck}).
+
+Annehmen oder ablehnen: ${app}/?moderation=1  (Einstellungen → Moderation)
+
+Offene Anfragen: ${anzahlOffen}
+` };
+}
+export function anfrageAngenommenText(link: string, code: string): { betreff: string; text: string } {
+  return { betreff: "Deine Einladung für Nahverkehr-Radar", text: `Hallo,
+
+deine Anfrage wurde angenommen – willkommen!
+
+Öffne diesen Link, um dich anzumelden (gilt 14 Tage, einmal):
+${link}
+
+Oder trage in der App unter „Ich habe einen Einladungscode“ diesen Code ein:
+    ${code}
+
+Viel Spaß beim Ausprobieren.
+` };
+}
+export function anfrageAbgelehntText(grund: string | null): { betreff: string; text: string } {
+  return { betreff: "Deine Anfrage für Nahverkehr-Radar", text: `Hallo,
+
+danke für dein Interesse. Im Moment können wir dir leider keinen Zugang geben.
+${grund ? `\nBegründung: ${grund}\n` : ""}
+Der Quellcode ist frei verfügbar – du kannst die App auch selbst betreiben.
+` };
+}

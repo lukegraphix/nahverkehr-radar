@@ -9,7 +9,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
-import { anmeldeText, type MailSender } from "./mail.ts";
+import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, type MailSender } from "./mail.ts";
+import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 import { funkenPlausibel, HEIMAT_SYNC, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
@@ -26,6 +27,7 @@ export interface KontoDeps {
   kiezBesuche?: KiezBesuche;
   freunde?: Freunde;
   heimatOrte?: HeimatOrte;
+  zugangsAnfragen?: ZugangsAnfragen;
   umgebung?: Umgebung;
   mail: MailSender | null;
   zugang: "invite" | "offen";
@@ -34,7 +36,7 @@ export interface KontoDeps {
 }
 
 const COOKIE = "radar_sitzung";
-const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel"];
+const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel", "/api/zugang/anfrage"];
 
 declare module "fastify" { interface FastifyRequest { konto: Konto | null } }
 
@@ -500,6 +502,57 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
         reply.header("retry-after", String(pause));
         return reply.code(429).send(fehler("ungueltige_anfrage", `Kurze Pause: viele Anfragen weit weg (über ${HEIMAT_REGELN.fernKm} km) von deinen Heimathalten. In ${Math.ceil(pause / 60)} min geht es weiter. Tipp: Für Reisen einen Halt „unterwegs“ anlegen.`));
       }
+    });
+  }
+
+  // ---- Zugang anfragen (0049) ----
+  if (d.zugangsAnfragen) {
+    const za = d.zugangsAnfragen;
+    const anfrageIp = new Begrenzer(3, 60 * 60_000);
+    const anfrageMail = new Begrenzer(2, 24 * 60 * 60_000);
+    const gleich = { ok: true, hinweis: "Danke! Deine Anfrage ist angekommen. Wenn sie angenommen wird, bekommst du eine E-Mail mit Einladung." };
+    app.post("/api/zugang/anfrage", { logLevel: "warn" }, async (req, reply) => {
+      const p = z.object({
+        email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/),
+        name: z.string().trim().max(40).optional(), zweck: z.enum(ZWECKE), text: z.string().trim().max(300).optional(),
+        einverstanden: z.literal(true), webseite: z.string().max(0).optional(), // Honigtopf: Menschen sehen das Feld nicht
+      }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Bitte E-Mail, Zweck und Einverständnis angeben."));
+      const wort = textPruefen(p.data.name) ?? textPruefen(p.data.text);
+      if (wort) return reply.code(400).send(fehler("ungueltige_anfrage", wort));
+      const email = p.data.email.toLowerCase();
+      if (!anfrageIp.erlaubt(req.ip) || !anfrageMail.erlaubt(email)) return reply.code(202).send(gleich);
+      const r = await za.anfragen({ email, name: p.data.name || null, zweck: p.data.zweck, text: p.data.text || null });
+      if (r === "neu" && d.mail && d.appOrigin) {
+        const m = anfrageAdminText(d.appOrigin, ZWECK_TEXT[p.data.zweck], await za.offen());
+        for (const a of await za.adminAdressen()) d.mail(a, m.betreff, m.text).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mail an Verwaltung fehlgeschlagen"));
+      }
+      return reply.code(202).send(gleich);
+    });
+    const verwaltung = (req: FastifyRequest, reply: FastifyReply) => {
+      const k = brauchtKonto(req, reply); if (!k) return null;
+      if (k.rolle !== "admin" && k.rolle !== "moderator") { void reply.code(403).send(fehler("ungueltige_anfrage", "Nur für die Verwaltung")); return null; }
+      return k;
+    };
+    app.get("/api/zugang/anfragen", async (req, reply) => {
+      if (!verwaltung(req, reply)) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { anfragen: await za.liste(), zwecke: ZWECK_TEXT };
+    });
+    app.post<{ Params: { id: string } }>("/api/zugang/anfragen/:id", async (req, reply) => {
+      const k = verwaltung(req, reply); if (!k) return reply;
+      const p = z.object({ annehmen: z.boolean(), grund: z.string().trim().max(300).nullable().optional() }).strict().safeParse(req.body);
+      if (!p.success || !z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "annehmen: true/false, Grund höchstens 300 Zeichen"));
+      const grund = p.data.grund || null;
+      const wort = textPruefen(grund); if (wort) return reply.code(400).send(fehler("ungueltige_anfrage", wort));
+      const a = await za.entscheiden(req.params.id, k.id, p.data.annehmen, grund);
+      if (!a) return reply.code(404).send(fehler("nicht_gefunden", "Anfrage nicht gefunden oder schon entschieden"));
+      let gesendet = false;
+      if (p.data.annehmen) {
+        const code = await d.konten.einladungErstellen({ email: a.email, rolle: "nutzer", von: k.id, tage: 14 });
+        if (d.mail && d.appOrigin) { const m = anfrageAngenommenText(`${d.appOrigin}/?einladung=${code}`, code); await d.mail(a.email, m.betreff, m.text).then(() => { gesendet = true; }).catch(() => {}); }
+      } else if (d.mail) { const m = anfrageAbgelehntText(grund); await d.mail(a.email, m.betreff, m.text).then(() => { gesendet = true; }).catch(() => {}); }
+      return { ok: true, mailGesendet: gesendet };
     });
   }
 }
