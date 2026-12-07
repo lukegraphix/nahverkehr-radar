@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dekodieren, kodieren, meter, type LonLat } from "./geometrie.ts";
-import { halteAufbereiten, unzuverlaessig, verlaufAnpassen } from "./steiglage.ts";
+import { dekodieren, kodieren, type LonLat } from "./geometrie.ts";
+import { halteAufbereiten, unzuverlaessig } from "./steiglage.ts";
 import { reiseAus } from "./reise.ts";
 import type { MotisPlace } from "./motis.ts";
 
@@ -34,37 +34,28 @@ describe("Steiglage (0052)", () => {
     expect(unzuverlaessig(N_STEIG, N_MITTE)).toBe(false);
   });
 
-  it("Busabschnitt: Halte an die Mitte, Stichstraße und Hofschleife weg, Fußweg endet an der Mitte", () => {
-    const fuss = { mode: "WALK", from: { name: "Start", lat: 50.1093, lon: 8.6905 }, to: platz("A"), legGeometry: polyline([[8.6905, 50.1093], [8.6905, 50.10985], strasse(8.68906), [8.68905, 50.1095], [8.689038, 50.109001]]) };
+  it("Busabschnitt: Halte an die Mitte, Linienverlauf und Fußweg bleiben wie vom Router (keine abgekürzten Kurven, 0056)", () => {
+    const fussPts: LonLat[] = [[8.6905, 50.1093], [8.6905, 50.10985], strasse(8.68906), [8.68905, 50.1095], [8.689038, 50.109001]];
+    const fuss = { mode: "WALK", from: { name: "Start", lat: 50.1093, lon: 8.6905 }, to: platz("A"), legGeometry: polyline(fussPts) };
     const bus = { mode: "BUS", from: platz("A"), to: platz("N"), intermediateStops: [platz("B1"), platz("C")], legGeometry: polyline(verlauf) };
+    const vorher = { bus: bus.legGeometry.points, fuss: fuss.legGeometry.points };
     expect(halteAufbereiten([fuss, bus], ort)).toBe(2);
     expect([bus.from.lon, bus.from.lat]).toEqual(A_MITTE);
     expect([bus.intermediateStops[0]!.lon, bus.intermediateStops[0]!.lat]).toEqual(B_MITTE);
-    // zuverlässige Steige bleiben, Mitte nur angehängt
     expect([bus.intermediateStops[1]!.lon, bus.intermediateStops[1]!.lat]).toEqual(C_STEIG);
-    expect(bus.intermediateStops[1]!.mitte).toBeUndefined(); // nur 8 m
+    expect(bus.intermediateStops[1]!.mitte).toBeUndefined();
     expect(bus.to.mitte).toEqual({ lon: N_MITTE[0], lat: N_MITTE[1] });
-    const neu = dekodieren(bus.legGeometry.points, 6);
-    expect(neu[0]).toEqual(A_MITTE);
-    const abStrasse = (p: LonLat) => Math.abs(p[1] - strasse(p[0])[1]) * 111_000;
-    expect(Math.max(...neu.map(abStrasse))).toBeLessThan(15); // keine Stichstraße, keine Hofschleife
-    expect(meter(neu.at(-1)!, strasse(8.6990))).toBeLessThan(1);
-    const f = dekodieren(fuss.legGeometry.points, 6);
-    // Fußweg über die Straßen bleibt erhalten: nur der Stich zum falschen Steig fällt weg, keine Luftlinie
-    expect(f.length).toBeGreaterThanOrEqual(4);
-    expect(f.at(-1)).toEqual(A_MITTE);
     expect([fuss.to.lon, fuss.to.lat]).toEqual(A_MITTE);
-    expect(f.filter((p) => p[0] !== 8.6905).every((p) => abStrasse(p) < 15)).toBe(true);
+    expect(bus.legGeometry.points).toBe(vorher.bus);
+    expect(fuss.legGeometry.points).toBe(vorher.fuss);
+    expect(dekodieren(bus.legGeometry.points, 6)).toHaveLength(verlauf.length);
   });
 
-  it("Züge bleiben unberührt; gerade Strecke ohne Umweg bleibt gleich", () => {
+  it("Züge bleiben unberührt", () => {
     const zug = { mode: "REGIONAL_RAIL", from: platz("A"), to: platz("B1"), legGeometry: polyline(verlauf) };
     expect(halteAufbereiten([zug], ort)).toBe(0);
     expect([zug.from.lon, zug.from.lat]).toEqual(A_STEIG);
     expect(zug.from.mitte).toEqual({ lon: A_MITTE[0], lat: A_MITTE[1] });
-    const gerade: LonLat[] = [strasse(8.690), strasse(8.692), strasse(8.694)];
-    expect(verlaufAnpassen(gerade, B_STEIG1, B_MITTE, "mitte")).toEqual(gerade);
-    expect(meter(gerade[0]!, gerade[2]!)).toBeGreaterThan(200);
   });
 
   it("Reise enthält die Mitte für den Steig-Punkt der Karte", () => {

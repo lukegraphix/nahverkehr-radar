@@ -43,6 +43,12 @@ Zum Vergleich der Router-Import mit Basis-Stand: rund 15 min und 10,8 GB RAM.
 
 ## Stand und offen
 
-- **Entwicklungsrechner:** Der erzwungene Neubau brach ab, weil nur 28 GB statt 35 GB frei waren. Die Prüfung greift vor jeder Änderung, Router und aktiver Stand blieben unberührt. Für einen Neubau muss Platz frei werden, z. B. durch Entfernen des Rückfall-Stands. Das entscheidet die Verwaltung.
+- **Entwicklungsrechner:** Der erste erzwungene Neubau brach ab, weil nur 28 GB statt 35 GB frei waren. Die Prüfung griff vor jeder Änderung. Nach dem Leeren des Docker-Build-Caches (73,6 GB, 0056) lief er durch:
+  - Stand `20261205c-gtfsde`, gesamt 59 min
+  - Router-Import 53 min, alle Linienverläufe neu berechnet
+  - Haltestellenindex 5 min
+  - geprüft umgeschaltet; der älteste Stand wurde wie vorgesehen entfernt, Rückfall ist `20261205b-gtfsde`
+  - am gemeldeten Ort liegen alle korrigierten Steige auf der Mitte (Abstand 0 m)
+  - Linie 800 folgt der Straße ohne Hofschleife und ohne Stichstraße, die Kurve vor dem Zwischenhalt wird nachgezogen, die Linie endet in der Busbahnhof-Schleife
 - **Live-Server:** Die Korrektur greift beim nächsten automatischen Fahrplan-Update. Sofort geht es mit `ERZWINGEN=1 infra/router/auto-update.sh` auf dem Host (bei genug Platz).
 - **Bis dahin:** Die API-Regel aus 0052 fängt die Haltestellenlage ab. Linienenden zu weit entfernten Steigen bleiben eine gerade Ergänzung.
