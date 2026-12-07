@@ -52,3 +52,9 @@ Zum Vergleich der Router-Import mit Basis-Stand: rund 15 min und 10,8 GB RAM.
   - Linie 800 folgt der Straße ohne Hofschleife und ohne Stichstraße, die Kurve vor dem Zwischenhalt wird nachgezogen, die Linie endet in der Busbahnhof-Schleife
 - **Live-Server:** Die Korrektur greift beim nächsten automatischen Fahrplan-Update. Sofort geht es mit `ERZWINGEN=1 infra/router/auto-update.sh` auf dem Host (bei genug Platz).
 - **Bis dahin:** Die API-Regel aus 0052 fängt die Haltestellenlage ab. Linienenden zu weit entfernten Steigen bleiben eine gerade Ergänzung.
+
+## Nachtrag: Nachtlauf absichern (2026-12-07)
+
+- **Platz:** Reicht er für einen Neubau nicht, löscht `auto-update.sh` zuerst alle Stände außer dem aktiven und ersetzt sie durch den neuen. Erst wenn es danach immer noch nicht reicht, bricht das Update ab, ohne etwas zu ändern. Geprüft in einer Testumgebung: genug Platz → nichts gelöscht; zu wenig → beide alten Stände gelöscht, der aktive bleibt.
+- **Entwicklungsrechner:** Der Timer (03:20) läuft im Arbeitsverzeichnis mit diesem Code. Neue Fahrpläne werden dort automatisch mit Steig-Korrektur gebaut.
+- **Live-Server:** Die Update-Skripte liegen dort als Kopie (`/opt/<projekt>`, aus `git archive`). Die Kopie muss nach jedem Release erneuert werden, sonst baut der Server nachts mit den alten Skripten, also ohne Steig-Korrektur. Der Ablauf steht in `docs/betrieb/live.md` Abschnitt 7.

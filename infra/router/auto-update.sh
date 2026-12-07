@@ -47,8 +47,18 @@ zip="$RADAR_DATA/downloads/gtfs-de-full-$datum.zip"
 osm=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/germany.osm.pbf")
 t_start=$SECONDS
 
-# Platz prüfen: neuer Stand (~25 GB) + Download, solange aktiv und vorher noch liegen (Aufräumen erst nach dem Umschalten)
+# Platz prüfen: neuer Stand (~25 GB) + Download. Reicht er nicht, zuerst die alten Stände (alles außer dem aktiven)
+# löschen und durch den neuen ersetzen (0058). Der aktive Stand bleibt immer; schlägt das Umschalten fehl, springt
+# stand-umschalten.sh auf ihn zurück.
 frei_gb=$(df -BG --output=avail "$RADAR_DATA" | tail -1 | tr -dc 0-9)
+if (( frei_gb < ${MIN_FREI_GB:-35} )); then
+  for d in "$RADAR_DATA"/snapshots/*/; do
+    n="snapshots/$(basename "$d")"
+    [[ $n == "$(readlink "$RADAR_DATA/aktiv")" ]] && continue
+    log "zu wenig Platz (${frei_gb} GB) – entferne zuerst den alten Stand $n"; rm -rf "$d"
+  done
+  frei_gb=$(df -BG --output=avail "$RADAR_DATA" | tail -1 | tr -dc 0-9)
+fi
 if (( frei_gb < ${MIN_FREI_GB:-35} )); then
   log "zu wenig Platz: ${frei_gb} GB frei, nötig ${MIN_FREI_GB:-35} GB – Abbruch"
   ergebnis fehler "$stand" "Zu wenig Speicherplatz für den neuen Stand"; exit 1
