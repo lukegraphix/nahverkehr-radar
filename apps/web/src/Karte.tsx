@@ -328,31 +328,33 @@ export function Karte(p: Props) {
   // Die Figur steht MITTIG auf der echten Position (gemessen, nicht geschätzt). Liegen dort Haltestellen-Symbole,
   // rückt sie zur Seite und ein kleiner Punkt markiert die echte Position. Im Fahrzeug sitzt die Fahrzeugmitte auf der Linie.
   type FigurMarker = { m: Marker; f: FigurSteuerung; punkt?: Marker | null };
-  const mitteVersatz = useRef(new Map<string, [number, number]>());
+  // Versatz, der die Grafikmitte auf den Ankerpunkt legt – aus Marker-Element und Grafik im selben Moment gemessen,
+  // also unabhängig von Kartenbewegungen (0055: vorher einmal gegen die Karte gemessen und gemerkt; fiel die Messung in
+  // ein Zoomen/Einpassen, stand die Figur danach dauerhaft daneben).
+  const mitteMessen = (mk: FigurMarker, fahrzeug: boolean): [number, number] | null => {
+    const g = mk.f.el.querySelector<SVGElement>(fahrzeug ? ".f-fahrzeug-svg" : ".f-svg");
+    const r = g?.getBoundingClientRect(), e = mk.m.getElement().getBoundingClientRect();
+    if (!r || !r.height || !e.height) return null;
+    // anchor "bottom": ohne Versatz liegt der Ankerpunkt unten mittig am Element; Grafik und Element verschieben sich gemeinsam
+    return [Math.round(e.left + e.width / 2 - (r.left + r.width / 2)), Math.round(e.bottom - (r.top + r.height / 2))];
+  };
   const platzieren = (mk: FigurMarker, fahrzeug: boolean, ausweichenErlaubt = true) => {
     const map = karte.current; if (!map) return;
-    const schluessel = fahrzeug ? "fahrzeug" : "figur";
-    const anwenden = () => {
-      const basis = mitteVersatz.current.get(schluessel); if (!basis) return;
+    const anwenden = (basis: [number, number]) => {
       const pt = map.project(mk.m.getLngLat());
       const ebenen = ["halte", "reisehalte", "reisezwischen", "fahrthalte"].filter((x) => map.getLayer(x));
-      const nah = !fahrzeug && ausweichenErlaubt && ebenen.length > 0 && map.queryRenderedFeatures([[pt.x - 22, pt.y - 22], [pt.x + 22, pt.y + 22]], { layers: ebenen }).length > 0;
-      mk.m.setOffset(nah ? [basis[0] + 34, basis[1] - 6] : basis);
+      // Nur nah herangezoomt zur Seite rücken (Haltestelle wirklich unter der Figur); weiter draußen bleibt sie auf der Position
+      const nah = !fahrzeug && ausweichenErlaubt && map.getZoom() >= 15 && ebenen.length > 0
+        && map.queryRenderedFeatures([[pt.x - 16, pt.y - 16], [pt.x + 16, pt.y + 16]], { layers: ebenen }).length > 0;
+      mk.m.setOffset(nah ? [basis[0] + 30, basis[1]] : basis);
       if (nah) {
         if (!mk.punkt) { const el = document.createElement("div"); el.className = "suchpunkt-klein gps-punkt"; el.setAttribute("aria-hidden", "true"); mk.punkt = new Marker({ element: el }).setLngLat(mk.m.getLngLat()).addTo(map); }
         else mk.punkt.setLngLat(mk.m.getLngLat());
       } else if (mk.punkt) { mk.punkt.remove(); mk.punkt = null; }
     };
-    if (mitteVersatz.current.has(schluessel)) { anwenden(); return; }
-    mk.m.setOffset([0, 0]);
-    requestAnimationFrame(() => {
-      const g = mk.f.el.querySelector<SVGElement>(fahrzeug ? ".f-fahrzeug-svg" : ".f-svg");
-      const r = g?.getBoundingClientRect();
-      if (!r || !r.height) return;
-      const pt = map.project(mk.m.getLngLat()), cr = map.getCanvas().getBoundingClientRect();
-      mitteVersatz.current.set(schluessel, [Math.round((cr.left + pt.x) - (r.left + r.width / 2)), Math.round((cr.top + pt.y) - (r.top + r.height / 2))]);
-      anwenden();
-    });
+    const b = mitteMessen(mk, fahrzeug);
+    if (b) { anwenden(b); return; }
+    requestAnimationFrame(() => { const b2 = mitteMessen(mk, fahrzeug); if (b2) anwenden(b2); });
   };
 
   // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
