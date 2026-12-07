@@ -379,9 +379,6 @@ export function App() {
               📍 Teilst mit {teileMit.length === 1 ? teileMit[0]!.spitzname : `${teileMit.length} Freunden`}
             </button>
           )}
-          <button className={`status-chip chip-standort ${punkt?.quelle === "gps" ? "aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden">
-            <UiSymbol name="standort" groesse={16} />{punkt?.quelle === "gps" ? (punkt.genauigkeitM && punkt.genauigkeitM > 100 ? "ungenau" : "Standort") : "Standort"}
-          </button>
           <button className={`status-chip ${fahrzeugeAn ? "aktiv lila" : ""}`} aria-pressed={fahrzeugeAn} onClick={() => setFahrzeugeAn(!fahrzeugeAn)}
             title={fzStatus.hinweis ?? "Fahrzeuge nach Fahrplan"}>
             <VmSymbol vm="bus" groesse={16} />{fahrzeugeAn ? (fzStatus.anzahl ? `${fzStatus.anzahl}` : "an") : "aus"}
@@ -425,12 +422,11 @@ export function App() {
         </div>
       )}
 
-      {/* Tablet/Desktop: Standort als runder Kartenknopf unten rechts (wie in Karten-Apps); Handy: Chip oben */}
-      {breit && (
-        <button className={`standort-fab${punkt?.quelle === "gps" ? " aktiv" : ""}`} onClick={standort} aria-label="Meinen Standort verwenden" title="Mein Standort">
-          <UiSymbol name="standort" groesse={24} />
-        </button>
-      )}
+      {/* Standort als runder Kartenknopf rechts – auf allen Geräten an derselben Stelle (0048; vorher auf dem Handy als Chip oben) */}
+      <button className={`standort-fab${punkt?.quelle === "gps" ? " aktiv" : ""}${punkt?.quelle === "gps" && punkt.genauigkeitM && punkt.genauigkeitM > 100 ? " ungenau" : ""}`} onClick={standort}
+        aria-label={punkt?.quelle === "gps" && punkt.genauigkeitM && punkt.genauigkeitM > 100 ? `Meinen Standort verwenden (ungenau, ±${Math.round(punkt.genauigkeitM)} m)` : "Meinen Standort verwenden"} title="Mein Standort">
+        <UiSymbol name="standort" groesse={24} />
+      </button>
 
       <nav className="navigation" aria-label="Hauptnavigation">
         {breit && (

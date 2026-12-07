@@ -2,6 +2,7 @@
  * „Mein Radar“ (0022): eigene Figur (lebendig), Funken, Serie, Wochenziele, Stempelheft – und der Figuren-Editor.
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
+import { kiezSzene, ORTSCHAFTEN, type Ortschaft } from "./kiez.ts";
 import { textPruefen } from "@radar/contracts";
 import { FreundeAnsicht } from "./FreundeAnsicht.tsx";
 import { useRadarHinweise } from "./hinweise.ts";
@@ -69,10 +70,23 @@ function Schalter({ label, an, onChange }: { label: string; an: boolean; onChang
 
 const NUR_IN: Record<string, string> = { weihnachten: "Nur in der Weihnachtszeit", halloween: "Nur zu Halloween", ostern: "Nur zu Ostern", sommer: "Nur im Sommer", winter: "Nur im Winter", fruehling: "Nur im Frühling", herbst: "Nur im Herbst" };
 /** Hut-Vorschau: Kopf mit Hut (Kiez-Stil). */
+const BEGLEITER_AUSSCHNITT: Record<string, string> = {
+  "begleiter.spatz": "34.5 46 16 16", "begleiter.katze": "35.5 42.5 15 18.5", "begleiter.hund": "35.5 43 15 18.5",
+  "begleiter.dackel": "28.5 31.5 28 30.5",
+};
+/** Vorschau einer Ortschaft (Hintergrund der Kiez-Szene) als Kreis – für Auszeichnungen ohne Hut/Begleiter (0048). */
+function OrtschaftBild({ ort }: { ort: Ortschaft }) {
+  const svg = kiezSzene({}, { saisons: [], ortsMerkmale: [], heimat: null }, false, { ort, schicht: "hinten" })
+    .replace(/^<svg([^>]*)>/, (_m, a: string) => `<svg${a.replace(/\s(width|height|preserveAspectRatio)="[^"]*"/g, "")} preserveAspectRatio="xMidYMid slice" aria-hidden="true">`)
+    .replace(/id="([^"]+)"/g, `id="$1-${ort}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${ort})`).replace(/href="#([^"]+)"/g, `href="#$1-${ort}"`);
+  return <span className="ort-bild" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
 function HutBild({ hut, art = "hut" }: { hut: Hut; art?: AusstattungsArt }) {
   const kopf = `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>`;
   const inhalt = art === "hut" ? `${kopf}${hut.svg}` : art === "umhang" ? `${hut.svg}<rect x="15" y="29" width="18" height="21" rx="8" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.2"/>${kopf}` : hut.svg;
-  const box = art === "hut" ? "4 -15 40 46" : art === "umhang" ? "2 6 44 51" : "31 42 20 23";
+  // Begleiter: Ausschnitt nach gemessenem Umriss beider Posen (0048) – sonst fehlt dem Dackel die Schnauze bzw. der Kopf
+  const box = art === "hut" ? "4 -15 40 46" : art === "umhang" ? "2 6 44 51" : BEGLEITER_AUSSCHNITT[hut.id] ?? "31 42 20 23";
   return <svg viewBox={box} className="hut-bild" aria-hidden dangerouslySetInnerHTML={{ __html: inhalt }} />;
 }
 
@@ -300,7 +314,7 @@ export function ProfilAnsicht({ kiezAuf = false, freundeAuf = false }: { kiezAuf
           const hut = AUSSTATTUNG[art].find((h) => h.meilenstein === m.id);
           return (
             <li key={m.id} className={da ? "da" : ""}>
-              {hut && <HutBild hut={hut} art={art} />}
+              {hut ? <HutBild hut={hut} art={art} /> : (() => { const o = ORTSCHAFTEN.find((x) => x.meilenstein === m.id); return o ? <OrtschaftBild ort={o.id} /> : <span className="ort-bild" aria-hidden>🏅</span>; })()}
               <span><strong>{da ? "🏅 " : ""}{m.name}</strong><span className="klein">{m.text}{hut ? ` · schaltet „${hut.name}“ frei` : ""}</span></span>
               <span className="klein">{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
             </li>
