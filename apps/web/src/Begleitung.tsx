@@ -8,7 +8,7 @@ import { fahrtMitFreund, gehwegHolen, mitFahrt, standortFreigeben } from "./api.
 import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
+import { EINSTIEG, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, melden, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { einstellungen } from "./einstellungen.ts";
@@ -227,13 +227,21 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   }, [aktFahrt]);
   const letzteM = messungen.at(-1);
   const aufStrecke = letzteM && fahrtLinie.length > 1 ? aufLinie(fahrtLinie, [letzteM.lon, letzteM.lat]) : null;
-  const nichtImFahrzeug = phase === "fahrt" && Boolean(aufStrecke && letzteM && letzteM.genauigkeitM < 150 && aufStrecke.abstandM > 250);
+  // Erste Fahrt (0053): Laut Plan abgefahren heißt nicht eingestiegen. Ohne erkannten oder bestätigten Einstieg bleibt man
+  // zu Fuß (Gehweg zum Einstieg, später zusteigen) bzw. wartet am Halt – auch wenn die Linie nah am eigenen Standort vorbeiführt.
+  const ersteIndex = erste ? reise.abschnitte.indexOf(erste) : -1;
+  const einstiegFrueh = erste ? einstiegPruefen(ersteStrecke, [erste.einstieg.lon, erste.einstieg.lat], Date.parse(erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant), messungen, jetzt, ersterFahrplan) : null;
+  const eingestiegen = einstiegFrueh?.status === "erkannt" || einstiegManuell === "drin";
+  const abstandEinstieg = erste && letzteM ? Math.hypot((letzteM.lon - erste.einstieg.lon) * 69_800, (letzteM.lat - erste.einstieg.lat) * 110_540) : null;
+  const nochNichtDrin = phase === "fahrt" && index === ersteIndex && !eingestiegen && Boolean(letzteM && letzteM.genauigkeitM < 150);
+  const amEinstiegWartend = nochNichtDrin && abstandEinstieg !== null && abstandEinstieg <= EINSTIEG.amHaltM;
+  const nichtImFahrzeug = phase === "fahrt" && (nochNichtDrin || Boolean(aufStrecke && letzteM && letzteM.genauigkeitM < 150 && aufStrecke.abstandM > 250));
   const imFahrzeug = phase === "fahrt" && !nichtImFahrzeug;
   // Figur folgt der Phase: laufen, warten (Bank), fahrt (Fenster in Linienfarbe), ankunft (jubelt)
   useEffect(() => {
-    const z: Zustand = imFahrzeug ? "fahrt" : nichtImFahrzeug ? "laufen" : phase === "warten" ? "warten" : phase === "beendet" ? "ankunft" : "laufen";
+    const z: Zustand = imFahrzeug ? "fahrt" : amEinstiegWartend ? "warten" : nichtImFahrzeug ? "laufen" : phase === "warten" ? "warten" : phase === "beendet" ? "ankunft" : "laufen";
     onFigur?.({ zustand: z, farbe: aktFahrt ? VM_FARBE[aktFahrt.verkehrsmittel] : undefined });
-  }, [phase, index, imFahrzeug, nichtImFahrzeug]);
+  }, [phase, index, imFahrzeug, nichtImFahrzeug, amEinstiegWartend]);
   // ---------- Weg zum Einstieg (0040): echter Fußweg statt Luftlinie, nur eine Gehlinie, besserer Einstieg ----------
   const naechsteFahrt = ((phase === "fahrt" ? aktFahrt : (reise.abschnitte.slice(index).find((a) => a.art === "fahrt") as Fahrt | undefined)) ?? null);
   const kFahrt = naechsteFahrt ? reise.abschnitte.indexOf(naechsteFahrt) : -1;
@@ -461,13 +469,24 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   }, [wache, reise.id]);
 
   // Live-Leiste der App versorgen (nächster Schritt, Erinnerung)
-  const liveTextSchluessel = `${losgehzeitSchluessel(reise, gehMin, zugangMin, reserveMin)}|${Math.floor(jetzt / 30_000)}|${wache?.daten.status ?? ""}|${wache?.daten.alarmUm ?? ""}`;
+  const liveTextSchluessel = `${losgehzeitSchluessel(reise, gehMin, zugangMin, reserveMin)}|${Math.floor(jetzt / 30_000)}|${wache?.daten.status ?? ""}|${wache?.daten.alarmUm ?? ""}|${nochNichtDrin}|${amEinstiegWartend}|${phase}`;
   useEffect(() => {
     if (!erste) return;
     const ab = erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant;
     const g = gehMin ?? 0;
     const los = losgehzeit({ abfahrt: ab, gehMin: g, zugangMin, reserveMin });
-    const sch = liveSchritte(reise, Date.parse(ab) > Date.now() ? los : null).find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? null;
+    // Noch nicht eingestiegen (0053): nicht „Gleich aussteigen“ melden, sondern den Weg zum Einstieg
+    const sch = nochNichtDrin
+      ? { zeit: ab, art: "einsteigen" as const, titel: amEinstiegWartend ? `Am Halt – kommt die ${erste.linie}?` : "Zum Einstieg", text: `${erste.einstieg.name} · laut Plan ${uhrzeit(ab)}`, linie: erste.linie, verkehrsmittel: erste.verkehrsmittel }
+      : (() => {
+        const alle = liveSchritte(reise, Date.parse(ab) > Date.now() ? los : null);
+        // Vor dem Einstieg nie schon „Gleich aussteigen“ zeigen: der nächste offene, sonst der letzte Schritt bis zum Einstieg
+        if (phase === "fussweg" || phase === "warten") {
+          const bisEin = alle.filter((x) => x.art === "losgehen" || x.art === "einsteigen");
+          return bisEin.find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? bisEin.at(-1) ?? null;
+        }
+        return alle.find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? null;
+      })();
     onLive?.({ schritt: sch, erinnerungUm: wache?.daten.alarmUm ?? null, erinnerungStatus: wache?.daten.status ?? null });
   }, [liveTextSchluessel]);
   useEffect(() => { merken(`radar.live.${reise.id}`, null); fahrtAendern(reise.id, { liveAn }); }, [liveAn, reise.id]);
@@ -603,7 +622,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         </div>
       )}
       <div className={`phase-karte phase-${phase}`} role="status" aria-live="polite">
-        <span className="phase-name">{PHASE_TEXT[phase]}</span>
+        <span className="phase-name">{nochNichtDrin ? (amEinstiegWartend ? "Warten am Halt" : "Weg zum Einstieg") : PHASE_TEXT[phase]}</span>
         {phase === "fussweg" && (
           <strong className="losgehen">{losgehMin > 0 ? `Losgehen um ${uhrzeit(losgehen.toISOString())} (in ${losgehMin} min)` : "Jetzt losgehen!"}</strong>
         )}
@@ -649,7 +668,17 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
           </div>
         </div>
       )}
-      {einstieg.status === "unsicher" && !einstiegManuell && phase !== "fussweg" && (
+      {nochNichtDrin && !amEinstiegWartend && abstandEinstieg !== null && !einstiegManuell && (
+        <div className="frage" role="alertdialog" aria-label="Einstieg">
+          <strong>Die {erste.linie} ist laut Plan um {uhrzeit(abfahrt)} abgefahren.</strong>
+          <p className="klein">Du bist noch {abstandEinstieg < 1000 ? `${Math.round(abstandEinstieg / 10) * 10} m` : `${(abstandEinstieg / 1000).toFixed(1).replace(".", ",")} km`} von {erste.einstieg.name} entfernt. Hat sie Verspätung, zeigt dir die Karte den Weg dorthin{besser ? " – oder steig weiter vorne zu (siehe oben)" : ""}.</p>
+          <div className="frage-knoepfe">
+            <button onClick={() => setEinstiegManuell("drin")}>Ich bin schon drin</button>
+            <button onClick={() => { setEinstiegManuell("verpasst"); const m = messungen.at(-1); void erinnerungStoppen(reise.id).then(() => { fahrtAendern(reise.id, { begleitet: false }); if (m) onAlternative({ lat: m.lat, lon: m.lon }); }); }}>Alternative suchen</button>
+          </div>
+        </div>
+      )}
+      {einstieg.status === "unsicher" && !einstiegManuell && phase !== "fussweg" && !nochNichtDrin && (
         <p className="hinweis info klein">Einstieg nicht sicher erkannt (GPS ungenau oder pausiert). <button className="link" onClick={() => setEinstiegManuell("drin")}>Ich bin drin</button></p>
       )}
       {kiezHinweis && (
@@ -696,7 +725,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         <button className="link" onClick={() => setPausiert(!pausiert)}>{pausiert ? "Standort fortsetzen" : "Pausieren"}</button>
       </div>
       {kursDetail?.grund && kurs !== "abweichung" && <p className="klein">{kursDetail.grund}</p>}
-      {nichtImFahrzeug && aktFahrt && aufStrecke && <p className="klein hinweis" role="status">Laut Plan sitzt du schon in der {aktFahrt.linie} – dein Standort ist aber {aufStrecke.abstandM >= 1000 ? `${(aufStrecke.abstandM / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(aufStrecke.abstandM / 10) * 10} m`} von ihrer Strecke entfernt. Die Figur läuft, bis du einsteigst.</p>}
+      {nichtImFahrzeug && !nochNichtDrin && aktFahrt && aufStrecke && <p className="klein hinweis" role="status">Laut Plan sitzt du schon in der {aktFahrt.linie} – dein Standort ist aber {aufStrecke.abstandM >= 1000 ? `${(aufStrecke.abstandM / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(aufStrecke.abstandM / 10) * 10} m`} von ihrer Strecke entfernt. Die Figur läuft, bis du einsteigst.</p>}
 
       <div className="filter">
         <label>Zugangspuffer<select value={zugangMin} onChange={(e) => setZugangMin(Number(e.target.value))}>{[0, 1, 2, 3, 5].map((v) => <option key={v} value={v}>{v} min</option>)}</select></label>
