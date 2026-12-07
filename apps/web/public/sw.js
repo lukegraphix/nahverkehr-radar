@@ -1,6 +1,6 @@
 // Nahverkehr-Radar Service Worker: nur App-Shell offline (PLAN.md). Keine personenbezogenen
 // oder ortsbezogenen Antworten (/api, /tiles) im Cache.
-const CACHE = "radar-shell-v6";
+const CACHE = "radar-shell-v7";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/quellen.html"];
 
 self.addEventListener("install", (e) => {

@@ -324,11 +324,27 @@ export function Karte(p: Props) {
     });
   }, [p.zentrieren]);
 
-  // ---------- Figur auf der GPS-Position (0042, 0057) ----------
-  // Die Figur steht immer mittig auf der gemessenen Position – ohne Ausweichen und ohne Messen. Element und Grafik
-  // sind gleich groß (.figur 46 × 59, je eine Grafik sichtbar), also legt anchor "center" die Grafikmitte genau auf den Punkt.
-  // Im Fahrzeug sitzt die Fahrzeugmitte so auf der Linie.
+  // ---------- Figur auf der GPS-Position (0042, 0057, 0058) ----------
+  // Die Figur steht immer mittig auf der gemessenen Position, ohne Ausweichen. anchor "center" + Element = Grafik (46 × 59).
+  // Abgleich gegen die Karte (0058): In der installierten iPhone-App lagen DOM-Marker konstant ~58 px (Höhe der
+  // Statusleiste) unter dem, was die Karte zeichnet (Kreis, Punkt, Linien). Daher nach jeder Bewegung, Größenänderung und
+  // Positionsänderung: Abstand Elementmitte <-> Kartenpunkt auf dem Bildschirm messen und als Versatz ausgleichen.
+  // Gemessen wird das Element (fest 46 × 59), nicht die SVG-Grafik (deren Rahmen liefert WebKit anders, 0057).
   type FigurMarker = { m: Marker; f: FigurSteuerung };
+  const abgleichen = (mk: FigurMarker | null | undefined) => {
+    const map = karte.current; if (!map || !mk) return;
+    const e = mk.m.getElement().getBoundingClientRect(); if (!e.height) return;
+    const cr = map.getCanvas().getBoundingClientRect();
+    const pt = map.project(mk.m.getLngLat());
+    const dx = cr.left + pt.x - (e.left + e.width / 2), dy = cr.top + pt.y - (e.top + e.height / 2);
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+    const o = mk.m.getOffset();
+    mk.m.setOffset([Math.round(o.x + dx), Math.round(o.y + dy)]);
+  };
+  const figurenAbgleichen = () => requestAnimationFrame(() => {
+    abgleichen(ichMarker.current);
+    if (punktMarker.current?.art === "mensch") abgleichen(punktMarker.current);
+  });
 
   // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
   const punktMarker = useRef<(FigurMarker & { art: string }) | null>(null);
@@ -346,6 +362,7 @@ export function Karte(p: Props) {
       const f = figurErzeugen(art as "mensch" | "pin", art === "mensch" ? "Dein Standort" : "Gewählter Punkt");
       punktMarker.current = { m: new Marker({ element: f.el, anchor: art === "mensch" ? "center" : "bottom" }).setLngLat([pt.lon, pt.lat]).addTo(m), f, art };
     } else punktMarker.current.m.setLngLat([pt.lon, pt.lat]);
+    figurenAbgleichen();
   }, [p.punkt?.lat, p.punkt?.lon, p.punkt?.quelle, Boolean(p.eigenePosition)]);
   useEffect(() => () => { punktMarker.current?.f.stoppen(); punktMarker.current?.m.remove(); }, []);
 
@@ -362,7 +379,14 @@ export function Karte(p: Props) {
       ichMarker.current = { m: new Marker({ element: f.el, anchor: "center" }).setLngLat([a.lon, a.lat]).addTo(m), f };
       if (rueck.current.ichZustand) f.zustand(rueck.current.ichZustand.zustand, rueck.current.ichZustand.farbe);
     } else ichMarker.current.m.setLngLat([a.lon, a.lat]);
+    figurenAbgleichen();
   }, [p.eigenePosition?.anzeige?.lat, p.eigenePosition?.anzeige?.lon, p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.imFahrzeug, p.eigenePosition?.amHalt, p.ichZustand?.zustand]);
+  // Nach Bewegung/Zoom/Größenänderung (Panel, Drehen, Statusleiste) erneut abgleichen
+  useEffect(() => {
+    const m = karte.current; if (!m) return;
+    m.on("moveend", figurenAbgleichen); m.on("resize", figurenAbgleichen);
+    return () => { m.off("moveend", figurenAbgleichen); m.off("resize", figurenAbgleichen); };
+  }, [Boolean(karte.current)]);
   // Gestrichelte Gehlinie vom Standort zum nächsten Einstieg (0039)
   useEffect(() => {
     const m = karte.current; if (!m) return;
