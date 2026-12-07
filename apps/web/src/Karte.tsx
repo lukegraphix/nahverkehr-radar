@@ -163,7 +163,7 @@ export function Karte(p: Props) {
     }, true);
     m.on("load", async () => {
       await bilderLaden(m);
-      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "reisezwischen", "ueberwege", "gehlinie"]) m.addSource(q, { type: "geojson", data: LEER });
+      for (const q of ["radius", "reise", "fahrt", "fahrthalte", "halte", "steige", "fahrzeuge", "ich", "fokus", "reisehalte", "reisezwischen", "reisesteige", "ueberwege", "gehlinie"]) m.addSource(q, { type: "geojson", data: LEER });
       m.addLayer({ id: "radius", type: "fill", source: "radius", paint: { "fill-color": "#2563eb", "fill-opacity": 0.07 } });
       m.addLayer({ id: "radius-rand", type: "line", source: "radius", paint: { "line-color": "#2563eb", "line-opacity": 0.55, "line-width": 2, "line-dasharray": [3, 2] } });
       // Reise: Fahrten farbig nach Verkehrsmittel, Fußwege gepunktet
@@ -230,7 +230,15 @@ export function Karte(p: Props) {
         },
         paint: { "text-color": "#1d4ed8", "text-halo-color": "#ffffff", "text-halo-width": 2 },
       });
-      // Ein-, Um- und Ausstiege der Reise am genauen Steig: Symbol + Name + Steig/Richtung, immer sichtbar
+      // Steig neben der Haltestellenmitte (0052): gepunktete Verbindung + kleiner Punkt mit „Steig 1“ – das Haltestellenzeichen bleibt wie im Radar an der Mitte
+      m.addLayer({ id: "reisesteige-weg", type: "line", source: "reisesteige", filter: ["==", ["geometry-type"], "LineString"], minzoom: 14,
+        paint: { "line-color": ["get", "farbe"], "line-width": 2, "line-dasharray": [0.5, 2], "line-opacity": 0.8 }, layout: { "line-cap": "round" } });
+      m.addLayer({ id: "reisesteige", type: "circle", source: "reisesteige", filter: ["==", ["geometry-type"], "Point"], minzoom: 13,
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 3, 17, 6], "circle-color": ["get", "farbe"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      m.addLayer({ id: "reisesteige-name", type: "symbol", source: "reisesteige", filter: ["==", ["geometry-type"], "Point"], minzoom: 15,
+        layout: { "text-field": ["get", "kurz"], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-offset": [0, -1.1], "text-anchor": "bottom", "text-optional": true },
+        paint: { "text-color": ["get", "farbe"], "text-halo-color": "#ffffff", "text-halo-width": 2 } });
+      // Ein-, Um- und Ausstiege der Reise an der Haltestellenmitte (wie im Radar): Symbol + Name + Steig/Richtung, immer sichtbar
       m.addLayer({
         id: "reisehalte", type: "symbol", source: "reisehalte",
         layout: {
@@ -504,7 +512,7 @@ export function Karte(p: Props) {
       const linie = f.verlauf.herkunft === "geroutet" ? dekodiere(f.verlauf.polyline, f.verlauf.praezision) : f.halte.map((h) => [h.halt.lon, h.halt.lat] as [number, number]);
       (m.getSource("fahrt") as GeoJSONSource).setData({ type: "Feature", properties: { schematisch: f.verlauf.herkunft !== "geroutet", farbe }, geometry: { type: "LineString", coordinates: linie } });
       (m.getSource("fahrthalte") as GeoJSONSource).setData({
-        type: "FeatureCollection", features: f.halte.map((h) => ({ type: "Feature", properties: { farbe }, geometry: { type: "Point", coordinates: [h.halt.lon, h.halt.lat] } })),
+        type: "FeatureCollection", features: f.halte.map((h) => ({ type: "Feature", properties: { farbe }, geometry: { type: "Point", coordinates: h.halt.mitte ? [h.halt.mitte.lon, h.halt.mitte.lat] : [h.halt.lon, h.halt.lat] } })),
       });
       const b = new LngLatBounds();
       linie.forEach((pt) => b.extend(pt));
@@ -518,7 +526,7 @@ export function Karte(p: Props) {
     if (!m) return;
     wennBereit(() => {
       const r = rueck.current.reise;
-      if (!r) { for (const q of ["reise", "reisehalte", "reisezwischen", "ueberwege"]) (m.getSource(q) as GeoJSONSource).setData(LEER); return; }
+      if (!r) { for (const q of ["reise", "reisehalte", "reisezwischen", "reisesteige", "ueberwege"]) (m.getSource(q) as GeoJSONSource).setData(LEER); return; }
       const b = new LngLatBounds();
       const features: Feature<LineString>[] = r.abschnitte.map((a) => {
         const pts = a.verlauf.polyline ? dekodiere(a.verlauf.polyline, a.verlauf.praezision) : [];
@@ -531,24 +539,35 @@ export function Karte(p: Props) {
       // Steige: Einstieg der ersten Fahrt, jeder Umstieg, Ausstieg der letzten Fahrt
       const fahrten = r.abschnitte.filter((a) => a.art === "fahrt");
       const haltPunkte: Feature[] = [];
+      const steigPunkte: Feature[] = [];
+      // Haltestellenzeichen an der Mitte; weicht der Steig ab, eigener Punkt + Verbindung (0052)
+      const mitte = (h: { lat: number; lon: number; mitte?: { lat: number; lon: number } }): [number, number] => (h.mitte ? [h.mitte.lon, h.mitte.lat] : [h.lon, h.lat]);
+      const steigPunkt = (h: { lat: number; lon: number; mitte?: { lat: number; lon: number }; steig: string | null }, farbe: string, bez: string | null) => {
+        if (!h.mitte) return;
+        steigPunkte.push({ type: "Feature", geometry: { type: "LineString", coordinates: [[h.mitte.lon, h.mitte.lat], [h.lon, h.lat]] }, properties: { farbe } });
+        steigPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: [h.lon, h.lat] }, properties: { farbe, kurz: bez ?? "Steig" } });
+      };
       fahrten.forEach((a, i) => {
         const steig = (s: string | null) => (s ? `${/^\d/.test(s) && ["fernzug", "regionalzug", "s_bahn"].includes(a.verkehrsmittel) ? "Gleis" : "Steig"} ${s}` : null);
-        haltPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: [a.einstieg.lon, a.einstieg.lat] }, properties: {
+        steigPunkt(a.einstieg, VM_FARBE[a.verkehrsmittel], steig(a.einstieg.steig));
+        haltPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: mitte(a.einstieg) }, properties: {
           vm: a.verkehrsmittel, farbe: VM_FARBE[a.verkehrsmittel], rang: 0, name: a.einstieg.name,
           kurz: steig(a.einstieg.steig) ?? (i === 0 ? "Einstieg" : "Umstieg"),
           zusatz: [i === 0 ? "Einstieg" : "Umstieg", `${a.linie} → ${a.richtung}`, steig(a.einstieg.steig)].filter(Boolean).join(" · "),
         } });
         const naechste = fahrten[i + 1];
         const gleicherHalt = naechste && Math.abs(naechste.einstieg.lat - a.ausstieg.lat) < 1e-5 && Math.abs(naechste.einstieg.lon - a.ausstieg.lon) < 1e-5;
-        if (!gleicherHalt) haltPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: [a.ausstieg.lon, a.ausstieg.lat] }, properties: {
+        if (!gleicherHalt) steigPunkt(a.ausstieg, VM_FARBE[a.verkehrsmittel], steig(a.ausstieg.steig));
+        if (!gleicherHalt) haltPunkte.push({ type: "Feature", geometry: { type: "Point", coordinates: mitte(a.ausstieg) }, properties: {
           vm: a.verkehrsmittel, farbe: VM_FARBE[a.verkehrsmittel], rang: 1, name: a.ausstieg.name,
           kurz: naechste ? "Umstieg" : "Ausstieg",
           zusatz: [naechste ? "Ausstieg, Umstieg" : "Ausstieg", `${a.linie}`, steig(a.ausstieg.steig)].filter(Boolean).join(" · "),
         } });
       });
       (m.getSource("reisehalte") as GeoJSONSource).setData({ type: "FeatureCollection", features: haltPunkte });
+      (m.getSource("reisesteige") as GeoJSONSource).setData({ type: "FeatureCollection", features: steigPunkte });
       (m.getSource("reisezwischen") as GeoJSONSource).setData({ type: "FeatureCollection", features: fahrten.flatMap((a) => a.zwischenhalte.map((z) => ({
-        type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [z.lon, z.lat] }, properties: { name: z.name, farbe: VM_FARBE[a.verkehrsmittel] },
+        type: "Feature" as const, geometry: { type: "Point" as const, coordinates: mitte(z) }, properties: { name: z.name, farbe: VM_FARBE[a.verkehrsmittel] },
       }))) });
       const empfohlen = new Set(r.abschnitte.flatMap((a) => (a.art === "fuss" && a.steigHinweis?.ueberweg ? [`${a.steigHinweis.ueberweg.lat},${a.steigHinweis.ueberweg.lon}`] : [])));
       const uw: Feature[] = r.abschnitte.flatMap((a) => (a.art === "fuss" ? a.ueberwege ?? [] : []).map((u) => ({

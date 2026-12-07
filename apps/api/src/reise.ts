@@ -128,14 +128,14 @@ export function reiseAus(it: MotisItinerary, steig: SteigLookup, jetzt: Date, re
       richtung: anzeigeName(l.headsign ?? l.to.name),
       betreiber: l.agencyName ?? "",
       einstieg: {
-        haltId: l.from.parentId ?? l.from.stopId ?? "", name: anzeigeName(l.from.name), lat: l.from.lat, lon: l.from.lon,
+        haltId: l.from.parentId ?? l.from.stopId ?? "", name: anzeigeName(l.from.name), lat: l.from.lat, lon: l.from.lon, ...(l.from.mitte ? { mitte: l.from.mitte } : {}),
         steig: l.from.track ?? steig(l.from.stopId ?? ""), zeit: zeitwert(l.scheduledStartTime, l.startTime, echt, jetzt),
       },
       ausstieg: {
-        haltId: l.to.parentId ?? l.to.stopId ?? "", name: anzeigeName(l.to.name), lat: l.to.lat, lon: l.to.lon,
+        haltId: l.to.parentId ?? l.to.stopId ?? "", name: anzeigeName(l.to.name), lat: l.to.lat, lon: l.to.lon, ...(l.to.mitte ? { mitte: l.to.mitte } : {}),
         steig: l.to.track ?? steig(l.to.stopId ?? ""), zeit: zeitwert(l.scheduledEndTime, l.endTime, echt, jetzt),
       },
-      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: anzeigeName(p.name), lat: p.lat, lon: p.lon, zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null,
+      zwischenhalte: (l.intermediateStops ?? []).map((p) => ({ name: anzeigeName(p.name), lat: p.lat, lon: p.lon, ...(p.mitte ? { mitte: p.mitte } : {}), zeit: p.scheduledArrival ?? p.scheduledDeparture ?? null,
         haltId: p.parentId ?? p.stopId ?? "", abfahrt: p.departure ?? p.scheduledDeparture ?? p.arrival ?? p.scheduledArrival ?? null })),
       ausfall: Boolean(l.cancelled),
       verlauf: { polyline: bereinigt.polyline, praezision: l.legGeometry.precision, herkunft: geroutet ? "geroutet" : "schematisch" },

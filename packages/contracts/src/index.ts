@@ -126,7 +126,7 @@ export interface BoardAntwort {
 }
 
 export interface FahrtHalt {
-  halt: { id: string; name: string; lat: number; lon: number; steig: string | null };
+  halt: { id: string; name: string; lat: number; lon: number; mitte?: LatLon; steig: string | null };
   ankunft: Zeitwert | null;
   abfahrt: Zeitwert | null;
   haltEntfaellt: boolean;
@@ -225,6 +225,9 @@ export interface Fussabschnitt {
   };
 }
 
+/** Haltestellenmitte (0052). */
+export interface LatLon { lat: number; lon: number }
+
 export interface Fahrtabschnitt {
   art: "fahrt";
   fahrtId: string;
@@ -232,10 +235,11 @@ export interface Fahrtabschnitt {
   verkehrsmittel: Verkehrsmittel;
   richtung: string;
   betreiber: string;
-  einstieg: { haltId: string; name: string; lat: number; lon: number; steig: string | null; zeit: Zeitwert };
-  ausstieg: { haltId: string; name: string; lat: number; lon: number; steig: string | null; zeit: Zeitwert };
+  /** lat/lon = Steig (Ziel des Fußwegs); mitte = Haltestellenmitte wie im Radar, nur wenn sie mehr als 8 m abweicht (0052). */
+  einstieg: { haltId: string; name: string; lat: number; lon: number; mitte?: LatLon; steig: string | null; zeit: Zeitwert };
+  ausstieg: { haltId: string; name: string; lat: number; lon: number; mitte?: LatLon; steig: string | null; zeit: Zeitwert };
   /** haltId/abfahrt ab 0040 (für „früher/später zusteigen“); ältere gespeicherte Reisen haben sie nicht. */
-  zwischenhalte: { name: string; lat: number; lon: number; zeit: string | null; haltId?: string; abfahrt?: string | null }[];
+  zwischenhalte: { name: string; lat: number; lon: number; mitte?: LatLon; zeit: string | null; haltId?: string; abfahrt?: string | null }[];
   ausfall: boolean;
   verlauf: { polyline: string; praezision: number; herkunft: "geroutet" | "schematisch" };
   /** Offizielle Hinweise zum Zug am Einstieg (DBF, ≤ 3 h vor Abfahrt). */

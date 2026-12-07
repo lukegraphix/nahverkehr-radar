@@ -17,6 +17,8 @@ export interface MotisPlace {
   track?: string | null;
   scheduledTrack?: string | null;
   cancelled?: boolean;
+  /** Haltestellenmitte, wenn sie vom Steig abweicht (von uns ergänzt, 0052). */
+  mitte?: { lat: number; lon: number };
 }
 
 export interface MotisStopTime {

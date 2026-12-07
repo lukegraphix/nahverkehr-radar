@@ -69,7 +69,7 @@ export function jeRichtungBegrenzen(ereignisse: Ereignis[], n = 3): Ereignis[] {
 
 function fahrtHalt(p: MotisPlace, steig: SteigLookup, jetzt: Date, echtzeit: boolean): FahrtHalt {
   return {
-    halt: { id: p.parentId ?? p.stopId ?? "", name: anzeigeName(p.name), lat: p.lat, lon: p.lon, steig: p.track ?? steig(p.stopId ?? "") },
+    halt: { id: p.parentId ?? p.stopId ?? "", name: anzeigeName(p.name), lat: p.lat, lon: p.lon, ...(p.mitte ? { mitte: p.mitte } : {}), steig: p.track ?? steig(p.stopId ?? "") },
     ankunft: p.scheduledArrival ? zeitwert(p.scheduledArrival, p.arrival, echtzeit, jetzt) : null,
     abfahrt: p.scheduledDeparture ? zeitwert(p.scheduledDeparture, p.departure, echtzeit, jetzt) : null,
     haltEntfaellt: Boolean(p.cancelled),

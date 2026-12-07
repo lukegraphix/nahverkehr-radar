@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { anzeigeName, haltSchluessel, type Halt, type Steig, type Verkehrsmittel } from "@radar/contracts";
+import type { SteigOrt } from "./steiglage.ts";
 
 export interface AktiverStand { name: string; prefix: string; gueltigBis: string; feedQuelle: string; feedLizenz: string }
 
@@ -9,6 +10,7 @@ export class HalteIndex {
   private stand: AktiverStand | null = null;
   private standUm = 0;
   private steigCache = new Map<string, string | null>();
+  private ortCache = new Map<string, SteigOrt>();
 
   constructor(private readonly db: pg.Pool) {}
 
@@ -46,7 +48,7 @@ export class HalteIndex {
       "SELECT name, router_prefix, to_char(gueltig_bis, 'YYYY-MM-DD') AS gueltig_bis, feed_quelle, feed_lizenz FROM snapshot WHERE status = 'aktiv'");
     const z = r.rows[0];
     const neu = z ? { name: z.name, prefix: z.router_prefix, gueltigBis: z.gueltig_bis, feedQuelle: z.feed_quelle, feedLizenz: z.feed_lizenz } : null;
-    if (neu?.name !== this.stand?.name) this.steigCache.clear();
+    if (neu?.name !== this.stand?.name) { this.steigCache.clear(); this.ortCache.clear(); }
     this.stand = neu;
     this.standUm = Date.now();
     return neu;
@@ -136,17 +138,23 @@ export class HalteIndex {
     return erg;
   }
 
-  /** Lädt Steige (platform_code) für Router-Halt-IDs in den Cache. */
+  /** Lädt Steige (platform_code) und Lage (eigene + Haltestellenmitte, 0052) für Router-Halt-IDs in den Cache. */
   async steigeLaden(stand: AktiverStand, routerIds: string[]): Promise<void> {
     const fehlend = [...new Set(routerIds)].filter((id) => id.startsWith(stand.prefix) && !this.steigCache.has(id));
     if (!fehlend.length) return;
-    const r = await this.db.query<{ stop_id: string; steig: string | null }>(
-      "SELECT stop_id, steig FROM stop WHERE snapshot = $1 AND stop_id = ANY($2)",
+    const r = await this.db.query<{ stop_id: string; steig: string | null; lat: number; lon: number; mlat: number | null; mlon: number | null }>(
+      `SELECT s.stop_id, s.steig, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon, ST_Y(p.geom::geometry) AS mlat, ST_X(p.geom::geometry) AS mlon
+         FROM stop s LEFT JOIN stop p ON p.snapshot = s.snapshot AND p.stop_id = s.parent_id
+        WHERE s.snapshot = $1 AND s.stop_id = ANY($2)`,
       [stand.name, fehlend.map((id) => id.slice(stand.prefix.length))]);
     for (const id of fehlend) this.steigCache.set(id, null);
-    for (const z of r.rows) this.steigCache.set(stand.prefix + z.stop_id, z.steig);
-    if (this.steigCache.size > 200_000) this.steigCache.clear();
+    for (const z of r.rows) {
+      this.steigCache.set(stand.prefix + z.stop_id, z.steig);
+      this.ortCache.set(stand.prefix + z.stop_id, { lat: z.lat, lon: z.lon, mitteLat: z.mlat, mitteLon: z.mlon });
+    }
+    if (this.steigCache.size > 200_000) { this.steigCache.clear(); this.ortCache.clear(); }
   }
 
+  ort = (routerId: string): SteigOrt | null => this.ortCache.get(routerId) ?? null;
   steig = (routerId: string): string | null => this.steigCache.get(routerId) ?? null;
 }
