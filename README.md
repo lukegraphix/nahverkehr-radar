@@ -5,6 +5,8 @@ Selbst hostbare ÖPNV-Karte für Deutschland: Abfahrten in der Nähe, Routen mit
 
 **Demo:** https://radar.lukegraphix.de – nur mit Einladung; auf der Startseite kann man unter „Zugang anfragen“ mit kurzem Zweck um eine Einladung bitten.
 
+**Unterstützen:** https://ko-fi.com/lukegraphix – freiwillig, hilft bei den Serverkosten der Demo. Eigene Instanzen setzen dafür `SPENDEN_URL` (siehe [Live-Betrieb](docs/betrieb/live.md#8-recht-und-daten)).
+
 Quellrepo: https://github.com/lukegraphix/nahverkehr-radar. Wer eine Instanz öffentlich betreibt, verlinkt im App-Menü „Über / Selbst hosten“ auf das Repository und die zum Deployment passende Revision (AGPL-3.0, § 13) und ist selbst Anbieter (Impressum, Datenschutz, siehe [Live-Betrieb](docs/betrieb/live.md#8-recht-und-daten)).
 
 ## Weg vom Standort zum Fahrzeug

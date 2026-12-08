@@ -1,8 +1,9 @@
 /**
  * Angaben der eigenen Instanz (Betreiber), nicht im Repository: Links zu Impressum und Datenschutzerklärung
- * sowie zum Quellcode der laufenden Version (AGPL-3.0 § 13). Aus Umgebungsvariablen, nur https-Adressen.
+ * sowie zum Quellcode der laufenden Version (AGPL-3.0 § 13) und optional eine Spendenseite für die Serverkosten
+ * (SPENDEN_URL, z. B. Ko-fi; leer = kein Spendenhinweis, 0059). Aus Umgebungsvariablen, nur https-Adressen.
  */
-export interface Instanz { impressum: string | null; datenschutz: string | null; quellcode: string }
+export interface Instanz { impressum: string | null; datenschutz: string | null; quellcode: string; spenden: string | null }
 
 export const QUELLCODE_STANDARD = "https://github.com/lukegraphix/nahverkehr-radar";
 
@@ -19,5 +20,6 @@ export function instanzAusUmgebung(env: NodeJS.ProcessEnv): Instanz {
     impressum: https("IMPRESSUM_URL", env.IMPRESSUM_URL),
     datenschutz: https("DATENSCHUTZ_URL", env.DATENSCHUTZ_URL),
     quellcode: https("QUELLCODE_URL", env.QUELLCODE_URL) ?? QUELLCODE_STANDARD,
+    spenden: https("SPENDEN_URL", env.SPENDEN_URL),
   };
 }

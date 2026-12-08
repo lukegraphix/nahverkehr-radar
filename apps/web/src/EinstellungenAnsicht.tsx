@@ -117,6 +117,8 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
         <FehlerMeldenFormular seite="Einstellungen" />
         {onAnleitung && <button className="einst-link" onClick={onAnleitung}><UiSymbol name="info" groesse={18} /> Kurzanleitung ansehen <UiSymbol name="rechts" groesse={16} /></button>}
         {onAnleitung && <p className="klein einst-hinweis">Route planen, Fahrt nehmen, Begleitung, Verspätung melden, Meldungen bewerten, Anmelden – jeweils als kurzes Video.</p>}
+        {instanz.spenden && <a className="einst-link spenden-link" href={instanz.spenden} target="_blank" rel="noopener"><span aria-hidden>☕</span> Serverkosten unterstützen <UiSymbol name="rechts" groesse={16} /></a>}
+        {instanz.spenden && <p className="klein einst-hinweis">Die App ist kostenlos und ohne Werbung. Wer mag, hilft mit einer kleinen Spende beim Betrieb dieser Instanz (Server, Fahrplandaten-Updates). Freiwillig – alle Funktionen bleiben gleich.</p>}
       </Gruppe>
       <KlappGruppe titel="Über">
         <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan (DELFI über gtfs.de), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>
@@ -124,6 +126,7 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
         {instanz.datenschutz && <a className="einst-link" href={instanz.datenschutz} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Datenschutzerklärung</a>}
         <a className="einst-link" href="/quellen.html"><UiSymbol name="info" groesse={18} /> Quellen und Lizenzen</a>
         <a className="einst-link" href={instanz.quellcode} target="_blank" rel="noopener"><UiSymbol name="route" groesse={18} /> Quellcode (AGPL-3.0)</a>
+        {instanz.spenden && <a className="einst-link" href={instanz.spenden} target="_blank" rel="noopener"><span aria-hidden>☕</span> Serverkosten unterstützen</a>}
       </KlappGruppe>
     </div>
   );

@@ -3,7 +3,7 @@ import { instanzAusUmgebung, QUELLCODE_STANDARD } from "./instanz.ts";
 
 describe("Instanz-Angaben (Impressum, Datenschutz, Quellcode)", () => {
   it("leer: keine Rechtslinks, Quellcode des Projekts", () => {
-    expect(instanzAusUmgebung({})).toEqual({ impressum: null, datenschutz: null, quellcode: QUELLCODE_STANDARD });
+    expect(instanzAusUmgebung({})).toEqual({ impressum: null, datenschutz: null, quellcode: QUELLCODE_STANDARD, spenden: null });
   });
   it("übernimmt https-Adressen", () => {
     expect(instanzAusUmgebung({ IMPRESSUM_URL: "https://example.org/impressum", DATENSCHUTZ_URL: "https://example.org/datenschutz#radar", QUELLCODE_URL: "https://git.example.org/radar" }))

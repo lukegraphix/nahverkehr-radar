@@ -331,21 +331,29 @@ export function Karte(p: Props) {
   // Positionsänderung: Abstand Elementmitte <-> Kartenpunkt auf dem Bildschirm messen und als Versatz ausgleichen.
   // Gemessen wird das Element (fest 46 × 59), nicht die SVG-Grafik (deren Rahmen liefert WebKit anders, 0057).
   type FigurMarker = { m: Marker; f: FigurSteuerung };
-  const abgleichen = (mk: FigurMarker | null | undefined) => {
+  const HEIMAT_VERSATZ: [number, number] = [0, -16]; // „Mein Kiez“ als Fähnchen über dem Stationssymbol
+  /**
+   * Marker gegen das Kartenbild ausrichten (0058, 0059): Bezugspunkt des Elements (Mitte bzw. unten Mitte) plus
+   * gewünschter Versatz soll genau auf dem Kartenpunkt liegen. Gilt für Figuren, „Mein Kiez“, Freunde und Stecknadel.
+   */
+  const ausrichten = (mk: Marker | null | undefined, anker: "center" | "bottom", soll: [number, number] = [0, 0]) => {
     const map = karte.current; if (!map || !mk) return;
-    const e = mk.m.getElement().getBoundingClientRect(); if (!e.height) return;
+    const e = mk.getElement().getBoundingClientRect(); if (!e.height) return;
     const cr = map.getCanvas().getBoundingClientRect();
-    const pt = map.project(mk.m.getLngLat());
-    const dx = cr.left + pt.x - (e.left + e.width / 2), dy = cr.top + pt.y - (e.top + e.height / 2);
+    const pt = map.project(mk.getLngLat());
+    const ist = [e.left + e.width / 2, anker === "center" ? e.top + e.height / 2 : e.bottom];
+    const dx = cr.left + pt.x + soll[0] - ist[0]!, dy = cr.top + pt.y + soll[1] - ist[1]!;
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
-    const o = mk.m.getOffset();
-    mk.m.setOffset([Math.round(o.x + dx), Math.round(o.y + dy)]);
+    const o = mk.getOffset();
+    mk.setOffset([Math.round(o.x + dx), Math.round(o.y + dy)]);
   };
   const figurenAbgleichen = () => requestAnimationFrame(() => {
-    abgleichen(ichMarker.current);
-    if (punktMarker.current?.art === "mensch") abgleichen(punktMarker.current);
+    ausrichten(ichMarker.current?.m, "center");
+    const pm = punktMarker.current;
+    if (pm) ausrichten(pm.m, pm.art === "mensch" || pm.art === "punkt" ? "center" : "bottom");
+    heimatMarker.current.forEach((x) => ausrichten(x, "bottom", HEIMAT_VERSATZ));
+    for (const x of freundMarker.current.values()) ausrichten(x.m, "bottom");
   });
-
   // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
   const punktMarker = useRef<(FigurMarker & { art: string }) | null>(null);
   useEffect(() => {
@@ -385,7 +393,9 @@ export function Karte(p: Props) {
   useEffect(() => {
     const m = karte.current; if (!m) return;
     m.on("moveend", figurenAbgleichen); m.on("resize", figurenAbgleichen);
-    return () => { m.off("moveend", figurenAbgleichen); m.off("resize", figurenAbgleichen); };
+    // Auch wenn sich nur das Layout um die Karte ändert (Live-Leiste der Begleitung, Panel) – alle 2 s nachsehen, kostet kaum etwas
+    const t = setInterval(figurenAbgleichen, 2000);
+    return () => { m.off("moveend", figurenAbgleichen); m.off("resize", figurenAbgleichen); clearInterval(t); };
   }, [Boolean(karte.current)]);
   // Gestrichelte Gehlinie vom Standort zum nächsten Einstieg (0039)
   useEffect(() => {
@@ -437,6 +447,7 @@ export function Karte(p: Props) {
       const name = document.createElement("span"); name.className = "fm-name"; name.textContent = `${f.partner ? "❤️ " : ""}${f.spitzname}`; el.appendChild(name);
       freundMarker.current.set(f.id, { m: new Marker({ element: el, anchor: "bottom" }).setLngLat([f.lon, f.lat]).addTo(m), f: fig, el });
     }
+    figurenAbgleichen();
     for (const [id, x] of freundMarker.current) if (!da.has(id)) { x.f.stoppen(); x.m.remove(); freundMarker.current.delete(id); }
   }, [freundSchluessel]);
   useEffect(() => () => { for (const x of freundMarker.current.values()) { x.f.stoppen(); x.m.remove(); } freundMarker.current.clear(); }, []);
@@ -457,8 +468,9 @@ export function Karte(p: Props) {
         el.addEventListener("click", (ev) => { ev.stopPropagation(); kiezAmHeimatOeffnen(platz); });
         // oben rechts neben das Stationssymbol, damit es nicht verdeckt wird
         // Als Fähnchen über der Station: klar getrennt vom Stationssymbol (Tipp auf Station = Abfahrten, auf Fähnchen = Kiez)
-        return new Marker({ element: el, anchor: "bottom", offset: [0, -16] }).setLngLat([halt.lon, halt.lat]).addTo(m);
+        return new Marker({ element: el, anchor: "bottom", offset: HEIMAT_VERSATZ }).setLngLat([halt.lon, halt.lat]).addTo(m);
       });
+      figurenAbgleichen();
     };
     wennBereit(setzen);
   }, [heimat]);

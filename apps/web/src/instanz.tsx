@@ -4,8 +4,8 @@
  */
 import { useEffect, useState } from "react";
 
-export interface Instanz { impressum: string | null; datenschutz: string | null; quellcode: string }
-const STANDARD: Instanz = { impressum: null, datenschutz: null, quellcode: "https://github.com/lukegraphix/nahverkehr-radar" };
+export interface Instanz { impressum: string | null; datenschutz: string | null; quellcode: string; spenden: string | null }
+const STANDARD: Instanz = { impressum: null, datenschutz: null, quellcode: "https://github.com/lukegraphix/nahverkehr-radar", spenden: null };
 
 let cache: Promise<Instanz> | null = null;
 function laden(): Promise<Instanz> {
@@ -30,6 +30,7 @@ export function RechtLinks({ className = "klein" }: { className?: string }) {
       {i.datenschutz && <a className={className} href={i.datenschutz} target="_blank" rel="noopener">Datenschutz</a>}
       <a className={className} href="/quellen.html">Quellen und Lizenzen</a>
       <a className={className} href={i.quellcode} target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a>
+      {i.spenden && <a className={className} href={i.spenden} target="_blank" rel="noopener">☕ Serverkosten unterstützen</a>}
     </nav>
   );
 }

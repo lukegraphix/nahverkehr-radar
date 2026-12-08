@@ -55,6 +55,8 @@ services:
       IMPRESSUM_URL: ${IMPRESSUM_URL:-}
       DATENSCHUTZ_URL: ${DATENSCHUTZ_URL:-}
       QUELLCODE_URL: ${QUELLCODE_URL:-}
+      # Optional: Spendenseite für die Serverkosten (https, z. B. Ko-fi); leer = kein Spendenhinweis
+      SPENDEN_URL: ${SPENDEN_URL:-}
       # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
