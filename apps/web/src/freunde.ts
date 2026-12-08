@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 import { freundeLaden, standortSenden, standortZurueckziehen, type FreundEintrag, type GeteilteFahrt } from "./api.ts";
 import { kontoAbonnieren, kontoStand } from "./konto.ts";
 import { positionHolen } from "./standort.ts";
+import { partnerTagePruefen } from "./sozial.ts";
 
 export interface FreundeStand { geladen: boolean; profil: { spitzname: string; figur: unknown } | null; freunde: FreundEintrag[]; fahrten: GeteilteFahrt[]; fehler: string | null }
 let stand: FreundeStand = { geladen: false, profil: null, freunde: [], fahrten: [], fehler: null };
@@ -21,7 +22,7 @@ let laeuft: Promise<void> | null = null;
 export function freundeAktualisieren(): Promise<void> {
   if (!kontoStand()?.angemeldet) { setzen({ geladen: true, freunde: [], fahrten: [], profil: null }); return Promise.resolve(); }
   laeuft ??= freundeLaden()
-    .then((r) => setzen({ geladen: true, profil: r.profil, freunde: r.freunde, fahrten: r.fahrten, fehler: null }))
+    .then((r) => { setzen({ geladen: true, profil: r.profil, freunde: r.freunde, fahrten: r.fahrten, fehler: null }); partnerTagePruefen(r.freunde); })
     .catch((e: Error) => setzen({ geladen: true, fehler: e.message }))
     .finally(() => { laeuft = null; void positionTeilen(); });
   return laeuft;

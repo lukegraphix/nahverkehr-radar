@@ -3,7 +3,8 @@
  * Messung alle 5 Minuten auf dem Server; bei Auffälligkeiten geht ein Bericht per Mail raus.
  */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { betriebBerichtSenden, betriebLaden, betriebZugangSetzen, type BetriebAntwort, type Messwerte } from "./api.ts";
+import { adminGeschenke, adminSchenken, betriebBerichtSenden, betriebLaden, betriebZugangSetzen, type BetriebAntwort, type GeschenkGesendet, type Messwerte } from "./api.ts";
+import { useFreunde } from "./freunde.ts";
 import { kontoAktualisieren, useKonto } from "./konto.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
@@ -92,6 +93,54 @@ function Kachel({ zahl, text, warn = false }: { zahl: string | number; text: str
   return <div className={`bt-kachel${warn ? " warn" : ""}`}><strong>{zahl}</strong><span>{text}</span></div>;
 }
 
+/** 0061: Funken schenken – an einen Freund oder an ein bestehendes Konto per E-Mail-Adresse. */
+function FunkenSchenken() {
+  const fr = useFreunde();
+  const [an, setAn] = useState<"freund" | "email">("freund");
+  const [freund, setFreund] = useState("");
+  const [email, setEmail] = useState("");
+  const [anzahl, setAnzahl] = useState(50);
+  const [grund, setGrund] = useState("");
+  const [mail, setMail] = useState(true);
+  const [liste, setListe] = useState<GeschenkGesendet[]>([]);
+  const [grenze, setGrenze] = useState(500);
+  const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
+  const [sendet, setSendet] = useState(false);
+  const laden = () => adminGeschenke().then((r) => { setListe(r.geschenke); setGrenze(r.grenzen.maxJeGeschenk); }).catch(() => {});
+  useEffect(() => { void laden(); }, []);
+  const ok = anzahl >= 1 && anzahl <= grenze && (an === "freund" ? Boolean(freund) : /^\S+@\S+\.\S+$/.test(email.trim()));
+  return (
+    <div className="einst-karte bt-geschenk">
+      <div className="bt-zeitraum" role="group" aria-label="Empfänger">
+        <button className={`knopf${an === "freund" ? " aktiv" : ""}`} aria-pressed={an === "freund"} onClick={() => setAn("freund")}>An einen Freund</button>
+        <button className={`knopf${an === "email" ? " aktiv" : ""}`} aria-pressed={an === "email"} onClick={() => setAn("email")}>Per E-Mail-Adresse</button>
+      </div>
+      {an === "freund"
+        ? (fr.freunde.length
+          ? <label className="feld">Freund<select value={freund} onChange={(e) => setFreund(e.target.value)}><option value="">– auswählen –</option>{fr.freunde.map((f) => <option key={f.id} value={f.id}>{f.spitzname}{f.beziehung === "partner" ? " 💞" : ""}</option>)}</select></label>
+          : <p className="klein">Du hast noch keine Freunde in der App.</p>)
+        : <label className="feld">E-Mail-Adresse eines bestehenden Kontos<input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+      <label className="feld">Funken (1–{grenze})<input type="number" inputMode="numeric" min={1} max={grenze} value={anzahl} onChange={(e) => setAnzahl(Math.round(Number(e.target.value) || 0))} /></label>
+      <label className="feld">Anlass (optional)<input maxLength={120} value={grund} placeholder="z. B. Danke fürs Testen" onChange={(e) => setGrund(e.target.value)} /></label>
+      <div className="einst-zeile"><div className="einst-text"><span>Per E-Mail benachrichtigen</span></div><div className="einst-wert"><Schalter an={mail} label="Per E-Mail benachrichtigen" onChange={setMail} /></div></div>
+      <button className="primaer" disabled={!ok || sendet} onClick={async () => {
+        setSendet(true); setMeldung(null);
+        try {
+          const r = await adminSchenken({ ...(an === "freund" ? { freund } : { email: email.trim() }), anzahl, ...(grund.trim() ? { grund: grund.trim() } : {}), mail });
+          setMeldung({ text: `🎁 ${anzahl} ✦ verschenkt${r.gesendet ? " – E-Mail ist unterwegs" : ""}. Gutschrift beim nächsten Öffnen der App.`, gut: true });
+          setGrund(""); void laden();
+        } catch (e) { setMeldung({ text: (e as Error).message, gut: false }); } finally { setSendet(false); }
+      }}>{sendet ? "Schenke …" : `${anzahl} ✦ schenken`}</button>
+      {meldung && <p className={`klein${meldung.gut ? "" : " fehler"}`} role="status">{meldung.text}</p>}
+      {liste.length > 0 && (
+        <details className="bt-fein"><summary className="klein">Zuletzt verschenkt ({liste.length})</summary>
+          <ul className="bt-langsam">{liste.map((g, i) => <li key={i}><span>{g.an}</span><span>{g.anzahl} ✦ · {new Date(g.um).toLocaleDateString("de-DE")} · {g.eingeloest ? "eingelöst" : "offen"}</span></li>)}</ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const [d, setD] = useState<BetriebAntwort | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -177,6 +226,9 @@ export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
               <ul className="bt-langsam">{w.langsam.map((l) => <li key={l.route}><code>{l.route}</code><span>p95 {l.p95} ms · {l.anzahl}×</span></li>)}</ul>
             </details>
           )}
+
+          <h3>Funken schenken</h3>
+          <FunkenSchenken />
 
           <h3>Bericht per E-Mail</h3>
           <div className="einst-karte">

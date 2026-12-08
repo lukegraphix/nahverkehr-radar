@@ -19,6 +19,8 @@ const paar = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x
 export interface FreundEintrag {
   id: string; spitzname: string; figur: unknown | null; seit: string;
   beziehung: "freunde" | "partner"; partnerAnfrage: "ich" | "freund" | null;
+  /** 0061: seit wann Partner (ISO) */
+  partnerSeit?: string | null;
   ichTeileBis: string | null; freundTeiltBis: string | null;
   /** nur wenn beide teilen und die Position frisch ist */
   standort: { lat: number; lon: number; genauigkeitM: number; um: string } | null;
@@ -76,9 +78,9 @@ export class Freunde {
 
   async liste(kontoId: string, jetzt: Date): Promise<FreundEintrag[]> {
     await this.aufraeumen(jetzt);
-    const r = await this.db.query<{ freund: string; seit: Date; beziehung: "freunde" | "partner"; partner_anfrage: string | null; ich_bis: Date | null; er_bis: Date | null; spitzname: string | null; figur: unknown; lat: number | null; lon: number | null; genauigkeit: number | null; um: Date | null }>(
-      `SELECT x.freund, x.seit, x.beziehung, x.partner_anfrage, x.ich_bis, x.er_bis, p.spitzname, p.figur, s.lat, s.lon, s.genauigkeit, s.um
-         FROM (SELECT CASE WHEN a = $1 THEN b ELSE a END AS freund, seit, beziehung, partner_anfrage,
+    const r = await this.db.query<{ freund: string; seit: Date; beziehung: "freunde" | "partner"; partner_anfrage: string | null; partner_seit: Date | null; ich_bis: Date | null; er_bis: Date | null; spitzname: string | null; figur: unknown; lat: number | null; lon: number | null; genauigkeit: number | null; um: Date | null }>(
+      `SELECT x.freund, x.seit, x.beziehung, x.partner_anfrage, x.partner_seit, x.ich_bis, x.er_bis, p.spitzname, p.figur, s.lat, s.lon, s.genauigkeit, s.um
+         FROM (SELECT CASE WHEN a = $1 THEN b ELSE a END AS freund, seit, beziehung, partner_anfrage, partner_seit,
                       CASE WHEN a = $1 THEN standort_a_bis ELSE standort_b_bis END AS ich_bis,
                       CASE WHEN a = $1 THEN standort_b_bis ELSE standort_a_bis END AS er_bis
                  FROM freundschaft WHERE a = $1 OR b = $1) x
@@ -89,6 +91,7 @@ export class Freunde {
     const iso = (d: Date | null) => (d === null ? null : d.getTime() >= DAUERHAFT.getTime() ? "dauerhaft" : d.toISOString());
     return r.rows.map((z) => ({
       id: z.freund, spitzname: z.spitzname ?? "Freund", figur: z.figur ?? null, seit: z.seit.toISOString(), beziehung: z.beziehung,
+      partnerSeit: z.beziehung === "partner" && z.partner_seit ? z.partner_seit.toISOString() : null,
       partnerAnfrage: z.partner_anfrage === null ? null : z.partner_anfrage === kontoId ? "ich" : "freund",
       ichTeileBis: aktiv(z.ich_bis) ? iso(z.ich_bis) : null, freundTeiltBis: aktiv(z.er_bis) ? iso(z.er_bis) : null,
       standort: aktiv(z.ich_bis) && aktiv(z.er_bis) && z.lat !== null && z.lon !== null && z.um
@@ -105,7 +108,7 @@ export class Freunde {
     if (vergeben.rowCount) return "schon_vergeben";
     const [a, b] = paar(kontoId, freundId);
     if (z.partner_anfrage === freundId) {
-      await this.db.query("UPDATE freundschaft SET beziehung = 'partner', partner_anfrage = NULL WHERE a = $1 AND b = $2", [a, b]);
+      await this.db.query("UPDATE freundschaft SET beziehung = 'partner', partner_anfrage = NULL, partner_seit = now() WHERE a = $1 AND b = $2", [a, b]);
       return "partner";
     }
     await this.db.query("UPDATE freundschaft SET partner_anfrage = $3 WHERE a = $1 AND b = $2", [a, b, kontoId]);
@@ -114,7 +117,7 @@ export class Freunde {
   /** Partnerschaft beenden oder Vorschlag zurückziehen/ablehnen – jede Seite allein. */
   async partnerBeenden(kontoId: string, freundId: string): Promise<boolean> {
     const [a, b] = paar(kontoId, freundId);
-    return Boolean((await this.db.query("UPDATE freundschaft SET beziehung = 'freunde', partner_anfrage = NULL WHERE a = $1 AND b = $2", [a, b])).rowCount);
+    return Boolean((await this.db.query("UPDATE freundschaft SET beziehung = 'freunde', partner_anfrage = NULL, partner_seit = NULL WHERE a = $1 AND b = $2", [a, b])).rowCount);
   }
   async entfernen(kontoId: string, freundId: string, jetzt: Date): Promise<boolean> {
     const [a, b] = paar(kontoId, freundId);
@@ -180,8 +183,25 @@ export class Freunde {
     return r.rows.map((z) => z.f);
   }
 
+  /**
+   * Gemeinsam gefahren (0061): Fahrt mit per GPS erkanntem Einstieg melden; zurück kommen Freunde, die dieselbe Fahrt
+   * in den letzten 12 Stunden gemeldet haben (auch frühere Meldungen werden so nachträglich gefunden).
+   */
+  async gemeinsamMelden(kontoId: string, fahrtId: string | null): Promise<{ freund: string; spitzname: string; partner: boolean; fahrtId: string }[]> {
+    if (fahrtId) await this.db.query("INSERT INTO gemeinsam_fahrt (konto_id, fahrt_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [kontoId, fahrtId]);
+    const r = await this.db.query<{ freund: string; spitzname: string | null; beziehung: string; fahrt_id: string }>(
+      `SELECT o.konto_id AS freund, p.spitzname, f.beziehung, ich.fahrt_id
+         FROM gemeinsam_fahrt ich
+         JOIN gemeinsam_fahrt o ON o.fahrt_id = ich.fahrt_id AND o.konto_id <> ich.konto_id AND o.um > now() - interval '12 hours'
+         JOIN freundschaft f ON (f.a = ich.konto_id AND f.b = o.konto_id) OR (f.b = ich.konto_id AND f.a = o.konto_id)
+         LEFT JOIN konto_profil p ON p.konto_id = o.konto_id
+        WHERE ich.konto_id = $1 AND ich.um > now() - interval '12 hours'`, [kontoId]);
+    return r.rows.map((z) => ({ freund: z.freund, spitzname: z.spitzname ?? "Freund", partner: z.beziehung === "partner", fahrtId: z.fahrt_id }));
+  }
+
   /** Abgelaufenes löschen: Codes, alte Positionen, Positionen ohne beidseitige Freigabe, alte geteilte Fahrten. */
   async aufraeumen(jetzt: Date): Promise<void> {
+    await this.db.query("DELETE FROM gemeinsam_fahrt WHERE um < now() - interval '2 days'");
     await this.db.query("DELETE FROM freund_code WHERE ablauf < $1", [jetzt]);
     await this.db.query("UPDATE freundschaft SET standort_a_bis = NULL WHERE standort_a_bis <= $1", [jetzt]);
     await this.db.query("UPDATE freundschaft SET standort_b_bis = NULL WHERE standort_b_bis <= $1", [jetzt]);

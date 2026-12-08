@@ -25,6 +25,7 @@ import { BetriebAnsicht } from "./BetriebAnsicht.tsx";
 import { kontoAktualisieren, kontoStand, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
 import { useGewinne } from "./spiel.ts";
+import { gemeinsamPruefen, geschenkePruefen } from "./sozial.ts";
 import { KopfBild, ProfilAnsicht } from "./ProfilAnsicht.tsx";
 import type { Zustand } from "./figur.ts";
 import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
@@ -167,6 +168,14 @@ export function App() {
   useEffect(() => { if (konto.stand && (konto.stand.zugang === "offen" || konto.stand.angemeldet) && !einfuehrungGesehen()) setAnleitung(true); }, [konto.stand?.angemeldet, konto.stand?.zugang]);
   // Heimathalte einmalig beim Server nachtragen (Monatsregel gilt geräteübergreifend, 0041)
   useEffect(() => { if (konto.stand?.angemeldet) void heimatAnKontoMelden(); }, [konto.stand?.angemeldet]);
+  // 0061: Geschenke abholen und nachträglich gemeinsame Fahrten finden – beim Anmelden und wenn die App wieder sichtbar wird
+  useEffect(() => {
+    if (!konto.stand?.angemeldet) return;
+    const pruefen = () => { if (document.visibilityState === "visible") { void geschenkePruefen(); void gemeinsamPruefen(null); } };
+    pruefen();
+    document.addEventListener("visibilitychange", pruefen);
+    return () => document.removeEventListener("visibilitychange", pruefen);
+  }, [konto.stand?.angemeldet]);
   const [moderation, setModeration] = useState(false);
   const [betriebSicht, setBetriebSicht] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);

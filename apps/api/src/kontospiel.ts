@@ -31,12 +31,13 @@ export const SPIEL_MAX_BYTES = 200_000;
  * Kasse ≤ 30/Tag, Verkäufe ≤ 40/Tag, Tages-/Wochenziele) und deutet auf einen bearbeiteten Spielstand hin.
  */
 export const SPIEL_GRENZEN = { maxZuwachsJeTag: 400, maxFunken: 1_000_000 } as const;
-export function funkenPlausibel(alt: number | null, neu: unknown, seitMs: number): string | null {
+/** `geschenkt`: seit der letzten Sicherung eingelöste Funken-Geschenke (0061) – zählen zusätzlich zur Tagesgrenze. */
+export function funkenPlausibel(alt: number | null, neu: unknown, seitMs: number, geschenkt = 0): string | null {
   if (typeof neu !== "number" || !Number.isInteger(neu) || neu < 0 || neu > SPIEL_GRENZEN.maxFunken) return "Funken ungültig";
   // Erste Sicherung: wer lange ohne Konto gespielt hat, darf seinen Stand mitnehmen (nur Obergrenze)
   if (alt === null) return null;
   const tage = Math.max(1, seitMs / 86_400_000);
-  return neu - alt > SPIEL_GRENZEN.maxZuwachsJeTag * tage ? "Spielstand unplausibel – so viele Funken sind in dieser Zeit nicht erreichbar" : null;
+  return neu - alt > SPIEL_GRENZEN.maxZuwachsJeTag * tage + geschenkt ? "Spielstand unplausibel – so viele Funken sind in dieser Zeit nicht erreichbar" : null;
 }
 
 export class KontoSpiel {

@@ -1231,3 +1231,39 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .bt-langsam { list-style: none; padding: 0; margin: 0.3rem 0; display: grid; gap: 0.3rem; font-size: 0.85rem; }
 .bt-langsam li { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
 .bt-langsam code { overflow-wrap: anywhere; }
+
+/* 0061: Herzballon wiegt leicht; Herz-Effekt bei gemeinsamer Fahrt mit dem Partner */
+.figur .f-ballon { transform-box: fill-box; transform-origin: 50% 100%; animation: f-ballon 3.2s ease-in-out infinite; }
+@keyframes f-ballon { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg) translateY(-0.6px); } }
+.herzen { position: fixed; inset: 0; pointer-events: none; z-index: 2000; overflow: hidden; }
+.herzen span { position: absolute; bottom: -2rem; font-size: 1.7rem; color: #f43f5e; animation: herz-steigen 2.6s ease-out forwards; }
+@keyframes herz-steigen { 0% { transform: translateY(0) scale(0.7); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-70vh) scale(1.2) rotate(12deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .figur .f-ballon { animation: none; } }
+.bt-geschenk { display: grid; gap: 0.6rem; }
+.bt-geschenk .feld { display: grid; gap: 0.3rem; font-weight: 600; }
+.bt-geschenk .feld input, .bt-geschenk .feld select { font: inherit; font-weight: 400; padding: 0.55rem 0.7rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); min-height: 44px; }
+/* 0061: Mehr anzeigen / Weniger anzeigen unter langen Listen */
+.mehr-knopf { display: block; width: 100%; min-height: 44px; margin: 0.35rem 0 0.6rem; padding: 0.5rem; border: 1.5px dashed var(--linie); border-radius: 12px; background: transparent; color: var(--akzent); font: inherit; font-weight: 600; cursor: pointer; }
+.mehr-knopf:hover { background: var(--hg2); }
+/* 0061: kompakter Figur-Editor – Reiter, ein Farbbereich mit genau einer Farbzeile */
+.ed-ansicht { display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; align-items: center; }
+.ed-reiter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; padding: 0.25rem; border-radius: 14px; background: var(--hg2); }
+.ed-reiter-knopf { min-height: 44px; border: 0; border-radius: 11px; background: transparent; color: var(--text); font: inherit; font-weight: 600; }
+.ed-reiter-knopf[aria-selected="true"] { background: var(--hg); box-shadow: 0 1px 4px rgb(15 23 42 / 0.18); color: var(--akzent); }
+.ed-teil { display: inline-flex; align-items: center; gap: 0.4rem; }
+.ed-teil[aria-selected="true"] { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, var(--hg)); }
+.ed-punkt { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--linie); flex: none; }
+.ed-farbzeile { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; overflow-x: auto; padding: 4px; margin: 0 -4px; scrollbar-width: none; }
+.ed-farbbereich { container-type: inline-size; }
+/* 8 Standardfarben + 🎨 passen auch auf schmalen Geräten in eine Zeile */
+.ed-farbzeile .ed-farbe, .ed-favzeile .ed-farbe { flex: none; width: clamp(26px, calc((100cqw - 48px) / 9), 34px); height: clamp(26px, calc((100cqw - 48px) / 9), 34px); border-width: 2.5px; }
+.ed-rad { font-size: 1rem; }
+button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.ed-keine, .ed-fav-weg { display: grid; place-items: center; font-weight: 700; color: var(--leise); background: var(--hg); }
+.ed-fav-weg { color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.7); }
+.ed-eigen { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.6rem; border-radius: 14px; background: var(--hg2); }
+.ed-waehler { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; overflow: hidden; cursor: pointer; }
+.ed-waehler input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.ed-favs { display: grid; gap: 0.3rem; width: 100%; }
+.ed-favzeile { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ed-fav-bearbeiten { min-height: 34px; margin-left: auto; }

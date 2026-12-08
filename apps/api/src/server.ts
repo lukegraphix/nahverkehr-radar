@@ -1,4 +1,5 @@
 import { Freunde } from "./freunde.ts";
+import { Geschenke } from "./geschenke.ts";
 import { HeimatOrte } from "./heimatorte.ts";
 import { ZugangsAnfragen } from "./zugang.ts";
 import { Fehlerberichte } from "./fehlerberichte.ts";
@@ -55,7 +56,7 @@ betrieb.starten();
 // Erstes Verwaltungskonto ohne Einladung (docs/betrieb/live.md); Adresse nie ins Protokoll
 if (process.env.ADMIN_EMAIL) { await konten.adminSicherstellen(process.env.ADMIN_EMAIL); app.log.info("Verwaltungskonto aus ADMIN_EMAIL bereit"); }
 await kontoRoutenRegistrieren(app, {
-  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail,
+  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), geschenke: new Geschenke(db), heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail,
   zugang, betrieb, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang: betrieb.zugang(), mail: Boolean(smtpOptionen(process.env)), bericht: Boolean(process.env.BERICHT_EMAIL) }, "Zugang");

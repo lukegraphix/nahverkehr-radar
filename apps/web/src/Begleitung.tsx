@@ -20,6 +20,7 @@ import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
+import { gemeinsamPruefen } from "./sozial.ts";
 import { abstandM, ANTENNE, fundOrte, fundePruefen, fundWert } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
 import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
@@ -335,6 +336,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   useEffect(() => {
     if (phase !== "beendet") { setAutoEnde(null); return; }
     simulationStoppen(true);
+    if (belohnt.current.size) void gemeinsamPruefen(null);
     const bis = Date.now() + 120_000;
     setAutoEnde(bis);
     const t = setTimeout(() => { void begleitungBeenden(reise.id).then(onBeenden); }, 120_000);
@@ -352,6 +354,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       linie: { linie: aktFahrt.linie, vm: aktFahrt.verkehrsmittel, betreiber: aktFahrt.betreiber, farbe: VM_FARBE[aktFahrt.verkehrsmittel] },
       umstieg: fahrten.indexOf(aktFahrt) > 0,
     });
+    // 0061: Gemeinsam gefahren – nur mit GPS-bestätigtem Einstieg; später einsteigende Freunde fängt das Nachsehen nach der Fahrt
+    void gemeinsamPruefen(aktFahrt.fahrtId);
   }, [phase, kurs, index]);
   const vorherIndex = useRef(index);
   useEffect(() => {

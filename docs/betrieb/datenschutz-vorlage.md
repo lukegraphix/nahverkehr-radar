@@ -53,6 +53,8 @@ Meldungen (z. B. Verspätung, Ausfall) zu einem Halt oder einer Fahrt werden mit
 
 ### 10. Freunde, Kiez und Besuche (Spiel)
 - **Freunde:** Spitzname und Figur sind für bestätigte Freunde sichtbar. Dein **Live-Standort** ist nur sichtbar, wenn ihr ihn **beide** teilt, für die gewählte Dauer, danach wird er gelöscht. Geteilte Verbindungen werden einen Tag nach Fahrtende gelöscht. Freundescodes verfallen.
+- **Gemeinsam gefahren:** Erkennt die Begleitung deinen Einstieg per GPS, speichert der Server die Kennung dieser Fahrt (z. B. „Tram 11, 8:14 Uhr“) mit deinem Konto – ohne Ort – höchstens 2 Tage, um sie mit Fahrten deiner Freunde abzugleichen. Andere als bestätigte Freunde erfahren davon nichts.
+- **Funken-Geschenke:** Schenkt dir die Verwaltung Funken, speichern wir Anzahl, Anlass und Zeitpunkt der Einlösung bis zur Löschung des Kontos; auf Wunsch kommt eine Benachrichtigung an deine E-Mail-Adresse.
 - **Öffentlicher Kiez** (nur wenn du ihn freigibst): Spitzname, Figur, Kiez-Gestaltung, Sortiment und die gewählte Haltestelle sind für andere sichtbar, nie E-Mail oder Konto-Kennung. Verkäufe zwischen Spielern werden nach Abholung 30 Tage gespeichert.
 - **Schutz vor Missbrauch:** Plausibilitätsprüfungen (z. B. sehr viele weit entfernte Anfragen) laufen im Arbeitsspeicher und führen zu einer kurzen Pause, ohne dauerhafte Speicherung.
 - Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO; Freigaben widerrufbar in der App.

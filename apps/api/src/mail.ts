@@ -80,6 +80,17 @@ Der Quellcode ist frei verfügbar – du kannst die App auch selbst betreiben.
 ` };
 }
 
+/** Funken-Geschenk der Verwaltung (0061). */
+export function geschenkText(anzahl: number, grund: string | null, app: string): { betreff: string; text: string } {
+  return { betreff: `Du hast ${anzahl} Funken geschenkt bekommen`, text: `Hallo,
+
+die Verwaltung von Nahverkehr-Radar schenkt dir ${anzahl} ✦ Funken.
+${grund ? `\nAnlass: ${grund}\n` : ""}
+Öffne die App, das Geschenk wird dort automatisch gutgeschrieben:
+${app}
+` };
+}
+
 /** Fehlerbericht an die Verwaltung (0050) – mit signierten Sperr-Links (öffnen erst eine Bestätigungsseite). */
 export function fehlerberichtText(o: { text: string; kontext: string; konto: string; sperreKonto: string | null; sperreIp: string; app: string }): { betreff: string; text: string } {
   return { betreff: "Fehlerbericht für Nahverkehr-Radar", text: `Hallo,

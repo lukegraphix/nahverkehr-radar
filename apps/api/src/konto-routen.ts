@@ -9,7 +9,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
-import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, type MailSender } from "./mail.ts";
+import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, geschenkText, type MailSender } from "./mail.ts";
+import { GESCHENK_GRENZEN, type Geschenke } from "./geschenke.ts";
 import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
 import { FEHLER_GRENZEN, type Fehlerberichte } from "./fehlerberichte.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
@@ -28,6 +29,7 @@ export interface KontoDeps {
   kontoSpiel?: KontoSpiel;
   kiezBesuche?: KiezBesuche;
   freunde?: Freunde;
+  geschenke?: Geschenke;
   heimatOrte?: HeimatOrte;
   zugangsAnfragen?: ZugangsAnfragen;
   fehlerberichte?: Fehlerberichte;
@@ -181,7 +183,8 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand ungültig"));
       if (JSON.stringify(p.data.daten).length > SPIEL_MAX_BYTES) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand zu groß"));
       const vorher = await ks.funkenStand(k.id);
-      const plausibel = funkenPlausibel(vorher.funken, p.data.daten.spiel.funken, d.jetzt().getTime() - vorher.um);
+      const geschenkt = d.geschenke && vorher.funken !== null ? await d.geschenke.eingeloestSeit(k.id, new Date(vorher.um)) : 0;
+      const plausibel = funkenPlausibel(vorher.funken, p.data.daten.spiel.funken, d.jetzt().getTime() - vorher.um, geschenkt);
       if (plausibel) { app.log.warn({ konto: k.id.slice(0, 8) }, "Spielstand abgelehnt (unplausibel)"); return reply.code(409).send(fehler("ungueltige_anfrage", plausibel)); }
       // Heimathalte (0043): nur Plätze, die zur serverseitigen Monatsregel passen – die Sicherung ist kein Weg daran vorbei
       const daten = p.data.daten.heimat && d.heimatOrte
@@ -366,6 +369,18 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     const standortBegrenzer = new Begrenzer(12, 60_000);
     const teilBegrenzer = new Begrenzer(20, 60 * 60_000);
     const uuid = (x: string) => z.uuid().safeParse(x).success;
+
+    // Gemeinsam gefahren (0061): Fahrt mit per GPS erkanntem Einstieg melden; Antwort = Freunde auf derselben Fahrt.
+    // Ohne fahrtId nur nachsehen (spätere Meldung eines Freundes). Belohnung und Grenzen rechnet die App.
+    const gemeinsamBegrenzer = new Begrenzer(30, 60 * 60_000);
+    app.post("/api/freunde/gemeinsam", { logLevel: "warn" }, async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ fahrtId: z.string().min(1).max(200).nullable() }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Fahrt ungültig"));
+      if (!gemeinsamBegrenzer.erlaubt(k.id)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Anfragen"));
+      reply.header("cache-control", "private, no-store");
+      return { freunde: await fr.gemeinsamMelden(k.id, p.data.fahrtId) };
+    });
 
     app.get("/api/freunde", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
@@ -627,6 +642,54 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const a = p.data.aktion;
       const ok = a === "erledigt" ? await fb.erledigt(req.params.id) : await fb.sperren(req.params.id, a.startsWith("konto") ? "konto" : "ip", a.endsWith("frei"));
       return ok ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Bericht nicht gefunden (oder ohne Konto)"));
+    });
+  }
+
+  // ---- Funken-Geschenke (0061): Admins schenken, die App des Empfängers löst ein ----
+  if (d.geschenke) {
+    const gs = d.geschenke;
+    app.get("/api/geschenke", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { geschenke: await gs.offene(k.id) };
+    });
+    app.post<{ Params: { id: string } }>("/api/geschenke/:id/einloesen", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Geschenk ungültig"));
+      const r = await gs.einloesen(k.id, req.params.id);
+      if (!r) return reply.code(409).send(fehler("ungueltige_anfrage", "Geschenk schon eingelöst"));
+      return r;
+    });
+    const nurAdmin = (req: FastifyRequest, reply: FastifyReply) => {
+      const k = brauchtKonto(req, reply); if (!k) return null;
+      if (k.rolle !== "admin") { void reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Admins")); return null; }
+      reply.header("cache-control", "private, no-store");
+      return k;
+    };
+    app.get("/api/admin/geschenke", async (req, reply) => {
+      const k = nurAdmin(req, reply); if (!k) return reply;
+      return { geschenke: await gs.liste(k.id), grenzen: GESCHENK_GRENZEN };
+    });
+    app.post("/api/admin/geschenk", async (req, reply) => {
+      const k = nurAdmin(req, reply); if (!k) return reply;
+      const p = z.object({
+        freund: z.uuid().optional(), email: z.string().trim().email().max(200).optional(),
+        anzahl: z.number().int().min(1).max(GESCHENK_GRENZEN.maxJeGeschenk), grund: z.string().trim().max(120).optional(), mail: z.boolean().optional(),
+      }).strict().refine((x) => Boolean(x.freund) !== Boolean(x.email), "freund oder email").safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund oder E-Mail-Adresse und 1–500 Funken angeben"));
+      const grund = p.data.grund || null;
+      if (grund && grundPruefen(grund)) return reply.code(400).send(fehler("ungueltige_anfrage", "Anlass enthält unerlaubte Wörter"));
+      const an = await gs.empfaenger(k.id, p.data);
+      // Gleiche Antwort für „kein Konto“ und „kein Freund“ – die Adresse eines Fremden wird nicht bestätigt
+      if (!an || an.id === k.id) return reply.code(404).send(fehler("ungueltige_anfrage", "Kein passendes Konto gefunden"));
+      const id = await gs.schenken(k.id, an.id, p.data.anzahl, grund);
+      if (id === "tagesgrenze") return reply.code(429).send(fehler("ungueltige_anfrage", `Höchstens ${GESCHENK_GRENZEN.maxJeTag} ✦ je Tag verschenken`));
+      let gesendet = false;
+      if (p.data.mail !== false && d.mail && d.appOrigin) {
+        const m = geschenkText(p.data.anzahl, grund, d.appOrigin);
+        await d.mail(an.email, m.betreff, m.text).then(() => { gesendet = true; }).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mail Geschenk fehlgeschlagen"));
+      }
+      return { id, gesendet };
     });
   }
 

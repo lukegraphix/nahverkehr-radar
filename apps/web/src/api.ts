@@ -139,7 +139,7 @@ export const kontoSpielEntfernen = () => hole<{ entfernt: boolean }>("/api/konto
 
 // ---- Kiez-Besuche (0026, Opt-in) ----
 export interface SortimentEintrag { id: string; preis: number; handel?: boolean; bestand?: number }
-export interface OeffentlicherKiez { id: string; haltName: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[] }
+export interface OeffentlicherKiez { id: string; haltName: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[]; /** 0061 */ freundId?: string }
 export interface KiezBesucher { name: string | null; figur: unknown | null; produkt: string; um: string; npc?: boolean }
 export const kiezIch = () => hole<{ kiez: { id: string; gesperrt: boolean } | null; einnahmen: { summe: number; anzahl: number }; besucher: KiezBesucher[] }>("/api/kiez/ich");
 export const kiezVeroeffentlichen = (k: Omit<OeffentlicherKiez, "id">) => hole<{ id: string }>("/api/kiez", undefined, { method: "PUT", body: JSON.stringify(k) });
@@ -162,6 +162,8 @@ export const kiezModerieren = (id: string, aktion: "sperren" | "freigeben") => p
 export interface FreundEintrag {
   id: string; spitzname: string; figur: unknown | null; seit: string;
   beziehung: "freunde" | "partner"; partnerAnfrage: "ich" | "freund" | null;
+  /** 0061: seit wann Partner (ISO) */
+  partnerSeit?: string | null;
   ichTeileBis: string | null; freundTeiltBis: string | null;
   standort: { lat: number; lon: number; genauigkeitM: number; um: string } | null;
 }
@@ -179,7 +181,18 @@ export const standortFreigeben = (id: string, dauer: Freigabe, bis?: string) => 
 export const standortSenden = (p: { lat: number; lon: number; genauigkeitM: number }) => sende<{ geteilt: boolean }>("/api/freunde/standort", "POST", p);
 export const standortZurueckziehen = () => sende<{ ok: true }>("/api/freunde/standort", "DELETE");
 export const fahrtMitFreund = (id: string, reise: unknown, ende: string) => sende<{ id: string }>(`/api/freunde/${encodeURIComponent(id)}/fahrt`, "POST", { reise, ende });
+/** 0061: Fahrt mit GPS-Einstieg melden (fahrtId) bzw. nur nachsehen (null); Antwort: Freunde auf derselben Fahrt. */
+export interface GemeinsamFreund { freund: string; spitzname: string; partner: boolean; fahrtId: string }
+export const gemeinsamMelden = (fahrtId: string | null) => sende<{ freunde: GemeinsamFreund[] }>("/api/freunde/gemeinsam", "POST", { fahrtId });
 export const geteilteFahrtAntwort = (id: string, annehmen: boolean) => sende<{ ok: true }>(`/api/freunde/fahrten/${encodeURIComponent(id)}`, "POST", { annehmen });
+
+// ---- Funken-Geschenke (0061) ----
+export interface Geschenk { id: string; anzahl: number; grund: string | null; von: string | null; um: string }
+export const geschenkeLaden = () => hole<{ geschenke: Geschenk[] }>("/api/geschenke");
+export const geschenkEinloesen = (id: string) => post<{ anzahl: number; grund: string | null }>(`/api/geschenke/${encodeURIComponent(id)}/einloesen`, {});
+export interface GeschenkGesendet { an: string; anzahl: number; grund: string | null; um: string; eingeloest: boolean }
+export const adminGeschenke = () => hole<{ geschenke: GeschenkGesendet[]; grenzen: { maxJeGeschenk: number; maxJeTag: number } }>("/api/admin/geschenke");
+export const adminSchenken = (b: { freund?: string; email?: string; anzahl: number; grund?: string; mail?: boolean }) => post<{ id: string; gesendet: boolean }>("/api/admin/geschenk", b);
 
 // ---- Zugang anfragen (0049) ----
 export interface ZugangsAnfrage { id: string; email: string; name: string | null; zweck: string; text: string | null; erstelltUm: string; status: "offen" | "angenommen" | "abgelehnt"; entschiedenUm: string | null; grund: string | null }

@@ -16,6 +16,7 @@ import { spielSyncText } from "./spielSync.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { KiezAnsicht } from "./KiezAnsicht.tsx";
+import { MehrListe } from "./MehrAnzeigen.tsx";
 
 /** Lebendige Figur (gleiche Animationen wie auf der Karte). */
 export function LebendeFigur({ groesse = 1.8, zuhause }: { groesse?: number; zuhause?: () => readonly Sport[] }) {
@@ -50,20 +51,6 @@ function Chips<T extends string>({ label, werte, wert, onWahl }: { label: string
     </div>
   );
 }
-/** Palette + Farbrad (jede RGB-Farbe). Palette wählen setzt die eigene Farbe zurück. */
-function Farben({ label, farben, wert, onWahl, feld, a }: { label: string; farben: readonly string[]; wert: number; onWahl: (i: number) => void; feld: Farbfeld; a: Aussehen }) {
-  const eigen = a.eigene?.[feld];
-  return (
-    <div className="ed-zeile"><span className="ed-label">{label}</span>
-      <div className="ed-farben" role="radiogroup" aria-label={label}>
-        {farben.map((c, i) => <button key={c} role="radio" aria-checked={!eigen && wert === i} aria-label={`${label} ${i + 1}`} className="ed-farbe" style={{ background: c }} onClick={() => { if (eigen) eigeneFarbe(feld, null); onWahl(i); }} />)}
-        <label className={`ed-farbe ed-rad${eigen ? " an" : ""}`} aria-label={`${label}: eigene Farbe`} style={eigen ? { background: eigen } : undefined}>
-          <input type="color" value={eigen ?? farbe(a, feld)} onChange={(e) => eigeneFarbe(feld, e.target.value)} />
-        </label>
-      </div>
-    </div>
-  );
-}
 function Schalter({ label, an, onChange }: { label: string; an: boolean; onChange: (b: boolean) => void }) {
   return <button role="switch" aria-checked={an} className={`ed-schalter${an ? " an" : ""}`} onClick={() => onChange(!an)}>{an ? "✓ " : ""}{label}</button>;
 }
@@ -72,7 +59,7 @@ const NUR_IN: Record<string, string> = { weihnachten: "Nur in der Weihnachtszeit
 /** Hut-Vorschau: Kopf mit Hut (Kiez-Stil). */
 const BEGLEITER_AUSSCHNITT: Record<string, string> = {
   "begleiter.spatz": "34.5 46 16 16", "begleiter.katze": "35.5 42.5 15 18.5", "begleiter.hund": "35.5 43 15 18.5",
-  "begleiter.dackel": "28.5 31.5 28 30.5",
+  "begleiter.dackel": "28.5 31.5 28 30.5", "begleiter.herzballon": "32.5 26 18 34",
 };
 /** Vorschau einer Ortschaft (Hintergrund der Kiez-Szene) als Kreis – für Auszeichnungen ohne Hut/Begleiter (0048). */
 function OrtschaftBild({ ort }: { ort: Ortschaft }) {
@@ -112,8 +99,8 @@ function Inventar() {
       </div>
       <>
         {meldung && <p className="klein warn" role="status">{meldung}</p>}
-        <ul className="hut-liste">
-          {sortiert.map((h) => {
+        <MehrListe key={reiter} className="hut-liste" eintraege={sortiert} grenze={6}>
+          {(h) => {
             const hat = besitzt(h);
             const auf = a[feld] === h.id;
             const m = h.meilenstein ? MEILENSTEINE.find((x) => x.id === h.meilenstein) : undefined;
@@ -130,8 +117,8 @@ function Inventar() {
                   : <button className="knopf kl-kaufen" disabled={fehlt > 0} onClick={() => { const f = spielKaufen(h.id, h.preis!); setMeldung(f); if (!f) aussehenSetzen({ [feld]: h.id }); }}>{fehlt > 0 ? `noch ${fehlt} ✦` : `${h.preis} ✦`}</button>}
               </li>
             );
-          })}
-        </ul>
+          }}
+        </MehrListe>
         <p className="klein">Alles reine Optik. Rucksack und Antenne zeigen, wie weit dein Funkturm ausgebaut ist. Besondere Stücke gibt es nur als Auszeichnung – nie im Laden.</p>
       </>
     </div>
@@ -164,61 +151,129 @@ function Sammelbuch() {
     <>
       <h3 className="pr-titel">Sammelbuch · {n}/{alle.length}</h3>
       <p className="klein">Spezialitäten und Andenken aus Kiezen in ganz Deutschland. Jedes neue Stück bringt einmalig {SAMMELBUCH_BONUS} ✦.</p>
-      <ul className="sammelbuch">
-        {alle.map((p) => {
+      <MehrListe className="sammelbuch" eintraege={[...alle.filter((p) => sp.sammelbuch[p.id]), ...alle.filter((p) => !sp.sammelbuch[p.id])]} grenze={12}>
+        {(p) => {
           const e = sp.sammelbuch[p.id];
           const wo = p.region ? REGION[p.region] ?? p.region : p.ort ? WO[p.ort] ?? "" : p.spezial ? "Haltestellen-Spezialität" : "";
           return <li key={p.id} className={e ? "da" : ""} title={e ? `${p.name} – aus ${e.halt}` : `${p.name} – ${wo}`}>
             <span aria-hidden>{e ? p.symbol : "?"}</span><span className="klein">{e ? p.name : wo}</span></li>;
-        })}
-      </ul>
+        }}
+      </MehrListe>
     </>
   );
 }
+
+/** Lieblingsfarben (0061): auf dem Gerät, höchstens 8, neueste zuerst. */
+const FAV_KEY = "radar.farbfavoriten";
+const HEX6 = /^#[0-9a-f]{6}$/i;
+function favLesen(): string[] { try { const x = JSON.parse(localStorage.getItem(FAV_KEY) ?? "[]"); return Array.isArray(x) ? x.filter((c): c is string => typeof c === "string" && HEX6.test(c)).slice(0, 8) : []; } catch { return []; } }
+function favSchreiben(l: string[]) { try { localStorage.setItem(FAV_KEY, JSON.stringify(l.slice(0, 8))); } catch { /* ohne Speicher nur für diese Sitzung */ } }
+
+interface Farbteil { id: string; label: string; palette: readonly string[]; aktuell: string; istGewaehlt: (c: string, i: number) => boolean; eigen: boolean; waehle: (i: number) => void; setzeEigen: (hex: string) => void; keine?: { an: boolean; setzen: () => void } }
+
+/** Ein Farbbereich für mehrere Teile: Teil wählen, dann genau eine Farbzeile (Standardfarben + 🎨).
+ * 🎨 öffnet darunter Farbwähler und Lieblingsfarben – so bleibt es bei einer Zeile, solange man keine eigene Farbe sucht. */
+function FarbBereich({ teile }: { teile: Farbteil[] }) {
+  const [wahl, setWahl] = useState(teile[0]?.id ?? "");
+  const [favs, setFavs] = useState<string[]>(favLesen);
+  const [eigenOffen, setEigenOffen] = useState(false);
+  const [bearbeiten, setBearbeiten] = useState(false);
+  const t = teile.find((x) => x.id === wahl) ?? teile[0];
+  if (!t) return null;
+  const merken = (hex: string) => { if (!HEX6.test(hex)) return; const l = [hex.toLowerCase(), ...favs.filter((c) => c !== hex.toLowerCase())].slice(0, 8); setFavs(l); favSchreiben(l); };
+  const entfernen = (hex: string) => { const l = favs.filter((c) => c !== hex); setFavs(l); favSchreiben(l); if (!l.length) setBearbeiten(false); };
+  const aktuell = t.aktuell.toLowerCase();
+  return (
+    <div className="ed-zeile ed-farbbereich">
+      <span className="ed-label">Farbe</span>
+      <div className="ed-chips" role="tablist" aria-label="Welches Teil färben">
+        {teile.map((x) => (
+          <button key={x.id} role="tab" aria-selected={x.id === t.id} className="ed-chip ed-teil" onClick={() => { setWahl(x.id); setBearbeiten(false); }}>
+            <span className="ed-punkt" style={{ background: x.keine?.an ? "transparent" : x.aktuell }} aria-hidden />{x.label}
+          </button>
+        ))}
+      </div>
+      <div className="ed-farbzeile" role="radiogroup" aria-label={`${t.label}: Farbe`}>
+        {t.keine && <button role="radio" aria-checked={t.keine.an} className="ed-farbe ed-keine" aria-label={`${t.label}: keine`} onClick={t.keine.setzen}>✕</button>}
+        {t.palette.map((c, i) => <button key={c} role="radio" aria-checked={!t.keine?.an && t.istGewaehlt(c, i)} aria-label={`${t.label} ${i + 1}`} className="ed-farbe" style={{ background: c }} onClick={() => t.waehle(i)} />)}
+        <button className={`ed-farbe ed-rad${t.eigen ? " an" : ""}`} aria-expanded={eigenOffen} aria-label={`${t.label}: eigene Farbe und Lieblingsfarben`}
+          style={t.eigen ? { background: t.aktuell } : undefined} onClick={() => { setEigenOffen(!eigenOffen); setBearbeiten(false); }}>{t.eigen ? "" : "🎨"}</button>
+      </div>
+      {eigenOffen && (
+        <div className="ed-eigen">
+          <label className="knopf ed-waehler">
+            <span className="ed-punkt" style={{ background: t.aktuell }} aria-hidden />Farbe wählen
+            <input type="color" value={HEX6.test(t.aktuell) ? t.aktuell : "#888888"} onChange={(e) => t.setzeEigen(e.target.value)} onBlur={(e) => { if (t.eigen) merken(e.target.value); }} />
+          </label>
+          {t.eigen && !favs.includes(aktuell) && <button className="knopf" onClick={() => merken(t.aktuell)}>☆ Merken</button>}
+          {favs.length > 0 && (
+            <div className="ed-favs" role="radiogroup" aria-label="Lieblingsfarben">
+              <span className="klein">Lieblingsfarben</span>
+              <div className="ed-favzeile">
+                {favs.map((c) => bearbeiten
+                  ? <button key={c} className="ed-farbe ed-fav-weg" style={{ background: c }} aria-label={`Lieblingsfarbe ${c} entfernen`} onClick={() => entfernen(c)}>✕</button>
+                  : <button key={c} role="radio" aria-checked={t.eigen && aktuell === c} className="ed-farbe" style={{ background: c }} aria-label={`Lieblingsfarbe ${c}`} onClick={() => t.setzeEigen(c)} />)}
+                <button className="knopf ed-fav-bearbeiten" aria-pressed={bearbeiten} onClick={() => setBearbeiten(!bearbeiten)}>{bearbeiten ? "Fertig" : "Bearbeiten"}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type EditorReiter = "aussehen" | "kleidung" | "inventar";
+type EditorVariante = "reiter" | "alles";
+const VARIANTE_KEY = "radar.editor.variante";
+function varianteLesen(): EditorVariante { try { return localStorage.getItem(VARIANTE_KEY) === "alles" ? "alles" : "reiter"; } catch { return "reiter"; } }
 
 function Editor({ onFertig }: { onFertig: () => void }) {
   const a = useAussehen();
   const sp = useSpiel();
   const s = (t: Partial<Aussehen>) => aussehenSetzen(t);
-  return (
-    <section className="editor" aria-label="Figur gestalten">
-      <button className="zurueck" onClick={onFertig}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
-      <div className="ed-vorschau"><LebendeFigur groesse={2} />{a.spitzname && <span className="ed-name">{a.spitzname}</span>}</div>
-      <Spitzname />
-      <Inventar />
-      <p className="klein">Gestalte deine Figur, wie sie zu dir passt – alles ist frei kombinierbar. Sie erscheint auf der Karte an deiner Position.</p>
-      <div className="ed-chips ed-vorschlaege">
-        {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s(v)}>{n}</button>)}
-        <button className="knopf" onClick={() => aussehenSetzen(zufallsAussehen())}>🎲 Zufall</button>
-      </div>
-      <Farben a={a} feld="haut" label="Hautton" farben={HAUT} wert={a.haut} onWahl={(i) => s({ haut: i })} />
+  const [reiter, setReiter] = useState<EditorReiter>("aussehen");
+  const [variante, setVariante] = useState<EditorVariante>(varianteLesen);
+  const varianteSetzen = (v: EditorVariante) => { setVariante(v); try { localStorage.setItem(VARIANTE_KEY, v); } catch { /* egal */ } };
+  const teil = (feld: Farbfeld, label: string, palette: readonly string[], index: number, key: keyof Aussehen): Farbteil => ({
+    id: feld, label, palette, aktuell: farbe(a, feld), eigen: Boolean(a.eigene?.[feld]),
+    istGewaehlt: (_c, i) => !a.eigene?.[feld] && index === i,
+    waehle: (i) => { if (a.eigene?.[feld]) eigeneFarbe(feld, null); s({ [key]: i } as Partial<Aussehen>); },
+    setzeEigen: (hex) => eigeneFarbe(feld, hex),
+  });
+  const spezial = a.frisur in SPEZIAL_FRISUREN;
+  const teileAussehen: Farbteil[] = [
+    teil("haut", "Haut", HAUT, a.haut, "haut"),
+    teil("haar", "Haare", HAARFARBE, a.haarfarbe, "haarfarbe"),
+    ...(spezial ? [{
+      id: "spitzen", label: "Spitzen", palette: HAARFARBE, aktuell: a.spitzen ?? "#e2b25a", eigen: Boolean(a.spitzen && !(HAARFARBE as readonly string[]).includes(a.spitzen)),
+      istGewaehlt: (c: string) => a.spitzen === c, waehle: (i: number) => s({ spitzen: HAARFARBE[i]! }), setzeEigen: (hex: string) => s({ spitzen: hex }),
+      keine: { an: !a.spitzen, setzen: () => s({ spitzen: null }) },
+    }] : []),
+  ];
+  const teileKleidung: Farbteil[] = [
+    ...(a.kopf !== "keins" ? [teil("kopf", "Kopf", AKZENT, a.kopffarbe, "kopffarbe")] : []),
+    teil("oberteil", "Oberteil", STOFF, a.oberteil, "oberteil"),
+    ...(a.unten !== "kleid" ? [teil("unten", "Unten", STOFF, a.untenfarbe, "untenfarbe")] : []),
+    ...(a.schal ? [teil("schal", "Schal", AKZENT, a.schalfarbe, "schalfarbe")] : []),
+  ];
+  const eigeneFrisuren = (Object.keys(SPEZIAL_FRISUREN) as SpezialFrisur[]).filter((id) => sp.gekauft[id] || sp.andenken[id]);
+  const aussehen = (
+    <>
       <Chips label="Frisur" werte={FRISUREN} wert={a.frisur as (typeof FRISUREN)[number]} onWahl={(v) => s({ frisur: v })} />
-      {(() => {
-        const eigene = (Object.keys(SPEZIAL_FRISUREN) as SpezialFrisur[]).filter((id) => sp.gekauft[id] || sp.andenken[id]);
-        return (
-          <div className="ed-zeile"><span className="ed-label">Friseur-Frisuren ✂️</span>
-            {eigene.length ? <div className="ed-chips" role="radiogroup" aria-label="Friseur-Frisuren">
-              {eigene.map((id) => <button key={id} role="radio" aria-checked={a.frisur === id} className="ed-chip" onClick={() => s({ frisur: id })}>{SPEZIAL_FRISUREN[id].name} <span className="klein">· {SPEZIAL_FRISUREN[id].stadt}</span></button>)}
-            </div> : <span className="klein">Gibt es beim Friseur – jede Stadt hat ihre eigene. Baue einen Friseur in deinem Kiez oder besuche Kieze mit Friseur.</span>}
-          </div>
-        );
-      })()}
-      {a.frisur in SPEZIAL_FRISUREN && (
-        <div className="ed-zeile"><span className="ed-label">Spitzenfarbe (optional)</span>
-          <div className="ed-farben" role="radiogroup" aria-label="Spitzenfarbe">
-            <button role="radio" aria-checked={!a.spitzen} className="ed-farbe ed-keine" aria-label="Keine Spitzenfarbe" onClick={() => s({ spitzen: null })}>✕</button>
-            {HAARFARBE.map((c) => <button key={c} role="radio" aria-checked={a.spitzen === c} aria-label={`Spitzen ${c}`} className="ed-farbe" style={{ background: c }} onClick={() => s({ spitzen: c })} />)}
-            <label className={`ed-farbe ed-rad${a.spitzen && !(HAARFARBE as readonly string[]).includes(a.spitzen) ? " an" : ""}`} aria-label="Spitzen: eigene Farbe"><input type="color" value={a.spitzen ?? "#e2b25a"} onChange={(e) => s({ spitzen: e.target.value })} /></label>
-          </div>
-        </div>
-      )}
-      <Farben a={a} feld="haar" label="Haarfarbe" farben={HAARFARBE} wert={a.haarfarbe} onWahl={(i) => s({ haarfarbe: i })} />
-      <Chips label="Kopf" werte={KOPF} wert={a.kopf} onWahl={(v) => s({ kopf: v })} />
-      {a.kopf !== "keins" && <Farben a={a} feld="kopf" label="Farbe Kopf" farben={AKZENT} wert={a.kopffarbe} onWahl={(i) => s({ kopffarbe: i })} />}
-      <Farben a={a} feld="oberteil" label="Oberteil" farben={STOFF} wert={a.oberteil} onWahl={(i) => s({ oberteil: i })} />
-      <Chips label="Unten" werte={UNTEN} wert={a.unten} onWahl={(v) => s({ unten: v })} />
-      {a.unten !== "kleid" && <Farben a={a} feld="unten" label="Farbe unten" farben={STOFF} wert={a.untenfarbe} onWahl={(i) => s({ untenfarbe: i })} />}
+      <div className="ed-zeile"><span className="ed-label">Friseur-Frisuren ✂️</span>
+        {eigeneFrisuren.length ? <div className="ed-chips" role="radiogroup" aria-label="Friseur-Frisuren">
+          {eigeneFrisuren.map((id) => <button key={id} role="radio" aria-checked={a.frisur === id} className="ed-chip" onClick={() => s({ frisur: id })}>{SPEZIAL_FRISUREN[id].name} <span className="klein">· {SPEZIAL_FRISUREN[id].stadt}</span></button>)}
+        </div> : <span className="klein">Gibt es beim Friseur – jede Stadt hat ihre eigene. Baue einen Friseur in deinem Kiez oder besuche Kieze mit Friseur.</span>}
+      </div>
       <Chips label="Bart" werte={BART} wert={a.bart} onWahl={(v) => s({ bart: v })} />
+      <FarbBereich key={`a-${teileAussehen.length}`} teile={teileAussehen} />
+    </>
+  );
+  const kleidung = (
+    <>
+      <Chips label="Kopf" werte={KOPF} wert={a.kopf} onWahl={(v) => s({ kopf: v })} />
+      <Chips label="Unten" werte={UNTEN} wert={a.unten} onWahl={(v) => s({ unten: v })} />
       <div className="ed-zeile"><span className="ed-label">Extras</span>
         <div className="ed-chips">
           <Schalter label="Schal" an={a.schal} onChange={(b) => s({ schal: b })} />
@@ -227,8 +282,42 @@ function Editor({ onFertig }: { onFertig: () => void }) {
           {sp.andenken.schal && <Schalter label="Fanschal" an={a.schal && a.schalMuster === "fan"} onChange={(b) => s(b ? { schal: true, schalMuster: "fan" } : { schalMuster: "uni" })} />}
         </div>
       </div>
-      {a.schal && <Farben a={a} feld="schal" label="Farbe Schal" farben={AKZENT} wert={a.schalfarbe} onWahl={(i) => s({ schalfarbe: i })} />}
       <Chips label="Anstecker" werte={ANSTECKER} wert={a.anstecker} onWahl={(v) => s({ anstecker: v })} />
+      <FarbBereich key={`k-${teileKleidung.length}`} teile={teileKleidung} />
+    </>
+  );
+  return (
+    <section className="editor" aria-label="Figur gestalten">
+      <button className="zurueck" onClick={onFertig}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
+      <div className="ed-vorschau"><LebendeFigur groesse={2} />{a.spitzname && <span className="ed-name">{a.spitzname}</span>}</div>
+      <Spitzname />
+      <div className="ed-chips ed-vorschlaege">
+        {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s(v)}>{n}</button>)}
+        <button className="knopf" onClick={() => aussehenSetzen(zufallsAussehen())}>🎲 Zufall</button>
+      </div>
+      <div className="ed-ansicht">
+        <span className="klein">Ansicht</span>
+        <div className="ed-chips" role="radiogroup" aria-label="Ansicht des Editors">
+          <button role="radio" aria-checked={variante === "reiter"} className="ed-chip" onClick={() => varianteSetzen("reiter")}>Reiter</button>
+          <button role="radio" aria-checked={variante === "alles"} className="ed-chip" onClick={() => varianteSetzen("alles")}>Alles auf einer Seite</button>
+        </div>
+      </div>
+      {variante === "reiter" ? (
+        <>
+          <div className="ed-reiter" role="tablist" aria-label="Bereich">
+            {([["aussehen", "🙂 Aussehen"], ["kleidung", "👕 Kleidung"], ["inventar", "🎩 Inventar"]] as const).map(([id, n]) =>
+              <button key={id} role="tab" aria-selected={reiter === id} className="ed-reiter-knopf" onClick={() => setReiter(id)}>{n}</button>)}
+          </div>
+          {reiter === "aussehen" ? aussehen : reiter === "kleidung" ? kleidung : <Inventar />}
+        </>
+      ) : (
+        <>
+          <h3 className="pr-titel">Aussehen</h3>{aussehen}
+          <h3 className="pr-titel">Kleidung</h3>{kleidung}
+          <h3 className="pr-titel">Inventar</h3><Inventar />
+        </>
+      )}
+      <p className="klein">Alles ist frei kombinierbar. Die Figur erscheint auf der Karte an deiner Position.</p>
       <button className="primaer" onClick={onFertig}>Fertig</button>
     </section>
   );
@@ -307,8 +396,9 @@ export function ProfilAnsicht({ kiezAuf = false, freundeAuf = false }: { kiezAuf
         })}
       </ul>
       <h3 className="pr-titel">Auszeichnungen</h3>
-      <ul className="pr-auszeichnungen">
-        {MEILENSTEINE.map((m) => {
+      <MehrListe className="pr-auszeichnungen" grenze={5} eintraege={[...MEILENSTEINE].sort((x, y) =>
+        Number(Boolean(sp.auszeichnungen[y.id])) - Number(Boolean(sp.auszeichnungen[x.id])) || meilensteinWert(sp, y.id) / y.ziel - meilensteinWert(sp, x.id) / x.ziel)}>
+        {(m) => {
           const da = Boolean(sp.auszeichnungen[m.id]);
           const art = (["hut", "umhang", "begleiter"] as const).find((x) => AUSSTATTUNG[x].some((h) => h.meilenstein === m.id)) ?? "hut";
           const hut = AUSSTATTUNG[art].find((h) => h.meilenstein === m.id);
@@ -319,20 +409,20 @@ export function ProfilAnsicht({ kiezAuf = false, freundeAuf = false }: { kiezAuf
               <span className="klein">{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
             </li>
           );
-        })}
-      </ul>
+        }}
+      </MehrListe>
       <Sammelbuch />
       <h3 className="pr-titel">Stempelheft</h3>
       <p className="klein">{linien.length} Linien · {halte.length} Stationen – gesammelt mit begleiteten Fahrten.</p>
-      {linien.length > 0 ? <div className="pr-linien">{linien.map((l) => <span key={`${l.vm}|${l.linie}|${l.betreiber}`} title={l.betreiber}><LinienMarke vm={l.vm} linie={l.linie} /></span>)}</div>
+      {linien.length > 0 ? <MehrListe als="div" className="pr-linien" eintraege={linien} grenze={20}>{(l) => <span key={`${l.vm}|${l.linie}|${l.betreiber}`} title={l.betreiber}><LinienMarke vm={l.vm} linie={l.linie} /></span>}</MehrListe>
         : <p className="leer">Noch leer – starte eine Begleitung und steig ein. Jede neue Linie bringt {15} Funken.</p>}
       {halte.length > 0 && (
-        <ul className="pr-halte">{halte.slice(0, 24).map(([k, h]) => <li key={k}><span className="pr-stempel" style={{ borderColor: h.farbe ?? "var(--akzent)" }}>✦</span>{h.name}</li>)}</ul>
+        <MehrListe className="pr-halte" eintraege={halte} grenze={10}>{([k, h]) => <li key={k}><span className="pr-stempel" style={{ borderColor: h.farbe ?? "var(--akzent)" }}>✦</span>{h.name}</li>}</MehrListe>
       )}
       {sp.verlauf.length > 0 && (
         <>
           <h3 className="pr-titel">Zuletzt verdient</h3>
-          <ul className="pr-verlauf">{[...sp.verlauf].reverse().slice(0, 8).map((v, i) => <li key={i}>{v.plus ? <strong>+{v.plus}</strong> : null} {v.grund}</li>)}</ul>
+          <MehrListe className="pr-verlauf" eintraege={[...sp.verlauf].reverse().slice(0, 30)} grenze={5}>{(v, i) => <li key={i}>{v.plus ? <strong>+{v.plus}</strong> : null} {v.grund}</li>}</MehrListe>
         </>
       )}
       <p className="klein einst-hinweis">Funken gibt es nur, wenn GPS bestätigt, dass du wirklich mitfährst – und „Pünktlich“ zählt genauso viel wie „Verspätet“. {spielSyncText()}</p>

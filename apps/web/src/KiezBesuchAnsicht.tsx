@@ -44,6 +44,8 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
         ? { preis: menge === 5 ? basis * KISTE.preisFaktor : basis, menge, haltName: kiez.haltName, lat: kiez.lat, lon: kiez.lon } // Test-/Bahnhofs-Kiez: nur auf dem Gerät
         : await kiezKaufen(kiez.id, id, menge, spitzname ? { spitzname, figur } : undefined);
       spielEreignis({ art: "kiezkauf", kaufId: `${kiez.id}|${Date.now()}|${Math.random().toString(36).slice(2, 6)}`, produkt: id, preis: r.preis ?? preis, menge: r.menge ?? menge, herkunft: { haltName: r.haltName, lat: r.lat, lon: r.lon } });
+      // 0061: erster Kauf im Kiez eines Freundes – einmal je Freund
+      if (kiez.freundId && !lokal) spielEreignis({ art: "freundkiez", freund: kiez.freundId, spitzname: kiez.spitzname });
       const p = PRODUKT_NACH_ID.get(id)!;
       setMeldung({ text: `${p.symbol} gekauft – ${kiez.spitzname} freut sich. ${p.art === "frisur" ? "Neue Frisur – unter „Figur gestalten“ auswählen." : p.art === "andenken" ? "Gehört jetzt dir (Andenken verderben nie)." : menge > 1 ? `Kiste mit ${menge} Stück im Rucksack.` : "Liegt in deinem Rucksack."}`, gut: true });
     } catch (e) { setMeldung({ text: e instanceof ApiFehler ? e.message : "Kauf gerade nicht möglich", gut: false }); }
@@ -52,7 +54,7 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
   return createPortal(
     <div className="modal-hg" role="dialog" aria-modal="true" aria-labelledby="kb-titel" onClick={onZu}>
       <div className="modal kiez-besuch" onClick={(e) => e.stopPropagation()}>
-        <div className="kb-kopf"><strong id="kb-titel">{istNpcKiez(kiez.id) ? "🚉 Bahnhofs-Kiez" : "Kiez"} von {kiez.spitzname}</strong><span className="klein">am {kiez.haltName}{istNpcKiez(kiez.id) ? " · vom Radar betrieben" : ""}</span>
+        <div className="kb-kopf"><strong id="kb-titel">{istNpcKiez(kiez.id) ? "🚉 Bahnhofs-Kiez" : "Kiez"} von {kiez.spitzname}{kiez.freundId ? " 🤝" : ""}</strong><span className="klein">am {kiez.haltName}{istNpcKiez(kiez.id) ? " · vom Radar betrieben" : ""}</span>
           <button className="knopf" onClick={onZu} aria-label="Schließen">✕</button></div>
         <div className="kiez-buehne">
           <div dangerouslySetInnerHTML={{ __html: szene }} />

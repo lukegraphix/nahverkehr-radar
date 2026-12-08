@@ -16,6 +16,8 @@ export const KISTE = { menge: 5, preisFaktor: 4 } as const;
 export interface OeffentlicherKiez {
   id: string; haltName: string; lat: number; lon: number; spitzname: string;
   figur: unknown; teile: string[]; sortiment: SortimentEintrag[];
+  /** 0061: gehört einem Freund – dann dessen Konto-ID (kennt der Besucher schon aus der Freundesliste) */
+  freundId?: string;
 }
 
 export class KiezBesuche {
@@ -49,14 +51,16 @@ export class KiezBesuche {
   /** Geöffnete Kieze im Umkreis von ca. 400 m um die angegebenen Halte (große Stationen: Bahnhof ≠ Tram-Halt) (ohne den eigenen). */
   async amHalt(kontoId: string | null, halte: { lat: number; lon: number }[]): Promise<OeffentlicherKiez[]> {
     if (!halte.length) return [];
-    const r = await this.db.query<{ oeffentlich_id: string; halt_name: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[] }>(
-      `SELECT DISTINCT ON (k.konto_id) k.oeffentlich_id, k.halt_name, k.lat, k.lon, k.spitzname, k.figur, k.teile, k.sortiment
+    const r = await this.db.query<{ oeffentlich_id: string; halt_name: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[]; freund_id: string | null }>(
+      `SELECT DISTINCT ON (k.konto_id) k.oeffentlich_id, k.halt_name, k.lat, k.lon, k.spitzname, k.figur, k.teile, k.sortiment,
+              CASE WHEN $3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM freundschaft f WHERE (f.a = $3 AND f.b = k.konto_id) OR (f.b = $3 AND f.a = k.konto_id))
+                   THEN k.konto_id END AS freund_id
        FROM kiez_oeffentlich k JOIN unnest($1::float8[], $2::float8[]) AS h(lat, lon)
          ON abs(k.lat - h.lat) < 0.0036 AND abs(k.lon - h.lon) < 0.0058
        WHERE NOT k.gesperrt AND ($3::uuid IS NULL OR k.konto_id <> $3)
        ORDER BY k.konto_id, k.aktualisiert DESC LIMIT 20`,
       [halte.map((h) => h.lat), halte.map((h) => h.lon), kontoId]);
-    return r.rows.map((z) => ({ id: z.oeffentlich_id, haltName: z.halt_name, lat: z.lat, lon: z.lon, spitzname: z.spitzname, figur: z.figur, teile: z.teile, sortiment: z.sortiment }));
+    return r.rows.map((z) => ({ id: z.oeffentlich_id, haltName: z.halt_name, lat: z.lat, lon: z.lon, spitzname: z.spitzname, figur: z.figur, teile: z.teile, sortiment: z.sortiment, ...(z.freund_id ? { freundId: z.freund_id } : {}) }));
   }
 
   async kaufen(kaeufer: string, kiezId: string, produkt: string, menge = 1, besucher: { spitzname: string; figur: unknown } | null = null):

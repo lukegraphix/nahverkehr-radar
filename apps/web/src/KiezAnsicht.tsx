@@ -21,6 +21,7 @@ import { useKonto } from "./konto.ts";
 import { KiezBesucheBereich } from "./KiezBesuchAnsicht.tsx";
 import { kartenZeigen } from "./kartenfokus.ts";
 import { UiSymbol } from "./symbole.tsx";
+import { MehrListe } from "./MehrAnzeigen.tsx";
 
 /** Vorschau eines Teils: Ausschnitt auf das Teil selbst zuschneiden. */
 function Vorschau({ svg }: { svg: string }) {
@@ -225,10 +226,12 @@ function NaechsterKiezKarte({ eintraege }: { eintraege: KiezEintrag[] }) {
   );
 }
 
-function LadenListe({ waren, gekauft, funken, kiez, onMeldung }: { waren: Ware[]; gekauft: Record<string, unknown>; funken: number; kiez: KiezId; onMeldung: (t: string | null) => void }) {
+function LadenListe({ waren, gekauft, funken, kiez, onMeldung, grenze = 4 }: { waren: Ware[]; gekauft: Record<string, unknown>; funken: number; kiez: KiezId; onMeldung: (t: string | null) => void; grenze?: number }) {
+  // Offene Bauten zuerst (Reihenfolge bleibt), Fertiges danach – hinter „Mehr anzeigen“
+  const sortiert = [...waren.filter((w) => !gekauft[w.id]), ...waren.filter((w) => gekauft[w.id])];
   return (
-    <ul className="kiez-laden">
-      {waren.map((w) => {
+    <MehrListe className="kiez-laden" eintraege={sortiert} grenze={grenze}>
+      {(w) => {
         const hat = Boolean(gekauft[w.id]);
         const fehlt = (w.preis ?? 0) - funken;
         return (
@@ -241,8 +244,8 @@ function LadenListe({ waren, gekauft, funken, kiez, onMeldung }: { waren: Ware[]
                   {fehlt > 0 ? `noch ${fehlt} ✦` : `${w.art === "ausruestung" ? "Kaufen" : "Bauen"} · ${w.preis} ✦`}</button>}
           </li>
         );
-      })}
-    </ul>
+      }}
+    </MehrListe>
   );
 }
 

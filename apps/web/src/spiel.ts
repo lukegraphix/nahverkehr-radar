@@ -72,6 +72,8 @@ export interface Spielstand {
   kassen?: Partial<Record<KiezId, number>>;
   /** 0028: NPC-Besuche im Testmodus (für die Kiez-Szene) */
   npcBesuche?: { name: string; figur: unknown; produkt: string; um: number }[];
+  /** 0061: Gemeinsam gefahren (Schlüssel „Tag|Freund“ → Fahrt), gemeinsame Fahrten je Freund, erste Käufe in Freundes-Kiezen (Freund → Zeit) */
+  sozial?: { gemeinsam: Record<string, string>; mit: Record<string, number>; freundKieze: Record<string, number> };
   /** 0027: Tagesaufgaben (Dailys) */
   tag: { datum: string; zaehler: Partial<Record<TagesZaehler, number>>; erledigt: string[] };
 }
@@ -180,7 +182,17 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
       : structuredClone((a.funde?.tag ?? "") > (b.funde?.tag ?? "") ? a.funde : b.funde),
     letzteFahrt: Math.max(a.letzteFahrt ?? 0, b.letzteFahrt ?? 0) || null,
     statistik: (() => { const x = { ...STATISTIK_LEER, ...(a.statistik ?? {}) }, y = { ...STATISTIK_LEER, ...(b.statistik ?? {}) };
-      return { fahrten: Math.max(x.fahrten, y.fahrten), checkins: Math.max(x.checkins, y.checkins), wochenziele: Math.max(x.wochenziele, y.wochenziele), frueh: x.frueh || y.frueh, nacht: x.nacht || y.nacht }; })(),
+      return { fahrten: Math.max(x.fahrten, y.fahrten), checkins: Math.max(x.checkins, y.checkins), wochenziele: Math.max(x.wochenziele, y.wochenziele), frueh: x.frueh || y.frueh, nacht: x.nacht || y.nacht,
+        buddy: Math.max(x.buddy, y.buddy), partnerTage: Math.max(x.partnerTage, y.partnerTage) }; })(),
+    sozial: (() => {
+      const x = a.sozial, y = b.sozial;
+      if (!x && !y) return undefined;
+      // Gemeinsam: Vereinigung (gleiche Fahrt auf zwei Geräten zählt einmal); je Freund das Maximum; Freundes-Kieze: früheste Zeit
+      const gemeinsam = { ...(x?.gemeinsam ?? {}), ...(y?.gemeinsam ?? {}) };
+      const fk = { ...(x?.freundKieze ?? {}) };
+      for (const [k, v] of Object.entries(y?.freundKieze ?? {})) fk[k] = Math.min(fk[k] ?? v, v);
+      return { gemeinsam: Object.fromEntries(Object.entries(gemeinsam).sort(([p], [q]) => p.localeCompare(q)).slice(-60)), mit: max(x?.mit ?? {}, y?.mit ?? {}), freundKieze: fk };
+    })(),
     ausgaben: { ...(a.ausgaben ?? {}), ...(b.ausgaben ?? {}) },
     sammelbuch: frueher(a.sammelbuch ?? {}, b.sammelbuch ?? {}),
     andenken: frueher(a.andenken ?? {}, b.andenken ?? {}),
@@ -226,6 +238,14 @@ export type Ereignis =
   | { art: "kiezkauf"; kaufId: string; produkt: string; preis: number; menge?: number; herkunft: RucksackWare["herkunft"] }
   /** Ware aus dem Rucksack genießen: +5 % Kiez-Einnahmen für 24 h (höchstens 2 gleichzeitig) */
   | { art: "geniessen"; produkt: string }
+  /** 0061: Mit einem Freund dieselbe Fahrt mit GPS-Einstieg (vom Server abgeglichen) */
+  | { art: "gemeinsam"; fahrtId: string; freund: string; spitzname: string; partner: boolean }
+  /** 0061: Erster Kauf im Kiez eines Freundes (einmal je Freund) */
+  | { art: "freundkiez"; freund: string; spitzname: string }
+  /** 0061: Funken-Geschenk der Verwaltung (vom Server einmalig eingelöst) */
+  | { art: "geschenk"; id: string; anzahl: number; grund: string | null }
+  /** 0061: Partnerschaft besteht seit … Tagen (aus der Freundesliste; nur für die Auszeichnung) */
+  | { art: "partnertage"; tage: number }
   /** Einnahmen aus Besuchen abgeholt (Server-Kassenbuch); verkaufte Handelsware verlässt den Rucksack */
   | { art: "verkaeufe"; summe: number; anzahl: number; verkauft: Record<string, number> };
 
@@ -339,6 +359,16 @@ function ereignisKern(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal
     s.geaendert = jetzt.getTime();
     return { stand: s, gewinne };
   }
+  if (e.art === "gemeinsam" || e.art === "freundkiez" || e.art === "geschenk" || e.art === "partnertage") {
+    const r = sozialEreignis(s, e, jetzt, gib, (plus, grund) => { gewinne.push({ plus, grund }); });
+    if (!r) return { stand: alt, gewinne: [] };
+    s.auszeichnungen ??= {};
+    for (const m of neueAuszeichnungen(s)) { s.auszeichnungen[m.id] = jetzt.getTime(); gewinne.push({ plus: 0, grund: `🏅 Auszeichnung „${m.name}“ – ${m.text}` }); }
+    s.funken = kontostand(s);
+    s.verlauf = [...s.verlauf, ...gewinne.filter((g) => g.plus).map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
+    s.geaendert = jetzt.getTime();
+    return { stand: s, gewinne };
+  }
   if (e.art === "test") {
     gib(e.plus, "Testmodus: Funken gutgeschrieben");
     s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
@@ -406,6 +436,46 @@ function ereignisKern(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal
   s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
   s.geaendert = jetzt.getTime();
   return { stand: s, gewinne };
+}
+
+/** Belohnungen für Freundschaften (0061). */
+export const SOZIAL = { gemeinsam: 10, gemeinsamJeTag: 2, freundKiez: 5 } as const;
+type SozialEreignis = Extract<Ereignis, { art: "gemeinsam" | "freundkiez" | "geschenk" | "partnertage" }>;
+/** Wendet ein Freundschafts-Ereignis an; false = nichts geändert (schon belohnt, Grenze erreicht). */
+function sozialEreignis(s: Spielstand, e: SozialEreignis, jetzt: Date, gib: (plus: number, grund: string) => void, melde: (plus: number, grund: string) => void): boolean {
+  const so = s.sozial ?? { gemeinsam: {}, mit: {}, freundKieze: {} };
+  s.statistik = { ...STATISTIK_LEER, ...(s.statistik ?? {}) };
+  if (e.art === "geschenk") {
+    // Eigener Schlüssel im Verdienstbuch: dasselbe Geschenk zählt auch über mehrere Geräte nur einmal
+    const k = `geschenk:${e.id}`;
+    if (s.verdient[k] || e.anzahl <= 0) return false;
+    s.verdient[k] = e.anzahl;
+    melde(e.anzahl, `🎁 Geschenk der Verwaltung${e.grund ? `: ${e.grund}` : ""}`);
+    return true;
+  }
+  if (e.art === "partnertage") {
+    if (e.tage <= s.statistik.partnerTage) return false;
+    s.statistik.partnerTage = e.tage;
+    return true;
+  }
+  if (e.art === "freundkiez") {
+    if (so.freundKieze[e.freund]) return false;
+    so.freundKieze = { ...so.freundKieze, [e.freund]: jetzt.getTime() };
+    s.sozial = so;
+    gib(SOZIAL.freundKiez, `Erster Besuch im Kiez von ${e.spitzname}`);
+    return true;
+  }
+  // gemeinsam: je Freund einmal am Tag, höchstens 2 am Tag
+  const heute = tagKey(jetzt);
+  const key = `${heute}|${e.freund}`;
+  if (so.gemeinsam[key]) return false;
+  const heuteSchon = Object.keys(so.gemeinsam).filter((k) => k.startsWith(`${heute}|`)).length;
+  so.gemeinsam = Object.fromEntries([...Object.entries(so.gemeinsam), [key, e.fahrtId]].sort(([p], [q]) => String(p).localeCompare(String(q))).slice(-60));
+  so.mit = { ...so.mit, [e.freund]: (so.mit[e.freund] ?? 0) + 1 };
+  s.sozial = so;
+  s.statistik.buddy = Math.max(s.statistik.buddy, so.mit[e.freund]!);
+  if (heuteSchon < SOZIAL.gemeinsamJeTag) gib(SOZIAL.gemeinsam, `${e.partner ? "💞" : "🤝"} Gemeinsam gefahren mit ${e.spitzname}`);
+  return true;
 }
 
 // ---------- Gerätespeicher ----------

@@ -15,6 +15,8 @@ import { kartenZeigen } from "./kartenfokus.ts";
 import { uhrzeit } from "./format.ts";
 import { useKonto } from "./konto.ts";
 import { UiSymbol } from "./symbole.tsx";
+import { MehrListe } from "./MehrAnzeigen.tsx";
+import { SOZIAL } from "./spiel.ts";
 
 const FREIGABEN: { id: Freigabe; name: string }[] = [
   { id: "aus", name: "Nicht teilen" }, { id: "1h", name: "1 Stunde" }, { id: "3h", name: "3 Stunden" }, { id: "heute", name: "Bis heute Abend" }, { id: "dauerhaft", name: "Bis ich es beende" },
@@ -116,8 +118,8 @@ export function FreundeAnsicht({ onZurueck, onFigur }: { onZurueck: () => void; 
       <h3 className="pr-titel">Deine Freunde{fr.freunde.length ? ` (${fr.freunde.length})` : ""}</h3>
       {!fr.geladen && <p className="klein">Lädt …</p>}
       {fr.geladen && !fr.freunde.length && <p className="leer">Noch keine Freunde. Tausche Codes aus, wenn ihr euch seht oder schreibt.</p>}
-      <ul className="fr-liste">
-        {fr.freunde.map((f: FreundEintrag) => (
+      <MehrListe className="fr-liste" eintraege={fr.freunde} grenze={6}>
+        {(f: FreundEintrag) => (
           <li key={f.id} className={`fr-karte${f.beziehung === "partner" ? " partner" : ""}`}>
             <FreundKopf figur={f.figur} />
             <span className="fr-text">
@@ -146,8 +148,9 @@ export function FreundeAnsicht({ onZurueck, onFigur }: { onZurueck: () => void; 
                 : <button className="knopf warn" onClick={() => setFrage(f.id)}>Entfernen</button>}
             </span>
           </li>
-        ))}
-      </ul>
+        )}
+      </MehrListe>
+      {fr.freunde.length > 0 && <p className="klein">🤝 Fahrt ihr dieselbe Fahrt (Einstieg per GPS erkannt), bekommt ihr beide {SOZIAL.gemeinsam} ✦ – je Freund einmal am Tag, höchstens {SOZIAL.gemeinsamJeTag}× am Tag. Der erste Einkauf im Kiez eines Freundes bringt einmalig {SOZIAL.freundKiez} ✦. Nach 10 gemeinsamen Fahrten gibt es den Reisebuddy-Hut, nach 30 Tagen als Partner den Herzballon.</p>}
       <p className="klein einst-hinweis">Datenschutz: Freunde sehen nur Spitzname und Figur. Dein Standort ist nur sichtbar, wenn ihr <strong>beide</strong> teilt; gespeichert wird nur die letzte Position (höchstens 15 Minuten, kein Verlauf) und nur, solange die App offen ist. Jeder kann das Teilen oder die Freundschaft jederzeit allein beenden. Kommentare zu deinen Meldungen sehen nur deine Freunde und die Moderation.</p>
     </section>
   );

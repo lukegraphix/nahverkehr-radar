@@ -83,6 +83,9 @@ export const HUETE: Hut[] = [
     svg: `<path d="M13 12 Q13 2 24 1.5 Q33 1 40 8 Q41 13 38 16 Q37 9 34 7 Q35 9 35 12 Z" fill="#3b82f6" ${K}/><circle cx="38" cy="17" r="2.6" fill="#fde047" ${K}/><path d="M20 6 l.8 1.6 l1.6 .3 l-1.2 1.1 l.3 1.7 l-1.5 -.8 l-1.5 .8 l.3 -1.7 l-1.2 -1.1 l1.6 -.3 Z" fill="#fde047"/><rect x="12" y="10.5" width="24" height="3.5" rx="1.7" fill="#fff" ${K}/>` },
   { id: "hut.nachteule", name: "Nachteulen-Mütze", seltenheit: "selten", preis: null, meilenstein: "nacht",
     svg: `<path d="M12.6 14 Q13 3 24 3 Q35 3 35.4 14 Z" fill="#312e81" ${K}/><path d="M15 6 L14 0 L18.5 4 Z M33 6 L34 0 L29.5 4 Z" fill="#312e81" ${K}/><g class="hv"><circle cx="20.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="27.5" cy="8" r="2.4" fill="#fde047" ${K}/><circle cx="20.5" cy="8" r=".9" fill="#1f2937"/><circle cx="27.5" cy="8" r=".9" fill="#1f2937"/><path d="M23 10.5 l1 1.5 l1 -1.5 Z" fill="#f97316"/></g>` },
+  // 0061: Reisebuddys – Fischerhut mit zwei Anstecknadeln (Bahn + Herz-Händedruck)
+  { id: "hut.reisebuddy", name: "Reisebuddy-Hut", seltenheit: "episch", preis: null, meilenstein: "reisebuddys",
+    svg: `<path d="M16 9.5 Q16.5 0 24 0 Q31.5 0 32 9.5 Z" fill="#0d9488" ${K}/><path d="M11 11.5 Q24 6 37 11.5 Q24 14.5 11 11.5 Z" fill="#0f766e" ${K}/><rect x="16.2" y="6" width="15.6" height="2.4" fill="#fbbf24"/><circle cx="20" cy="3.6" r="1.9" fill="#f8fafc" ${K}/><path d="M18.9 3.6 h2.2 M20 2.5 v2.2" stroke="#0369a1" stroke-width=".8"/><circle cx="27.6" cy="3.4" r="1.9" fill="#fef2f2" ${K}/><path d="M27.6 4.6 l-1.1 -1.1 a.6 .6 0 0 1 1.1 -.7 a.6 .6 0 0 1 1.1 .7 Z" fill="#e11d48"/>` },
 ];
 
 // ---- Umhänge (hinter dem Körper, Schultern bei y 31) ----
@@ -144,6 +147,9 @@ export const BEGLEITER: Hut[] = [
       <path class="f-funkeln" d="M38 46 l.5 1 l1 .5 l-1 .5 l-.5 1 l-.5 -1 l-1 -.5 l1 -.5 Z" fill="#fde047"/><path class="f-funkeln" style="animation-delay:.8s" d="M54 42 l.4 .8 l.8 .4 l-.8 .4 l-.4 .8 l-.4 -.8 l-.8 -.4 l.8 -.4 Z" fill="#fde047"/>
       </g>`;
     })() },
+  // 0061: Partner – Herzballon (30 Tage verbunden)
+  { id: "begleiter.herzballon", name: "Herzballon", seltenheit: "episch", preis: null, meilenstein: "partner30",
+    svg: `<path d="M40 58 Q42.5 48 41.5 40.5" stroke="#6b7280" stroke-width=".7" fill="none"/><g class="f-ballon"><path d="M41.5 40.5 C35 35.5 34.5 29 38.4 27.8 C40.2 27.3 41.2 28.6 41.5 29.6 C41.8 28.6 42.8 27.3 44.6 27.8 C48.5 29 48 35.5 41.5 40.5 Z" fill="#f43f5e" ${K}/><path d="M38.2 30.4 Q38.8 29 40 29.2" stroke="#fff" stroke-width=".9" fill="none" stroke-linecap="round" opacity=".8"/><path d="M40.8 40.6 l.7 1.2 l.7 -1.2 Z" fill="#be123c"/></g>` },
 ];
 export const AUSSTATTUNG: Record<AusstattungsArt, Hut[]> = { hut: HUETE, umhang: UMHAENGE, begleiter: BEGLEITER };
 export const HUT_NACH_ID = new Map(HUETE.map((h) => [h.id, h]));
@@ -151,8 +157,9 @@ export const UMHANG_NACH_ID = new Map(UMHAENGE.map((h) => [h.id, h]));
 export const BEGLEITER_NACH_ID = new Map(BEGLEITER.map((h) => [h.id, h]));
 
 // ---------- Meilensteine (Auszeichnungen) ----------
-export interface Statistik { fahrten: number; checkins: number; wochenziele: number; frueh: boolean; nacht: boolean }
-export const STATISTIK_LEER: Statistik = { fahrten: 0, checkins: 0, wochenziele: 0, frueh: false, nacht: false };
+/** buddy: meiste gemeinsame Fahrten mit einem Freund; partnerTage: längste Partnerschaft in Tagen (0061) */
+export interface Statistik { fahrten: number; checkins: number; wochenziele: number; frueh: boolean; nacht: boolean; buddy: number; partnerTage: number }
+export const STATISTIK_LEER: Statistik = { fahrten: 0, checkins: 0, wochenziele: 0, frueh: false, nacht: false, buddy: 0, partnerTage: 0 };
 export interface Meilenstein { id: string; name: string; text: string; ziel: number; wert: (s: { statistik: Statistik; linien: number; halte: number; serie: number; sammelbuch: number; regionen: Set<string> }) => number }
 /** Küsten/Alpen aus den Koordinaten gesammelter Stationen (Stempel „Name@lat,lon“). */
 export function regionenAusHalten(keys: string[]): Set<string> {
@@ -182,4 +189,7 @@ export const MEILENSTEINE: Meilenstein[] = [
   { id: "ostsee", name: "Ostsee-Fan", text: "Begleitete Fahrt an der Ostseeküste – Ortschaft „An der Ostsee“", ziel: 1, wert: (s) => (s.regionen.has("ostsee") ? 1 : 0) },
   { id: "nordsee", name: "Nordsee-Fan", text: "Begleitete Fahrt an der Nordseeküste – Ortschaft „An der Nordsee“", ziel: 1, wert: (s) => (s.regionen.has("nordsee") ? 1 : 0) },
   { id: "nacht", name: "Nachteule", text: "Eine begleitete Fahrt zwischen 0 und 4 Uhr", ziel: 1, wert: (s) => (s.statistik.nacht ? 1 : 0) },
+  // 0061: Freundschaft und Partnerschaft (ohne Funken, nur Auszeichnung)
+  { id: "reisebuddys", name: "Reisebuddys", text: "10 gemeinsame Fahrten mit einem Freund", ziel: 10, wert: (s) => s.statistik.buddy },
+  { id: "partner30", name: "Ein Herz und eine Linie", text: "30 Tage als Partner verbunden", ziel: 30, wert: (s) => s.statistik.partnerTage },
 ];
