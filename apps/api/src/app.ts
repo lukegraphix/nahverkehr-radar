@@ -378,6 +378,24 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     }
   });
 
+  // Stadt eines Halts (0060): nur grob gerundete Lage (~1 km), keine Protokollierung, 1 Tag zwischengespeichert
+  const StadtQuery = z.object({ lat: z.coerce.number().min(47).max(55.5), lon: z.coerce.number().min(5.5).max(15.5) });
+  const stadtCache = new Map<string, string | null>();
+  app.get("/api/stadt", { logLevel: "silent" }, async (req, reply) => {
+    const p = StadtQuery.safeParse(req.query);
+    if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
+    const lat = Math.round(p.data.lat * 100) / 100, lon = Math.round(p.data.lon * 100) / 100;
+    const k = `${lat},${lon}`;
+    try {
+      if (!stadtCache.has(k)) { if (stadtCache.size > 20_000) stadtCache.clear(); stadtCache.set(k, await d.motis.stadt(p.data.lat, p.data.lon)); }
+      reply.header("cache-control", "private, max-age=86400");
+      return { stadt: stadtCache.get(k) ?? null };
+    } catch (e) {
+      if (e instanceof RouterFehler) return reply.code(503).send(fehler("quelle_ausgefallen", "Stadt derzeit nicht bestimmbar"));
+      throw e;
+    }
+  });
+
   // Start und Ziel nur im Body (MODELL.md), nie im Log.
   app.post("/api/reisen/suche", async (req, reply) => {
     const p = ReiseBody.safeParse(req.body);

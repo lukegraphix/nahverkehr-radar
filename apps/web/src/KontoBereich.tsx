@@ -2,6 +2,7 @@
  * Konto (Paket 5): Anmeldung per E-Mail-Link, Einladung, Abmelden, Konto löschen,
  * Einladungen erstellen und Moderation (nur Moderator/Admin). Auch als Startseite im Einladungsmodus.
  */
+import { aktiverKiezStand } from "./kiezBesuch.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { abmelden, antworten, ApiFehler, codeEinloesen, kontoFahrtenEntfernen, kontoSpielEntfernen, einladungErstellen, kontoLoeschen, linkAnfordern, moderationListe, moderieren, kiezModerationListe, kiezModerieren, type KiezModeration, type ModerationsEintrag } from "./api.ts";
 import { einladungMerken, einladungsCode, kontoAktualisieren, useKonto } from "./konto.ts";
@@ -138,7 +139,7 @@ function AdminTest() {
           <div className="einst-wert admin-knoepfe">
             <button className="knopf" onClick={() => {
               const namen = ["Pendlerin Paula", "Nachtbus-Nick", "Tram-Toni", "S-Bahn-Sam", "Opa Otto", "Radlerin Rike"];
-              const s = spielstand();
+              const s = aktiverKiezStand();
               const so = sortiment(Math.max(1, standStufe(s.gekauft)), { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: null });
               const p = so[Math.floor(Math.random() * so.length)]!;
               testNpcBesuch(namen[Math.floor(Math.random() * namen.length)]!, zufallsAussehen(), p.id, p.preis);

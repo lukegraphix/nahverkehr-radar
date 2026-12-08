@@ -5,6 +5,7 @@
  * - „Alles gut?“ nur in der Fahrt, auf Kurs; „Pünktlich“ = „Verspätet“ = gleich viele Funken (kein Anreiz zum Übertreiben)
  * - jede Belohnung höchstens einmal je Fahrt/Abschnitt
  */
+import { platzSchluessel, type KiezId, type KiezInfo } from "./kieze.ts";
 import { useSyncExternalStore } from "react";
 import type { Verkehrsmittel } from "@radar/contracts";
 import { spielSchluessel, testmodusAktiv } from "./testmodus.ts";
@@ -62,8 +63,13 @@ export interface Spielstand {
   platziert?: Record<string, string>;
   /** 0032: Käufe in Bahnhofs-Kiezen (je Tag begrenzt) */
   npcKaeufe?: { tag: string; je: Record<string, number> };
-  /** 0030: gewählte Ortschaft des Kiez (Stadt, Land, Berge, Ostsee, Nordsee) */
+  /** 0030: gewählte Ortschaft des Kiez (Stadt, Land, Berge, Ostsee, Nordsee) – für Kiez 1 */
   ort?: string;
+  /** 0060: weitere Kieze (Stadt, bei Urlaubskiezen fester Halt), gezeigter Kiez, Ortschaft und Kasse je Kiez (Kiez 1: ort/kasse) */
+  kieze?: Partial<Record<KiezId, KiezInfo>>;
+  kiezAktiv?: KiezId;
+  kiezOrte?: Partial<Record<KiezId, string>>;
+  kassen?: Partial<Record<KiezId, number>>;
   /** 0028: NPC-Besuche im Testmodus (für die Kiez-Szene) */
   npcBesuche?: { name: string; figur: unknown; produkt: string; um: number }[];
   /** 0027: Tagesaufgaben (Dailys) */
@@ -185,6 +191,20 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
     rucksack: a.geaendert >= b.geaendert ? structuredClone(a.rucksack ?? {}) : structuredClone(b.rucksack ?? {}),
     platziert: a.geaendert >= b.geaendert ? { ...(a.platziert ?? {}) } : { ...(b.platziert ?? {}) },
     ort: a.geaendert >= b.geaendert ? a.ort : b.ort,
+    kieze: (() => {
+      const r: Partial<Record<KiezId, KiezInfo>> = { ...(a.kieze ?? {}) };
+      for (const [k, v] of Object.entries(b.kieze ?? {}) as [KiezId, KiezInfo][]) {
+        const x = r[k];
+        if (!x) { r[k] = v; continue; }
+        const frueh = v.angelegt < x.angelegt ? v : x, spaet = frueh === v ? x : v;
+        r[k] = { ...frueh, verkehr: (spaet.verkehr?.um ?? 0) > (frueh.verkehr?.um ?? 0) ? spaet.verkehr : frueh.verkehr,
+          umgebung: (spaet.umgebung?.um ?? 0) > (frueh.umgebung?.um ?? 0) ? spaet.umgebung : frueh.umgebung };
+      }
+      return r;
+    })(),
+    kiezAktiv: a.geaendert >= b.geaendert ? a.kiezAktiv : b.kiezAktiv,
+    kiezOrte: a.geaendert >= b.geaendert ? { ...(a.kiezOrte ?? {}) } : { ...(b.kiezOrte ?? {}) },
+    kassen: max((a.kassen ?? {}) as Record<string, number>, (b.kassen ?? {}) as Record<string, number>) as Spielstand["kassen"],
     handel: a.geaendert >= b.geaendert ? [...(a.handel ?? [])] : [...(b.handel ?? [])],
     auszeichnungen: (() => { const r = { ...(a.auszeichnungen ?? {}) }; for (const [k, v] of Object.entries(b.auszeichnungen ?? {})) r[k] = Math.min(r[k] ?? v, v); return r; })(),
   };
@@ -197,7 +217,7 @@ export type Ereignis =
   | { art: "ausstieg"; halt: { key: string; name: string }; farbe: string }
   | { art: "checkin"; fahrtId: string }
   /** Kasse des Kiez leeren (Betrag aus wirtschaft.kasse) */
-  | { art: "einkommen"; betrag: number; neuSeit: number }
+  | { art: "einkommen"; betrag: number; neuSeit: number; kiez?: KiezId }
   /** Funkenfund der Antenne an einem festen Fundort des Tages */
   | { art: "fund"; key: string; tag: string; plus: number; max: number }
   /** Nur Admin-Testmodus (eigener Spielstand): Funken zum Testen */
@@ -326,8 +346,10 @@ function ereignisKern(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal
     return { stand: s, gewinne };
   }
   if (e.art === "einkommen") {
-    if (e.betrag <= 0 || e.neuSeit <= s.kasse.seit) return { stand: alt, gewinne: [] };
-    s.kasse = { seit: e.neuSeit };
+    const k = e.kiez ?? "k1";
+    const seit = k === "k1" ? s.kasse.seit : s.kassen?.[k] ?? 0;
+    if (e.betrag <= 0 || e.neuSeit <= seit) return { stand: alt, gewinne: [] };
+    if (k === "k1") s.kasse = { seit: e.neuSeit }; else s.kassen = { ...(s.kassen ?? {}), [k]: e.neuSeit };
     gib(e.betrag, "Einnahmen aus deinem Kiez");
     s.verlauf = [...s.verlauf, ...gewinne.map((g) => ({ um: jetzt.getTime(), ...g }))].slice(-50);
     s.geaendert = jetzt.getTime();
@@ -441,10 +463,21 @@ export function npcKaufZaehlen(kiezId: string, jeKiez: number, jeTag: number): s
   ablegen({ ...stand, npcKaeufe: { tag, je: { ...k.je, [kiezId]: (k.je[kiezId] ?? 0) + 1 } } }, true);
   return null;
 }
-/** Ortschaft wählen (nur freigeschaltete). */
-export function ortWaehlen(ort: string) { ablegen({ ...stand, ort, geaendert: Date.now() }, true); }
-/** Gebäude auf einen Platz stellen (Kiez-Inventar). */
-export function platzieren(platz: string, ware: string) { ablegen({ ...stand, platziert: { ...(stand.platziert ?? {}), [platz]: ware }, geaendert: Date.now() }, true); }
+/** Ortschaft wählen (nur freigeschaltete), je Kiez. */
+export function ortWaehlen(ort: string, kiez: KiezId = "k1") {
+  ablegen(kiez === "k1" ? { ...stand, ort, geaendert: Date.now() } : { ...stand, kiezOrte: { ...(stand.kiezOrte ?? {}), [kiez]: ort }, geaendert: Date.now() }, true);
+}
+/** Gebäude auf einen Platz stellen (Kiez-Inventar), je Kiez. */
+export function platzieren(platz: string, ware: string, kiez: KiezId = "k1") { ablegen({ ...stand, platziert: { ...(stand.platziert ?? {}), [platzSchluessel(kiez, platz)]: ware }, geaendert: Date.now() }, true); }
+/** Gezeigten Kiez wählen (0060). */
+export function kiezAktivSetzen(kiez: KiezId) { if (stand.kiezAktiv !== kiez) ablegen({ ...stand, kiezAktiv: kiez, geaendert: Date.now() }, true); }
+/** Kiez-Angaben setzen: Gründen (neuer Eintrag) oder Stadt/Verkehr/Umgebung ergänzen. Kasse eines neuen Kiezes startet jetzt. */
+export function kiezInfoSetzen(kiez: KiezId, info: Partial<KiezInfo> & { stadt?: string }) {
+  const alt = stand.kieze?.[kiez];
+  const neu = { angelegt: alt?.angelegt ?? Date.now(), stadt: info.stadt ?? alt?.stadt ?? "", ...alt, ...info } as KiezInfo;
+  const kassen = !alt && kiez !== "k1" ? { ...(stand.kassen ?? {}), [kiez]: Date.now() } : stand.kassen;
+  ablegen({ ...stand, kieze: { ...(stand.kieze ?? {}), [kiez]: neu }, kassen, geaendert: Date.now() }, true);
+}
 /** Nur Admin-Testmodus: Rucksack mit Waren aus verschiedenen Städten füllen. */
 export function testRucksackFuellen(waren: { id: string; anzahl: number; herkunft: RucksackWare["herkunft"] }[]) {
   if (!testmodusAktiv()) return;

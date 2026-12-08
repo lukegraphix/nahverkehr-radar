@@ -8,7 +8,8 @@
 import { useSyncExternalStore } from "react";
 import { kiezSchliessen, kiezVeroeffentlichen, type OeffentlicherKiez, type SortimentEintrag } from "./api.ts";
 import { aussehen, aussehenAbonnieren } from "./figur.ts";
-import { aktiverHeimat, heimatAbonnieren, heimatListe, heimatStand } from "./heimat.ts";
+import { heimatAbonnieren, heimatListe, heimatStand } from "./heimat.ts";
+import { aktiverKiez, kiezSicht } from "./kieze.ts";
 import { KIEZ, platzWahl, sichtbar, standStufe } from "./kiez.ts";
 import { frischerRucksack, spielAbonnieren, spielstand, type Spielstand } from "./spiel.ts";
 import { abstandM, friseurFrisur, PRODUKTE, saisonsAm, sortiment, spezialitaet, type Produkt } from "./wirtschaft.ts";
@@ -31,8 +32,15 @@ export const useKiezOffen = () => useSyncExternalStore((h) => { hoerer.add(h); r
 const setzen = (o: boolean, f: string | null) => { offen = o; fehler = f; schnappschuss = { offen, fehler }; try { localStorage.setItem(OFFEN_KEY, o ? "1" : "0"); } catch { /* privat */ } melden(); };
 
 /** Heimathalt für den Kiez: erster fester, sonst zweiter, sonst Unterwegs-Heimat. */
+/** Halt des gerade gezeigten Kiezes (0060: Kiez 1/2 am Heimathalt, Urlaubskiez am festen Halt). */
 export function kiezHeimat() {
-  return aktiverHeimat(heimatStand())?.halt ?? null;
+  return aktiverKiez(spielstand(), heimatStand())?.halt ?? null;
+}
+/** Spielstand aus Sicht des gerade gezeigten Kiezes (Gekauftes, Plätze, Ortschaft dieses Kiezes). */
+export function aktiverKiezStand(s: Spielstand = spielstand()): Spielstand {
+  const k = aktiverKiez(s, heimatStand())?.id ?? "k1";
+  const v = kiezSicht(s, k);
+  return { ...s, gekauft: v.gekauft, platziert: v.platziert, ort: v.ort };
 }
 
 /** Handelsware, die gerade angeboten werden darf (im Rucksack, frisch, weit genug her). */
@@ -63,7 +71,7 @@ function paket(): Omit<OeffentlicherKiez, "id"> | string {
   if (!h) return "Wähle zuerst einen Heimathalt.";
   const a = aussehen();
   if (!a.spitzname) return "Gib zuerst unter „Figur gestalten“ einen Spitznamen ein.";
-  const s = spielstand();
+  const s = aktiverKiezStand();
   if (standStufe(s.gekauft) < 1) return "Zum Öffnen brauchst du einen Verkaufsstand – sonst gibt es für Besucher nichts zu kaufen.";
   const teile = [...KIEZ.filter((w) => sichtbar(w, s.gekauft, s.platziert ?? {})).map((w) => w.id), ...(s.ort && s.ort !== "stadt" ? [`kiez.ort.${s.ort}`] : [])];
   const { spitzname: _s, ...figur } = a;

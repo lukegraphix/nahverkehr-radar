@@ -8,7 +8,7 @@ import { ApiFehler, kiezIch, kiezKaufen, kiezMelden, type OeffentlicherKiez } fr
 import { aussehen as aussehenJetzt, bereinigen, figurSvg } from "./figur.ts";
 import { kiezSzene, KIEZ, ORTSCHAFTEN, standStufe } from "./kiez.ts";
 import { aktiveStaerkungen, frischerRucksack, haltbarkeit, handelSetzen, npcKaufZaehlen, spielEreignis, useSpiel } from "./spiel.ts";
-import { EIGENER_UMKREIS_KM, HANDEL, istNpcKiez, NPC_GRENZEN, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
+import { EIGENER_UMKREIS_KM, HANDEL, istNpcKiez, NPC_GRENZEN, istTestKiez, testKiezeErzeugen, TEST_ORTE, vorbeigefahren, handelErlaubt, handelsPreis, kiezHeimat, aktiverKiezStand, kiezOeffnen, kiezZumachen, PRODUKT_NACH_ID, useBesuchbar, useKiezOffen } from "./kiezBesuch.ts";
 import { abstandM, dauerhaft, GENIESSEN, KISTE, SAMMELBUCH_BONUS, saisonsAm, sammelbar, type Warenart } from "./wirtschaft.ts";
 import { heimatListe, heimatStand } from "./heimat.ts";
 
@@ -31,7 +31,7 @@ export function KiezBesuchDialog({ kiez, onZu }: { kiez: OeffentlicherKiez; onZu
   const szene = kiezSzene(teile, { saisons: saisonsAm(new Date()), ortsMerkmale: [], heimat: { name: kiez.haltName, lat: kiez.lat, lon: kiez.lon } }, std >= 18 || std < 7,
     { symbole: produkte.filter((p) => !p.handel && !dauerhaft(PRODUKT_NACH_ID.get(p.id)!)).map((p) => PRODUKT_NACH_ID.get(p.id)!.symbol), platziert: platziertBesuch,
       ort: (ORTSCHAFTEN.find((o) => kiez.teile.includes(`kiez.ort.${o.id}`))?.id ?? "stadt") });
-  const markthalle = standStufe(sp.gekauft) >= 3;
+  const markthalle = standStufe(aktiverKiezStand(sp).gekauft) >= 3;
   async function kaufen(id: string, preis: number, menge: 1 | 5 = 1) {
     setLaeuft(true); setMeldung(null);
     try {
@@ -108,7 +108,7 @@ export function KiezBesucheBereich() {
   const heimat = kiezHeimat();
   const rucksack = Object.entries(frischerRucksack(sp.rucksack)).filter(([id]) => PRODUKT_NACH_ID.has(id));
   const erlaubt = new Set(handelErlaubt(sp, heimat));
-  const markthalle = standStufe(sp.gekauft) >= 3;
+  const markthalle = standStufe(aktiverKiezStand(sp).gekauft) >= 3;
   const staerkungen = aktiveStaerkungen(sp).length;
   return (
     <>

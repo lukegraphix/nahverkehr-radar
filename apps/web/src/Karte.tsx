@@ -12,7 +12,9 @@ import { istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ALLE_FAHRZEUGTYPEN, fahrzeugSvg, fahrzeugTyp, ueberwegSvg } from "./fahrzeugbilder.ts";
 import { bereinigen, figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
-import { heimatListe, kiezAmHeimatOeffnen, useHeimat } from "./heimat.ts";
+import { heimatAktivSetzen, useHeimat } from "./heimat.ts";
+import { kiezListe } from "./kieze.ts";
+import { kiezAktivSetzen, useSpiel } from "./spiel.ts";
 
 /** Gebiet des Deutschland-Fahrplans (wie die API-Prüfung); die Karte lässt etwas Rand zum Umsehen. */
 export const DE_GEBIET = { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 };
@@ -454,18 +456,21 @@ export function Karte(p: Props) {
 
   // Heimathalte (0023): kleines Haus (lokal gezeichnet, mit Konto-Sicherung auf allen Geräten, 0043); Tipp zeigt den Namen
   const heimat = useHeimat();
+  const spielKieze = useSpiel();
+  const kiezSchluessel = JSON.stringify(spielKieze.kieze ?? {});
   const heimatMarker = useRef<Marker[]>([]);
   useEffect(() => {
     const setzen = () => {
       const m = karte.current; if (!m) return;
       heimatMarker.current.forEach((x) => x.remove());
-      heimatMarker.current = heimatListe(heimat).map(({ platz, halt }) => {
+      // 0060: nur vorhandene Kieze (Kiez 1, gegründete weitere, Urlaubskieze auch nach Ablauf des Urlaubshalts)
+      heimatMarker.current = kiezListe(spielKieze, heimat).map(({ id, platz, halt, urlaub, name }) => {
         const el = document.createElement("button");
         el.className = "heimat-marker";
-        el.innerHTML = `<span class="hm-symbol">${platz === "temp" ? "🧳" : "🏠"}</span><span class="hm-text">Mein Kiez</span>`;
-        el.setAttribute("aria-label", `Kiez am Heimathalt ${halt.name} öffnen`);
-        el.title = `Mein Kiez · ${halt.name}`;
-        el.addEventListener("click", (ev) => { ev.stopPropagation(); kiezAmHeimatOeffnen(platz); });
+        el.innerHTML = `<span class="hm-symbol">${urlaub ? "🧳" : "🏠"}</span><span class="hm-text">Mein Kiez</span>`;
+        el.setAttribute("aria-label", `Kiez ${name} öffnen`);
+        el.title = `Mein Kiez ${name} · ${halt.name}`;
+        el.addEventListener("click", (ev) => { ev.stopPropagation(); kiezAktivSetzen(id); if (platz) heimatAktivSetzen(platz); window.dispatchEvent(new CustomEvent("radar:kiez-oeffnen")); });
         // oben rechts neben das Stationssymbol, damit es nicht verdeckt wird
         // Als Fähnchen über der Station: klar getrennt vom Stationssymbol (Tipp auf Station = Abfahrten, auf Fähnchen = Kiez)
         return new Marker({ element: el, anchor: "bottom", offset: HEIMAT_VERSATZ }).setLngLat([halt.lon, halt.lat]).addTo(m);
@@ -473,7 +478,7 @@ export function Karte(p: Props) {
       figurenAbgleichen();
     };
     wennBereit(setzen);
-  }, [heimat]);
+  }, [heimat, kiezSchluessel]);
   useEffect(() => () => { heimatMarker.current.forEach((x) => x.remove()); }, []);
 
   // Halte und Steige

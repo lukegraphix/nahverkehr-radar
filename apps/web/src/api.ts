@@ -218,3 +218,4 @@ export interface BetriebAntwort {
 export const betriebLaden = (stunden = 24) => hole<BetriebAntwort>(`/api/admin/betrieb?stunden=${stunden}`);
 export const betriebZugangSetzen = (z: { nurMitAnmeldung: boolean; registrierungFrei: boolean }) => post<{ zugang: BetriebZugang }>("/api/admin/zugang", z, "PUT");
 export const betriebBerichtSenden = () => post<{ gesendet: number }>("/api/admin/bericht", {});
+export const stadtVon = (lat: number, lon: number, signal?: AbortSignal) => hole<{ stadt: string | null }>(`/api/stadt?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, signal);

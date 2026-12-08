@@ -117,6 +117,16 @@ export class Motis {
     return this.hole("/api/v1/geocode", params);
   }
 
+  /** Stadt/Gemeinde eines Punkts (Rückwärtssuche, Standardgebiet = Gemeinde), z. B. für „Kiez in einer anderen Stadt“ (0060). */
+  async stadt(lat: number, lon: number): Promise<string | null> {
+    const r = await this.hole<import("./reise.ts").MotisGeo[]>("/api/v1/reverse-geocode", { place: `${lat},${lon}` });
+    for (const g of r ?? []) {
+      const a = g.areas?.find((x) => x.default)?.name ?? g.areas?.filter((x) => x.adminLevel >= 6 && x.adminLevel <= 8).at(-1)?.name;
+      if (a) return a;
+    }
+    return null;
+  }
+
   async fahrzeuge(min: [number, number], max: [number, number], zoom: number, von: Date, bis: Date): Promise<import("./reise.ts").MotisMapTrip[]> {
     return this.hole("/api/v5/map/trips", {
       min: `${min[0]},${min[1]}`, max: `${max[0]},${max[1]}`, zoom, startTime: von.toISOString(), endTime: bis.toISOString(),

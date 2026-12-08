@@ -5,12 +5,13 @@
 import { useFreunde } from "./freunde.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
-import { nearby, orte, umgebungLesen } from "./api.ts";
+import { nearby, orte, stadtVon, umgebungLesen } from "./api.ts";
+import { aktiverKiez, kiezFortschritt, kiezListe, kiezSicht, naechsterKiez, stadtFrei, teilSchluessel, type KiezEintrag, type KiezId } from "./kieze.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { npcBesucherHeute, oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
 import { ANTENNEN, fundStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
 import { aktiv, heimatAendern, heimatAendernMitKonto, heimatStand, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
-import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel } from "./spiel.ts";
+import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel, kiezAktivSetzen, kiezInfoSetzen } from "./spiel.ts";
 import { ANTENNE, funkenJeFund, funkenJe20Halte, MAX_FUNDSTUFE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
 import { bekanntSeit } from "./kiezBekannt.ts";
 import { KiezBuehne, type BuehnenBesucher } from "./KiezBuehne.tsx";
@@ -128,7 +129,6 @@ function Heimathalte() {
   );
 }
 
-const heimatPlatz = (h: ReturnType<typeof useHeimat>) => aktiverHeimat(h);
 
 const KATZE = `<svg viewBox="0 0 40 24" class="kz-katze" aria-hidden="true"><path d="M6 18 Q8 9 20 10 Q30 9 31 15 L31 20 H8 Z" fill="#1f2937"/><circle cx="32" cy="12" r="5" fill="#1f2937"/><path d="M29 8 l1 -4 l2 3 Z M34 8 l1.5 -3.5 l1 4 Z" fill="#1f2937"/><path d="M6 15 Q0 12 2 5" stroke="#1f2937" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="33.5" cy="11.5" r=".9" fill="#fde047"/><path d="M11 20 v3 M16 20 v3 M24 20 v3 M29 20 v3" stroke="#1f2937" stroke-width="2"/></svg>`;
 /** Antippen im Kiez: 1–2 kleine Zufallseffekte je Teil (0028). */
@@ -151,27 +151,81 @@ function kiezAntippen(e: React.MouseEvent<HTMLDivElement>) {
 
 const MERKMAL: Record<string, string> = { kino: "🎬 Kino", stadion: "🏟️ Stadion", hochschule: "🎓 Hochschule", theater: "🎭 Theater", markt: "🧺 Markt", badestelle: "🏖️ Badestelle", zoo: "🦁 Zoo", freizeitpark: "🎢 Freizeitpark", sehenswuerdigkeit: "🏛️ Sehenswürdigkeit" };
 
-/** Umgebung des Heimathalts (OSM) einmal pro Woche laden. */
-function useUmgebung(hp: { platz: Platz; halt: HeimatHalt } | null) {
+/** Umgebung des Kiez-Halts (OSM) einmal pro Woche laden – am Heimathalt bzw. beim Urlaubskiez im Spielstand. */
+function useUmgebung(hp: KiezEintrag | null) {
   useEffect(() => {
     if (!hp || (hp.halt.umgebung && Date.now() - hp.halt.umgebung.um < 7 * 86_400_000)) return;
     const ac = new AbortController();
-    umgebungLesen(hp.halt.lat, hp.halt.lon, ac.signal).then((d) => heimatUmgebungSetzen(hp.platz, d.merkmale)).catch(() => {});
+    umgebungLesen(hp.halt.lat, hp.halt.lon, ac.signal).then((d) => {
+      if (hp.platz) heimatUmgebungSetzen(hp.platz, d.merkmale); else kiezInfoSetzen(hp.id, { umgebung: { merkmale: d.merkmale, um: Date.now() } });
+    }).catch(() => {});
     return () => ac.abort();
-  }, [hp?.platz, hp?.halt.name]);
+  }, [hp?.id, hp?.halt.name]);
 }
 
-/** Verkehr am Heimathalt einmal am Tag messen (Abfahrten der nächsten Stunde im Umkreis 200 m). */
-function useVerkehr(hp: { platz: Platz; halt: HeimatHalt } | null) {
+/** Verkehr am Kiez-Halt einmal am Tag messen (Abfahrten der nächsten Stunde im Umkreis 200 m). */
+function useVerkehr(hp: KiezEintrag | null) {
   useEffect(() => {
     if (!hp || (hp.halt.verkehr && Date.now() - hp.halt.verkehr.um < 86_400_000)) return;
     const ac = new AbortController();
-    nearby(hp.halt.lat, hp.halt.lon, 200, 60, [], ac.signal).then((d) => heimatVerkehrSetzen(hp.platz, d.ereignisse.length)).catch(() => {});
+    nearby(hp.halt.lat, hp.halt.lon, 200, 60, [], ac.signal).then((d) => {
+      if (hp.platz) heimatVerkehrSetzen(hp.platz, d.ereignisse.length); else kiezInfoSetzen(hp.id, { verkehr: { abf: d.ereignisse.length, um: Date.now() } });
+    }).catch(() => {});
     return () => ac.abort();
-  }, [hp?.platz, hp?.halt.name]);
+  }, [hp?.id, hp?.halt.name]);
 }
 
-function LadenListe({ waren, gekauft, funken, onMeldung }: { waren: Ware[]; gekauft: Record<string, unknown>; funken: number; onMeldung: (t: string | null) => void }) {
+/** Stadt eines Kiez-Halts einmal bestimmen und merken (Name des Kiezes, Regel „nicht in derselben Stadt“). */
+function useKiezStadt(k: KiezEintrag | null) {
+  useEffect(() => {
+    if (!k || k.stadt) return;
+    const ac = new AbortController();
+    stadtVon(k.halt.lat, k.halt.lon, ac.signal).then((r) => { if (r.stadt) kiezInfoSetzen(k.id, { stadt: r.stadt }); }).catch(() => {});
+    return () => ac.abort();
+  }, [k?.id, k?.halt.name, k?.stadt]);
+}
+
+const KIEZ_ART: Record<KiezId, string> = { k1: "Kiez", k2: "Zweiter Kiez", u1: "Urlaubskiez", u2: "Urlaubskiez", u3: "Urlaubskiez" };
+
+/** Nächsten Kiez freischalten (0060): Fortschritt, fehlender Halt oder Gründen in einer neuen Stadt. */
+function NaechsterKiezKarte({ eintraege }: { eintraege: KiezEintrag[] }) {
+  const sp = useSpiel();
+  const h = useHeimat();
+  const n = naechsterKiez(sp, h);
+  const [stadt, setStadt] = useState<{ fuer: string; stadt: string | null } | null>(null);
+  const schluessel = n.art === "gruenden" ? `${n.id}@${n.halt.lat},${n.halt.lon}` : "";
+  useEffect(() => {
+    if (n.art !== "gruenden") return;
+    const ac = new AbortController();
+    stadtVon(n.halt.lat, n.halt.lon, ac.signal).then((r) => setStadt({ fuer: schluessel, stadt: r.stadt })).catch(() => setStadt({ fuer: schluessel, stadt: null }));
+    return () => ac.abort();
+  }, [schluessel]);
+  if (n.art === "keiner") return null;
+  const erster = eintraege[0];
+  if (n.art === "noch-nicht-voll") {
+    const k = eintraege.at(-1);
+    return <p className="klein kiez-naechster">🏗️ {k ? `Kiez ${k.name}` : "Dein Kiez"}: {n.gebaut} von {n.alle} Bauten fertig. Ist alles unter „Bauen“ gebaut, kannst du {n.fuer === "k2" ? "einen zweiten Kiez in einer anderen Stadt" : "einen Urlaubskiez in einer neuen Stadt"} gründen.</p>;
+  }
+  if (n.art === "halt-fehlt") return <div className="kiez-kasse kiez-naechster"><div className="kk-text"><strong>🎉 Kiez voll!</strong><span className="klein">{n.text}</span></div></div>;
+  const s = stadt?.fuer === schluessel ? stadt.stadt : undefined;
+  const frei = s ? stadtFrei(s, sp, erster?.stadt ?? null) : false;
+  return (
+    <div className="kiez-kasse kiez-naechster">
+      <div className="kk-text">
+        <strong>🎉 Kiez voll – {KIEZ_ART[n.id]} freigeschaltet</strong>
+        <span className="klein">{s === undefined ? "Stadt wird bestimmt …" : !s ? "Die Stadt dieses Halts ließ sich nicht bestimmen – bitte später noch einmal." : frei
+          ? `Gründe ihn in ${s} am Halt ${n.halt.name}. Er startet leer und hat eine eigene Kasse.`
+          : `${n.halt.name} liegt in ${s} – dort hast du schon einen Kiez. Wähle unter „Heimathalte“ ${n.platz === "temp" ? "einen Urlaubshalt" : "eine zweite Heimat"} in einer anderen Stadt.`}</span>
+      </div>
+      {s && frei && <button className="knopf kl-kaufen" onClick={() => {
+        kiezInfoSetzen(n.id, { stadt: s, angelegt: Date.now(), ...(n.platz === "temp" ? { halt: { name: n.halt.name, lat: n.halt.lat, lon: n.halt.lon } } : {}) });
+        kiezAktivSetzen(n.id);
+      }}>Kiez {s} gründen</button>}
+    </div>
+  );
+}
+
+function LadenListe({ waren, gekauft, funken, kiez, onMeldung }: { waren: Ware[]; gekauft: Record<string, unknown>; funken: number; kiez: KiezId; onMeldung: (t: string | null) => void }) {
   return (
     <ul className="kiez-laden">
       {waren.map((w) => {
@@ -183,7 +237,7 @@ function LadenListe({ waren, gekauft, funken, onMeldung }: { waren: Ware[]; geka
             <div className="kl-text"><strong>{w.name}{w.angebot && <span className="kl-saison"> · {SAISONS[w.angebot].name}</span>}</strong><span className="klein">{w.text}</span></div>
             {hat ? <span className="kl-fertig">✓ {w.art === "ausruestung" ? "Aktiv" : "Gebaut"}</span>
               : <button className="knopf kl-kaufen" disabled={fehlt > 0} aria-label={`${w.name} für ${w.preis} Funken ${w.art === "ausruestung" ? "kaufen" : "bauen"}`}
-                  onClick={() => onMeldung(spielKaufen(w.id, w.preis!))}>
+                  onClick={() => onMeldung(spielKaufen(teilSchluessel(kiez, w.id), w.preis!))}>
                   {fehlt > 0 ? `noch ${fehlt} ✦` : `${w.art === "ausruestung" ? "Kaufen" : "Bauen"} · ${w.preis} ✦`}</button>}
           </li>
         );
@@ -196,10 +250,15 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const sp = useSpiel();
   const freundeLokal = useFreunde();
   const h = useHeimat();
-  const hp = heimatPlatz(h);
+  const eintraege = kiezListe(sp, h);
+  const hp = aktiverKiez(sp, h);
+  const kid: KiezId = hp?.id ?? "k1";
+  const sicht = kiezSicht(sp, kid);
+  const g = sicht.gekauft;
   const heim = hp?.halt;
   useVerkehr(hp);
   useUmgebung(hp);
+  useKiezStadt(hp);
   const [meldung, setMeldung] = useState<string | null>(null);
   const [jetzt, setJetzt] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setJetzt(Date.now()), 30_000); return () => clearInterval(t); }, []);
@@ -209,33 +268,33 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const kontext: KiezKontext = { saisons: saisonsAm(d), ortsMerkmale: ortsMerkmale(heim), abfahrtenProStunde: heim?.verkehr?.abf ?? null, heimat: heim ?? null,
     staerkungProzent: aktiveStaerkungen(sp, jetzt).length * GENIESSEN.prozent };
   const merkmale = heim?.umgebung?.merkmale ?? [];
-  const platziert = sp.platziert ?? {};
+  const platziert = sicht.platziert;
   // Auf dem Stand: was wirklich angeboten wird (Sortiment inkl. Umgebung + gewählte Handelsware), ohne Frisuren
-  const standSymbole = oeffentlichesSortiment(sp, heim ?? null).map((e) => PRODUKT_NACH_ID.get(e.id)).filter((p) => p && p.art !== "frisur").map((p) => p!.symbol);
-  const ortDef = ORTSCHAFTEN.find((o) => o.id === sp.ort);
+  const standSymbole = oeffentlichesSortiment({ ...sp, gekauft: g, platziert }, heim ?? null).map((e) => PRODUKT_NACH_ID.get(e.id)).filter((p) => p && p.art !== "frisur").map((p) => p!.symbol);
+  const ortDef = ORTSCHAFTEN.find((o) => o.id === sicht.ort);
   const ort: Ortschaft = ortDef && (!ortDef.meilenstein || sp.auszeichnungen[ortDef.meilenstein] || testmodusAktiv()) ? ortDef.id : "stadt";
-  const ein = einkommenDetails(postenVon(sp.gekauft, kontext.saisons, platziert), kontext);
+  const ein = einkommenDetails(postenVon(g, kontext.saisons, platziert), kontext);
   const proTag = ein.proTag;
-  const k = kasse(sp.kasse.seit, sp.letzteFahrt, proTag, jetzt);
-  const stStufe = standStufe(sp.gekauft);
+  const k = kasse(sicht.kasseSeit, sp.letzteFahrt, proTag, jetzt);
+  const stStufe = standStufe(g);
   const sorti = sortiment(stStufe, kontext);
   const summe = (art: string) => ein.teile.filter((t) => t.art === art).reduce((a, t) => a + t.wert, 0);
   const zahl = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
   const ladenSaisons = testmodusAktiv() ? (Object.keys(SAISONS) as (keyof typeof SAISONS)[]) : kontext.saisons;
-  const laden = KIEZ.filter((w) => imLaden(w, sp.gekauft, ladenSaisons) || (sp.gekauft[w.id] && w.preis));
+  const laden = KIEZ.filter((w) => imLaden(w, g, ladenSaisons) || (g[w.id] && w.preis));
   const saisonal = laden.filter((w) => w.angebot);
   const dauerhaft = laden.filter((w) => !w.angebot);
-  const antennen = ANTENNEN.filter((w) => imLaden(w, sp.gekauft, kontext.saisons) || sp.gekauft[w.id]);
-  const turmFehlt = !sp.gekauft["kiez.funkturm"];
-  const stufe = fundStufe(sp.gekauft);
-  const gebaut = KIEZ.filter((w) => sp.gekauft[w.id] || w.preis === 0).length;
+  const antennen = ANTENNEN.filter((w) => imLaden(w, g, kontext.saisons) || g[w.id]);
+  const turmFehlt = !g["kiez.funkturm"];
+  const stufe = fundStufe(g);
+  const fortschritt = kiezFortschritt(sp.gekauft, kid);
   // Besucher-Plätze in der vorderen Reihe: Grundplatz + Wohlfühlen + größerer Stand (höchstens 4)
   const besucherPlaetze = Math.min(4, 1 + Math.floor(ein.wohlfuehl / 6) + (stStufe >= 2 ? 1 : 0));
   const [serverBesucher, setServerBesucher] = useState<BuehnenBesucher[]>([]);
   // Verkäufe an Besucher (Server) – werden mit der Kasse zusammen eingesammelt (0038: nur noch ein Knopf)
   const [verkauf, setVerkauf] = useState<{ summe: number; anzahl: number } | null>(null);
   const einsammeln = async () => {
-    if (k.betrag > 0) spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit });
+    if (k.betrag > 0) spielEreignis({ art: "einkommen", betrag: k.betrag, neuSeit: k.neuSeit, kiez: kid });
     if (verkauf?.summe) {
       try { const r = await kiezAbholen(); spielEreignis({ art: "verkaeufe", summe: r.summe, anzahl: r.anzahl, verkauft: r.verkauft }); setVerkauf({ summe: 0, anzahl: 0 }); }
       catch { setMeldung("Verkäufe an Besucher konnten gerade nicht abgeholt werden – später nochmal."); }
@@ -251,28 +310,29 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
     <section className="kiez" aria-label="Mein Kiez">
       <button className="zurueck" onClick={onZurueck}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
       <div className="kiez-kopf">
-        <span><strong>{heim ? `Kiez am ${heim.name}` : "Mein Kiez"}</strong><span className="klein"> · {gebaut} Teile</span></span>
+        <span><strong>{hp ? `${hp.urlaub ? "🧳 " : ""}Kiez ${hp.name}` : "Mein Kiez"}</strong><span className="klein"> · {fortschritt.gebaut}/{fortschritt.alle} gebaut{heim && hp && !heim.name.startsWith(hp.name) ? ` · ${heim.name}` : ""}</span></span>
         <span className="pr-funken"><strong>{sp.funken}</strong> ✦</span>
       </div>
-      {heimatListe(h).length > 1 && (
-        <div className="ed-chips" role="radiogroup" aria-label="Heimathalt wählen">
-          {heimatListe(h).map(({ platz, halt }) => (
-            <button key={platz} role="radio" aria-checked={hp?.platz === platz} className="ed-chip" onClick={() => heimatAktivSetzen(platz)}>{platz === "temp" ? "🧳" : "🏠"} {halt.name}</button>
+      {eintraege.length > 1 && (
+        <div className="ed-chips" role="radiogroup" aria-label="Kiez wählen">
+          {eintraege.map((e) => (
+            <button key={e.id} role="radio" aria-checked={hp?.id === e.id} className="ed-chip" onClick={() => { kiezAktivSetzen(e.id); if (e.platz) heimatAktivSetzen(e.platz); }}>{e.urlaub ? "🧳" : "🏠"} {e.name}</button>
           ))}
         </div>
       )}
+      <NaechsterKiezKarte eintraege={eintraege} />
       <div className="ed-chips kiez-orte" role="radiogroup" aria-label="Ortschaft">
         {ORTSCHAFTEN.map((o) => {
           const frei = !o.meilenstein || Boolean(sp.auszeichnungen[o.meilenstein]) || testmodusAktiv();
-          return <button key={o.id} role="radio" aria-checked={ort === o.id} className="ed-chip" disabled={!frei} title={o.text} onClick={() => ortWaehlen(o.id)}>{frei ? "" : "🔒 "}{o.name}</button>;
+          return <button key={o.id} role="radio" aria-checked={ort === o.id} className="ed-chip" disabled={!frei} title={o.text} onClick={() => ortWaehlen(o.id, kid)}>{frei ? "" : "🔒 "}{o.name}</button>;
         })}
       </div>
-      <KiezBuehne szene={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "hinten" })} vorne={kiezSzene(sp.gekauft, kontext, nacht, { platziert, ort, schicht: "vorne", symbole: standSymbole })} onAntippen={kiezAntippen} gekauft={sp.gekauft}
-        sport={() => sportArten(spielstand().gekauft)} plaetze={besucherPlaetze}
+      <KiezBuehne szene={kiezSzene(g, kontext, nacht, { platziert, ort, schicht: "hinten" })} vorne={kiezSzene(g, kontext, nacht, { platziert, ort, schicht: "vorne", symbole: standSymbole })} onAntippen={kiezAntippen} gekauft={g}
+        sport={() => sportArten(kiezSicht(spielstand(), kid).gekauft)} plaetze={besucherPlaetze}
         besucher={(() => {
           const echte = [...(sp.npcBesuche ?? []).map((b) => ({ name: b.name, figur: b.figur, produkt: b.produkt })), ...serverBesucher];
           // Kleine Runde: ist niemand da, schauen täglich wechselnde Nachbarn (NPC) vorbei – nur Optik
-          const npc = sp.gekauft["kiez.stand"] && echte.length < 2 ? npcBesucherHeute(heim?.name ?? "kiez", tagKey(new Date()), 2 - echte.length)
+          const npc = g["kiez.stand"] && echte.length < 2 ? npcBesucherHeute(heim?.name ?? "kiez", tagKey(new Date()), 2 - echte.length)
             .map((n) => ({ ...n, produkt: sorti[0]?.id ?? "" })) : [];
           const alle = [...echte, ...npc];
           const seit = bekanntSeit(alle.map((x) => x.name ?? "").filter(Boolean));
@@ -308,20 +368,20 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       {meldung && <p className="klein warn" role="status">{meldung}</p>}
       {saisonal.length > 0 && <>
         <h3 className="pr-titel">Nur jetzt: {kontext.saisons.filter((x) => SAISONS[x].fest).map((x) => SAISONS[x].name).join(" · ")}</h3>
-        <LadenListe waren={saisonal} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
+        <LadenListe waren={saisonal} gekauft={g} funken={sp.funken} kiez={kid} onMeldung={setMeldung} />
       </>}
-      {WAHL_PLAETZE.filter((pl) => KIEZ.filter((w) => w.platz === pl && sp.gekauft[w.id]).length > 1).map((pl) => (
+      {WAHL_PLAETZE.filter((pl) => KIEZ.filter((w) => w.platz === pl && g[w.id]).length > 1).map((pl) => (
         <div key={pl} className="kiez-platzwahl">
           <span className="klein">Auf dem Platz „{KIEZ_PLAETZE.find((x) => x.id === pl)?.name ?? pl}“ steht:</span>
           <div className="ed-chips" role="radiogroup">
-            {KIEZ.filter((w) => w.platz === pl && sp.gekauft[w.id]).map((w) => (
-              <button key={w.id} role="radio" aria-checked={platzWahl(pl, sp.gekauft, platziert) === w.id} className="ed-chip" onClick={() => platzieren(pl, w.id)}>{w.name}</button>
+            {KIEZ.filter((w) => w.platz === pl && g[w.id]).map((w) => (
+              <button key={w.id} role="radio" aria-checked={platzWahl(pl, g, platziert) === w.id} className="ed-chip" onClick={() => platzieren(pl, w.id, kid)}>{w.name}</button>
             ))}
           </div>
           <span className="klein">Die anderen Gebäude bleiben in deinem Kiez-Inventar und können jederzeit zurück.</span>
         </div>
       ))}
-      {platzWahl("eck", sp.gekauft, platziert) === "kiez.friseur" && (() => {
+      {platzWahl("eck", g, platziert) === "kiez.friseur" && (() => {
         const fr = friseurFrisur(heim);
         const hat = Boolean(sp.gekauft[fr.id] || sp.andenken[fr.id]);
         return (
@@ -333,7 +393,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
         );
       })()}
       <h3 className="pr-titel">Bauen</h3>
-      <LadenListe waren={dauerhaft} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
+      <LadenListe waren={dauerhaft} gekauft={g} funken={sp.funken} kiez={kid} onMeldung={setMeldung} />
       <h3 className="pr-titel">Funkturm</h3>
       <p className="klein">Unterwegs liegen an etwa jedem dritten Halt Funken, bis 700 m neben der Strecke. Gefunden werden sie nur in begleiteten Fahrten, höchstens {ANTENNE.maxFundeJeTag} am Tag.
         {" "}Ohne Turm sucht nur dein Handy im Nahbereich. Der <strong>Funkturm</strong> verdoppelt das und gibt deiner Figur den <strong>Rucksack mit Antenne</strong>; jeder Ausbau vergrößert den Umkreis und macht Funde wertvoller – erst sanft, später deutlich.
@@ -354,7 +414,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
         })}
       </div>
       {turmFehlt && <p className="klein">Den Funkturm baust du oben unter „Bauen“, danach erscheinen hier die Ausbaustufen.</p>}
-      <LadenListe waren={antennen} gekauft={sp.gekauft} funken={sp.funken} onMeldung={setMeldung} />
+      <LadenListe waren={antennen} gekauft={g} funken={sp.funken} kiez={kid} onMeldung={setMeldung} />
       <KiezBesucheBereich />
       <Heimathalte />
       <p className="klein einst-hinweis">Funken verdienst du mit begleiteten Fahrten und ehrlichen Antworten – man kann sie nicht kaufen. Der Kiez verdient nur dazu, solange du in den letzten 7 Tagen mitgefahren bist. Besondere Stücke gibt es nur als Auszeichnung.</p>
