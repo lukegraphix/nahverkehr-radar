@@ -52,9 +52,11 @@ describe("Einkommen", () => {
     expect(kasse(0, null, 8, j).betrag).toBe(0);
   });
   it("Einsammeln zählt nur einmal", () => {
-    const a = ereignis(LEER, { art: "einkommen", betrag: 10, neuSeit: 50 }, new Date(), "g").stand;
+    // fester Tag ohne Tagesaufgabe „Einsammeln“ (mit new Date() schlug der Test an solchen Tagen mit +5 Bonus fehl)
+    const tag = new Date("2026-12-07T10:00:00");
+    const a = ereignis(LEER, { art: "einkommen", betrag: 10, neuSeit: 50 }, tag, "g").stand;
     expect(a.funken).toBe(10);
-    expect(ereignis(a, { art: "einkommen", betrag: 10, neuSeit: 50 }, new Date(), "g").gewinne).toEqual([]);
+    expect(ereignis(a, { art: "einkommen", betrag: 10, neuSeit: 50 }, tag, "g").gewinne).toEqual([]);
   });
 });
 
