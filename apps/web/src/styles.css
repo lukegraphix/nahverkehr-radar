@@ -858,9 +858,6 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kb-melden { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 /* Umhang + Begleiter (0027) */
 .f-umhang { transform-box: view-box; transform-origin: 24px 31px; }
-/* Linienumhang (0068): in Ruhe liegen die Arme unter der geschlossenen Vorderbahn; bei Gesten, Sport und Ankunft kommen sie hervor */
-.f-cape-zu .f-arm:not(.f-arm-mit-ballon) { visibility: hidden; }
-.figur[class*=" fa-"] .f-cape-zu .f-arm, .figur.fz-ankunft .f-cape-zu .f-arm { visibility: visible; }
 .figur.fa-joggen .f-umhang, .figur.fa-huepfen .f-umhang { animation: f-wehen 0.7s ease-in-out 3; }
 @keyframes f-wehen { 50% { transform: skewX(-6deg); } }
 .f-schwanz { transform-box: fill-box; transform-origin: 0% 100%; animation: f-wedeln 1.6s ease-in-out infinite; }
@@ -1413,3 +1410,27 @@ button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #
 .laden-preis { justify-self: end; font-weight: 700; }
 .laden-stufe .laden-teile { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
 .laden-abholen { display: grid; gap: 0.35rem; border: 2px solid #f59e0b; }
+
+/* Geschlossene Umhänge V5 (0071) */
+/* Bewegung des geschlossenen Stoffes um den Kragen. */
+.figur .f-cape-geschlossen { transform-box: view-box; transform-origin: 24px 29px; }
+@media (prefers-reduced-motion: no-preference) {
+  .figur.fa-winken .f-cape-geschlossen { animation: cape-gruss 1.8s ease-in-out; }
+  .figur.fa-winken .f-cape-hinten { animation-direction: reverse; animation-name: cape-gruss-hinten; }
+  .figur.fz-laufen .f-cape-seite { animation: cape-schritt .6s ease-in-out infinite; }
+  .figur.fa-joggen .f-cape-geschlossen, .figur.fa-huepfen .f-cape-geschlossen { animation: cape-schritt .6s ease-in-out 3; }
+}
+@keyframes cape-gruss {
+  0%, 100% { transform: none; }
+  20%, 50%, 80% { transform: skewY(-6deg) scaleX(1.05); }
+  35%, 65% { transform: skewY(-2deg) scaleX(1.02); }
+}
+@keyframes cape-gruss-hinten {
+  0%, 100% { transform: none; }
+  20%, 50%, 80% { transform: skewY(6deg) scaleX(1.05); }
+  35%, 65% { transform: skewY(2deg) scaleX(1.02); }
+}
+@keyframes cape-schritt {
+  0%, 100% { transform: skewX(-1deg); }
+  50% { transform: skewX(-4deg) scaleY(.98); }
+}

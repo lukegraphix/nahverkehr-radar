@@ -17,16 +17,45 @@ describe("Ko-fi-Grafiken (0068)", () => {
     expect(bereinigen({ kleidung: "oberteil.unbekannt" }).kleidung).toBeNull();
     expect(figurSvg(bereinigen({}), 46, "vorne", 0)).not.toContain("f-jacke");
   });
-  it("Linienumhang: hintere Bahn vor dem Körper, Vorderbahn nach den Armen und vor dem Kopf; Arme in Ruhe verdeckt", () => {
-    const svg = figurSvg(bereinigen({ umhang: "umhang.linienumhang" }), 46, "vorne", 0);
-    expect(svg).toContain("f-cape-zu");
-    const hinten = svg.indexOf("cape-back"), arme = svg.indexOf("f-arm-r"), vorne = svg.indexOf("cape-front"), kopf = svg.indexOf('class="f-kopf"');
-    expect(hinten).toBeLessThan(arme);
-    expect(arme).toBeLessThan(vorne);
-    expect(vorne).toBeLessThan(kopf);
-    // andere Umhänge behalten ihre Armregeln
-    expect(figurSvg(bereinigen({ umhang: "umhang.rot" }), 46, "vorne", 0)).not.toContain("f-cape-zu");
-    expect(figurSvg(bereinigen({ umhang: "umhang.linienumhang" }), 46, "seite", 0)).not.toContain("f-cape-zu");
+  it("Umhänge V5: genau eine geschlossene Fläche in .f-koerper nach dem Schal und vor dem Kopf, alle Blickrichtungen, Arme/Hände/Ärmel verdeckt", () => {
+    for (const umhang of ["umhang.linienumhang", "umhang.rot", "umhang.regenbogen", "umhang.sterne", "umhang.obsidian", "umhang.vampir", "umhang.gold"])
+      for (const ansicht of ["vorne", "seite", "hinten"] as const)
+        for (const kleidung of [null, "oberteil.weichenjacke"]) {
+          const svg = figurSvg(bereinigen({ umhang, kleidung, schal: true, schalMuster: "fan" }), 46, ansicht, 3);
+          const pos = svg.indexOf('class="f-cape-geschlossen');
+          expect(svg.match(/class="f-cape-geschlossen/g)?.length).toBe(1);
+          expect(svg.indexOf('class="f-koerper"')).toBeLessThan(pos);
+          expect(svg.indexOf('class="f-schal"')).toBeLessThan(pos);
+          expect(pos).toBeLessThan(svg.indexOf('class="f-kopf"'));
+          expect(svg).not.toContain('class="f-arm ');
+          expect(svg).not.toContain("f-handflaeche");
+          expect(svg).not.toContain("f-aermel");
+          expect(svg).not.toContain("f-umhang-profil"); // alte geteilte Zeichnung (V4)
+          if (kleidung) expect(svg).toContain("f-jacke"); // Jacke bleibt unter dem Stoff ausgerüstet
+          // Rucksack: im Profil sichtbar, hinten auf dem Stoff
+          if (ansicht === "hinten") expect(svg.indexOf('class="f-rucksack"')).toBeGreaterThan(pos);
+          if (ansicht === "seite") expect(svg).toContain('class="f-rucksack"');
+        }
+    // Linienumhang: orangefarbener Linienverlauf mit vier Stationen
+    const linie = figurSvg(bereinigen({ umhang: "umhang.linienumhang" }), 46, "vorne", 0);
+    expect(linie).toContain('stroke="#ff9b37"');
+    expect(linie.match(/fill="#ffe9b0"/g)?.length).toBe(4);
+  });
+  it("Herzballon: unter dem Stoff am ursprünglichen Griffpunkt, abgelegt wieder in der Hand", () => {
+    const zu = figurSvg(bereinigen({ umhang: "umhang.linienumhang", begleiter: "begleiter.herzballon" }), 46, "vorne", 0);
+    const griff = zu.indexOf("f-ballongriff");
+    expect(griff).toBeGreaterThan(-1);
+    expect(griff).toBeLessThan(zu.indexOf("f-cape-geschlossen"));
+    expect(zu).toContain('class="f-ballongriff" transform="translate(38 44.5)"');
+    const offen = figurSvg(bereinigen({ begleiter: "begleiter.herzballon" }), 46, "vorne", 0);
+    expect(offen).toMatch(/class="f-arm f-arm-r f-arm-mit-ballon"[\s\S]*f-ballongriff" transform="translate\(38 44.5\)"/);
+  });
+  it("Ablegen: Arme, Schal und Jacke erscheinen wieder", () => {
+    const svg = figurSvg(bereinigen({ kleidung: "oberteil.weichenjacke", schal: true }), 46, "vorne", 0);
+    expect(svg).toContain('class="f-arm ');
+    expect(svg).toContain("f-aermel");
+    expect(svg).toContain("f-schal");
+    expect(svg).not.toContain("f-cape-geschlossen");
   });
   it("Kanallichter: eigene Tag- und Nachtkulisse ohne alten Boden, IDs je Szene eindeutig, nur mit Extra frei", () => {
     const tag = kiezSzene({}, kontext, false, { ort: "kanallichter", schicht: "hinten" });

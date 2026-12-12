@@ -21,7 +21,8 @@ import { UiSymbol } from "./symbole.tsx";
 import { KiezAnsicht } from "./KiezAnsicht.tsx";
 import { MehrListe } from "./MehrAnzeigen.tsx";
 import { useExtras } from "./extras.ts";
-import { capeTeile, KOFI_STUFE_NAME, WEICHENJACKE } from "./kofi-extras.ts";
+import { KOFI_STUFE_NAME, WEICHENJACKE } from "./kofi-extras.ts";
+import { geschlossenerUmhang } from "./figur-umhang.ts";
 import { LadenAnsicht } from "./Laden.tsx";
 import { ungesehen, useGesehen } from "./katalog.ts";
 
@@ -80,9 +81,10 @@ export function OrtschaftBild({ ort }: { ort: Ortschaft }) {
 export function HutBild({ hut, art = "hut" }: { hut: Hut; art?: AusstattungsArt }) {
   const kopf = `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>`;
   const rumpf = `<rect x="15" y="29" width="18" height="21" rx="8" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.2"/>`;
-  const cape = capeTeile(hut.svg);
+  // V5 (0071): Inventar und Editor zeigen dieselbe geschlossene Zeichnung wie die Figur
+  const zu = art === "umhang" ? geschlossenerUmhang(hut.id, "vorne") : "";
   const inhalt = art === "hut" ? `${kopf}${hut.svg}`
-    : art === "umhang" ? `${cape.hinten}${rumpf}${cape.vorne}${kopf}`
+    : art === "umhang" ? (zu ? `${rumpf}${zu}${kopf}` : `${hut.svg}${rumpf}${kopf}`)
     : art === "kleidung" ? `${rumpf}${hut.svg}${WEICHENJACKE.aermel}<g transform="translate(48) scale(-1 1)">${WEICHENJACKE.aermel}</g>${kopf}`
     : hut.svg;
   // Begleiter: Ausschnitt nach gemessenem Umriss beider Posen (0048) – sonst fehlt dem Dackel die Schnauze bzw. der Kopf
@@ -398,7 +400,7 @@ function Editor({ onFertig }: { onFertig: () => void }) {
       {variante === "reiter" ? (
         <>
           <div className="ed-reiter" role="tablist" aria-label="Bereich">
-            {([["aussehen", "🙂 Aussehen"], ["kleidung", "👕 Kleidung"], ["inventar", "🎩 Inventar"]] as const).map(([id, n]) =>
+            {([["aussehen", "🙂 Aussehen"], ["kleidung", "👕 Kleidung"], ["inventar", "🎩 Garderobe"]] as const).map(([id, n]) =>
               <button key={id} role="tab" aria-selected={reiter === id} className="ed-reiter-knopf" onClick={() => setReiter(id)}>{n}</button>)}
           </div>
           {reiter === "aussehen" ? aussehen : reiter === "kleidung" ? kleidung : <Inventar />}
@@ -407,7 +409,7 @@ function Editor({ onFertig }: { onFertig: () => void }) {
         <>
           <h3 className="pr-titel">Aussehen</h3>{aussehen}
           <h3 className="pr-titel">Kleidung</h3>{kleidung}
-          <h3 className="pr-titel">Inventar</h3><Inventar />
+          <h3 className="pr-titel">Garderobe</h3><Inventar />
         </>
       )}
       <p className="klein">Alles ist frei kombinierbar. Die Figur erscheint auf der Karte an deiner Position.</p>

@@ -59,9 +59,11 @@ export function umhangProfil(id: string | null | undefined, svg: string, rucksac
 export const HERZBALLON = "begleiter.herzballon";
 
 /** In Handkoordinaten gezeichnet. Der Nullpunkt ist das untere Schnurende. */
-export function handBallon(x: number, y: number, ansicht: Ansicht): string {
+export function handBallon(x: number, y: number, ansicht: Ansicht, unterUmhang = false): string {
   const seite = ansicht === "seite";
-  const offset = seite ? 12.6 : ansicht === "hinten" ? -5.3 : 5.3;
+  // Im Profil schwebt das Herz frei vor dem Gesicht (vorher 12,6: überdeckte das Kinn); unter einem geschlossenen
+  // Umhang (0071) läuft die Schnur vom verdeckten Griffpunkt noch etwas weiter nach vorn
+  const offset = seite ? (unterUmhang ? 16.5 : 15) : ansicht === "hinten" ? -5.3 : 5.3;
   const knotenY = seite ? -11.2 : -11.75;
   const form = seite
     ? "M0 0 C-2.2 -1.65 -4.5 -4.9 -4.25 -7.55 C-4.02 -10.1 -1.8 -11.25 -.25 -9.05 C.7 -10.5 3.2 -9.75 3.9 -7.25 C4.5 -4.7 2.75 -1.85 0 0Z"

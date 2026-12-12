@@ -8,7 +8,8 @@
 import { useSyncExternalStore } from "react";
 import { handBallon, halsSchal, HERZBALLON, umhangProfil } from "./figur-accessoires.ts";
 import { BEGLEITER_NACH_ID, HUT_NACH_ID, KLEIDUNG_NACH_ID, UMHANG_NACH_ID } from "./hute.ts";
-import { capeTeile, WEICHENJACKE } from "./kofi-extras.ts";
+import { WEICHENJACKE } from "./kofi-extras.ts";
+import { geschlossenerUmhang } from "./figur-umhang.ts";
 import { freieFrisur, profilHaar, rueckenHaar } from "./figur-haare.ts";
 import { hutOffen, hutProfil } from "./figur-hutprofil.ts";
 import { kupferHaar, kupferHutOffen } from "./kupferstraehne.ts";
@@ -308,9 +309,13 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     if (ansicht !== "seite") return `<g class="f-aermel">${klasse.includes("f-arm-l") ? WEICHENJACKE.aermel : `<g transform="translate(48) scale(-1 1)">${WEICHENJACKE.aermel}</g>`}</g>`; // eigene Gruppe: .f-arm > path gilt nur für Strich-Arme
     return `<path d="M${vonX} ${vonY} L${endX} ${endY}" stroke="${WEICHENJACKE.stoff}"/><path class="f-jacke-buendchen" d="M${endX - 2} ${endY - 1.6} l4 .4" stroke="${WEICHENJACKE.kante}" stroke-width=".65" fill="none"/>`;
   };
+  // V5 (0071): geschlossener Umhang verdeckt Arme, Ärmel (auch der Weichenjacke) und Hände in jeder Pose;
+  // der Herzballon bleibt am ursprünglichen Griffpunkt unter dem Stoff
+  const cape = geschlossenerUmhang(a.umhang, ansicht);
   const arm = ([vonX, vonY]: [number, number], [handX, handY]: [number, number],
     klasse: string, traegt: boolean, uhr = false, aermelende = [handX, handY - .5]) => {
     const mitBallon = traegt && a.begleiter === HERZBALLON;
+    if (cape) return mitBallon ? handBallon(handX, handY, ansicht, true) : "";
     const anker = mitBallon ? ` style="--f-schulter-x:${vonX}px;--f-schulter-y:${vonY}px"` : "";
     return `<g class="f-arm ${klasse}${mitBallon ? " f-arm-mit-ballon" : ""}"${anker}>
       ${aermel(klasse, [vonX, vonY], [aermelende[0]!, aermelende[1]!])}
@@ -323,7 +328,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const rucksack = stufe > 0;
   const kupfer = a.frisur === "frisur-kupferstraehne";
   const kupferOffen = kupferHutOffen(a.kopf, a.hut);
-  const umhangSvg = a.umhang ? UMHANG_NACH_ID.get(a.umhang)?.svg ?? "" : "";
+  const umhangSvg = !cape && a.umhang ? UMHANG_NACH_ID.get(a.umhang)?.svg ?? "" : "";
   // Rumpf der Jacke je Ansicht (vorne aus der Vorlage), über Hüfte und Rock, unter Gurten und Anstecker
   const jackeRumpf = !jacke ? "" : `<g class="f-jacke">${ansicht === "vorne" ? WEICHENJACKE.rumpf
     : ansicht === "hinten" ? `<path d="M15.4 29.8 Q24 28.2 32.6 29.8 L32.8 48.5 Q24 50 15.1 48.5Z" fill="${WEICHENJACKE.stoff}" stroke="#192d40" stroke-width=".85" stroke-linejoin="round"/><path d="M24 30 V48.8 M16.3 46.8 Q24 48.2 31.8 46.8" fill="none" stroke="${WEICHENJACKE.kante}" stroke-width=".5"/>`
@@ -334,7 +339,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const inventarHut = hutUndAura(a, ansicht === "hinten");
   const kopfTeile = `${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${inventarHut}`;
   const idEnde = `-f${++figurSvgNummer}`;
-  const rahmen = (innen: string) => `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg f-${ansicht}${ansicht === "vorne" && umhangSvg.includes('class="cape-front"') ? " f-cape-zu" : ""}">
+  const rahmen = (innen: string) => `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg f-${ansicht}">
   <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
   ${haarDefs(a, haarFarbe)}
   <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
@@ -358,7 +363,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     ${koerper}${huefte(18, 30.5)}${rock(18, 30.5)}${jackeRumpf}
     ${anstecker(a, true)}
     ${arm([24.5, 33], [26.8, 44.6], "f-arm-r f-arm-seite", true, false, [26.5, 44])}
-    ${umhang.vorne}${hals}
+    ${umhang.vorne}${hals}${cape}
     <g class="f-kopf">
       <path d="M13 18 C13 11.6 17.3 7 24 7 C30.1 7 34.2 10.9 34.9 17.5 Q35 19 36.3 20.8 Q36.7 21.7 34.8 22 Q34 27 28.7 28.9 Q19.8 31.1 15.9 26.5 Q13 23.4 13 18Z" fill="${haut}" stroke="#1f2937" stroke-width="1.15" stroke-linejoin="round"/>
       ${profil}
@@ -391,7 +396,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}${jackeRumpf}
     ${arm([16, 33], [10, 44.5], "f-arm-l", true)}
     ${arm([32, 33], [38, 44.5], "f-arm-r", false)}
-    ${umhang}${sack}${hals}
+    ${umhang}${cape ? hals + cape + sack : sack + hals}
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       <ellipse cx="12.6" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/><ellipse cx="35.4" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/>
@@ -405,11 +410,9 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const koerper = a.unten === "kleid"
     ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`
     : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
-  // Linienumhang (0068): vordere Bahn vor Jacke und Armen, unter dem Kopf; die Arme ruhen in der Ruhepose unter dem Stoff
-  const cape = capeTeile(umhangSvg);
   const gurte = rucksack ? `<path class="f-rucksack-gurt" d="M17.5 30.5 Q18.5 38 17 44 M31.7 29.55 Q32.65 31.1 32.55 34.2 Q31.0 39.0 31 44" stroke="#78350f" stroke-width="1.6" fill="none" stroke-linecap="round"/>` : "";
   return rahmen(`<g class="f-koerper">
-    ${cape.hinten ? `<g class="f-umhang">${cape.hinten}</g>` : ""}
+    ${umhangSvg ? `<g class="f-umhang">${umhangSvg}</g>` : ""}
     <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
     <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
     <g class="f-beine-sitz">${[17.6, 24.6].map((x) => `<rect x="${x}" y="45.5" width="5.8" height="6" rx="2.6" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><rect x="${x + 0.3}" y="50" width="5.2" height="6.6" rx="2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.1} 55.6 h6.2 v1.2 q0 1.5 -1.5 1.5 h-3.2 q-1.5 0 -1.5 -1.5 Z" fill="#1f2937"/>`).join("")}</g>
@@ -417,7 +420,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
     ${anstecker(a)}
     ${arm([16, 33], [10, 44.5], "f-arm-l", false, true)}
     ${arm([32, 33], [38, 44.5], "f-arm-r", true)}
-    ${hals}${cape.vorne ? `<g class="f-umhang f-cape-vorne">${cape.vorne}</g>` : ""}
+    ${hals}${cape}
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
