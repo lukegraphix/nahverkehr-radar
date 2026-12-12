@@ -239,6 +239,23 @@ function varianteLesen(): EditorVariante { try { return localStorage.getItem(VAR
 const BLICKE: readonly Blick[] = ["vorne", "rechts", "hinten", "links"];
 const BLICK_NAME = { vorne: "Vorderansicht", rechts: "Profil rechts", hinten: "Rückenansicht", links: "Profil links" };
 
+/** Rückfrage vor einem Vorschlag (0067): aktuelles Aussehen zuerst als Outfit sichern? */
+function WechselFrage({ name, onSpeichern, onOhne, onAbbrechen }: { name: string; onSpeichern: () => void; onOhne: () => void; onAbbrechen: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; d?.showModal(); return () => d?.close(); }, []);
+  return (
+    <dialog ref={ref} className="outfits-dialog" aria-labelledby="wechsel-titel" onCancel={(e) => { e.preventDefault(); onAbbrechen(); }}>
+      <h2 id="wechsel-titel">Aktuelles Aussehen speichern?</h2>
+      <p>„{name}“ ersetzt dein jetziges Aussehen. Wir empfehlen, es vorher als Outfit zu speichern – dann kannst du jederzeit zurück.</p>
+      <div className="outfits-aktionen">
+        <button type="button" className="knopf" onClick={onAbbrechen}>Abbrechen</button>
+        <button type="button" className="knopf" onClick={onOhne}>Ohne Speichern</button>
+        <button type="button" className="primaer" autoFocus onClick={onSpeichern}>Ja, speichern</button>
+      </div>
+    </dialog>
+  );
+}
+
 function Editor({ onFertig }: { onFertig: () => void }) {
   const a = useAussehen();
   const sp = useSpiel();
@@ -247,11 +264,28 @@ function Editor({ onFertig }: { onFertig: () => void }) {
   const blick = BLICKE[blickIndex]!;
   const [laufVorschau, setLaufVorschau] = useState(false);
   const [outfits, setOutfits] = useState(false);
+  // 0067: Vor einem Vorschlag/Zufall fragen, ob das aktuelle Aussehen als Outfit gespeichert werden soll
+  const [wechsel, setWechsel] = useState<{ name: string; anwenden: () => void } | null>(null);
+  const [speichernDann, setSpeichernDann] = useState<(() => void) | null>(null);
+  const [kompakt, setKompakt] = useState(false);
+  const vorschauRef = useRef<HTMLDivElement>(null);
   const { stand } = useKonto();
   const outfitKnopf = useRef<HTMLButtonElement>(null);
   const konto = stand?.konto?.email ?? "";
   useEffect(() => { setOutfits(false); }, [konto]);
   const ansicht = blick === "vorne" || blick === "hinten" ? blick : "seite";
+  const mitKonto = Boolean(konto) && !testmodusAktiv();
+  const wechseln = (name: string, anwenden: () => void) => { if (mitKonto) setWechsel({ name, anwenden }); else anwenden(); };
+  // Beim Scrollen die Vorschau verkleinern (Figur bleibt sichtbar, darunter ist mehr Platz)
+  useEffect(() => {
+    const el = vorschauRef.current;
+    let p: HTMLElement | null = el?.parentElement ?? null;
+    while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+    const ziel: HTMLElement | Window = p ?? window;
+    const pruefen = () => setKompakt(((ziel as HTMLElement).scrollTop ?? window.scrollY) > 120);
+    ziel.addEventListener("scroll", pruefen, { passive: true });
+    return () => ziel.removeEventListener("scroll", pruefen);
+  }, []);
   const vorschau = useMemo(() => ({ __html: figurSvg(a, 96, ansicht) }), [a, ansicht]);
   const [reiter, setReiter] = useState<EditorReiter>("aussehen");
   const [variante, setVariante] = useState<EditorVariante>(varianteLesen);
@@ -311,24 +345,32 @@ function Editor({ onFertig }: { onFertig: () => void }) {
   return (
     <section className="editor" aria-label="Figur gestalten">
       <button className="zurueck" onClick={onFertig}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
-      <div className="ed-vorschau">
-        <div className={`figur ed-figur${blick === "links" ? " f-blick-links" : ""}${laufVorschau ? " fz-laufen" : ""}`}
-          role="img" aria-label={`Deine Figur · ${BLICK_NAME[blick]}`} dangerouslySetInnerHTML={vorschau} />
-        {a.spitzname && <span className="ed-name">{a.spitzname}</span>}
-        <div className="ed-chips ed-drehen">
-          <button type="button" className="knopf" aria-label="Figur drehen" onClick={() => setBlickIndex((i) => (i + 1) % BLICKE.length)}>
-            <span aria-hidden="true">↻ </span>Drehen
-          </button>
-          <button type="button" className="knopf ed-laufprobe" aria-pressed={laufVorschau} onClick={() => setLaufVorschau((v) => !v)}>Laufprobe</button>
-          {!testmodusAktiv() && <button type="button" className="knopf" ref={outfitKnopf} aria-haspopup="dialog" onClick={() => setOutfits(true)}>Outfits</button>}
+      <div className={`ed-vorschau${kompakt ? " kompakt" : ""}`} ref={vorschauRef}>
+        <div className="ed-vorschau-knoepfe">
+          <button type="button" className="knopf ed-klein ed-laufprobe" aria-pressed={laufVorschau} onClick={() => setLaufVorschau((v) => !v)}>Laufprobe</button>
+          {!testmodusAktiv() && <button type="button" className="knopf ed-klein" ref={outfitKnopf} aria-haspopup="dialog" onClick={() => setOutfits(true)}>Outfits</button>}
         </div>
-        <span className="klein" aria-live="polite">{BLICK_NAME[blick]}</span>
+        <div className="ed-buehne">
+          <button type="button" className="ed-dreh" aria-label="Figur nach links drehen" onClick={() => setBlickIndex((i) => (i + BLICKE.length - 1) % BLICKE.length)}>
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 7 A8 8 0 1 1 4.6 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><path d="M7 2.5 V7.5 H2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </button>
+          <div className={`figur ed-figur${blick === "links" ? " f-blick-links" : ""}${laufVorschau ? " fz-laufen" : ""}`}
+            role="img" aria-label={`Deine Figur · ${BLICK_NAME[blick]}`} dangerouslySetInnerHTML={vorschau} />
+          <button type="button" className="ed-dreh" aria-label="Figur nach rechts drehen" onClick={() => setBlickIndex((i) => (i + 1) % BLICKE.length)}>
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M17 7 A8 8 0 1 0 19.4 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><path d="M17 2.5 V7.5 H22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </button>
+        </div>
+        <span className="klein ed-blick" aria-live="polite">360° · {BLICK_NAME[blick]}</span>
+        {a.spitzname && !kompakt && <span className="ed-name">{a.spitzname}</span>}
       </div>
       {outfits && <OutfitsDialog key={konto} konto={Boolean(konto)} schliessen={() => { setOutfits(false); requestAnimationFrame(() => outfitKnopf.current?.focus()); }} />}
+      {speichernDann && <OutfitsDialog key={`neu-${konto}`} konto={Boolean(konto)} start="neu" nachSpeichern={speichernDann} schliessen={() => setSpeichernDann(null)} />}
+      {wechsel && <WechselFrage name={wechsel.name} onSpeichern={() => { const w = wechsel; setWechsel(null); setSpeichernDann(() => w.anwenden); }}
+        onOhne={() => { wechsel.anwenden(); setWechsel(null); }} onAbbrechen={() => setWechsel(null)} />}
       <Spitzname />
       <div className="ed-chips ed-vorschlaege">
-        {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s({ ...v, hut: null, eigene: { haut: a.eigene?.haut, haar: a.eigene?.haar } })}>{n}</button>)}
-        <button className="knopf" onClick={() => aussehenSetzen(zufallsAussehen())}>🎲 Zufall</button>
+        {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => wechseln(n, () => s({ ...v, hut: null, eigene: { haut: a.eigene?.haut, haar: a.eigene?.haar } }))}>{n}</button>)}
+        <button className="knopf" onClick={() => wechseln("Zufall", () => aussehenSetzen(zufallsAussehen()))}>🎲 Zufall</button>
       </div>
       <div className="ed-ansicht">
         <span className="klein">Ansicht</span>

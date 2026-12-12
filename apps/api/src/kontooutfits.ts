@@ -1,7 +1,8 @@
 import type pg from "pg";
 import { z } from "zod";
 
-export const OUTFIT_LIMIT = 30;
+/** Höchstens 10 Outfits je Konto; sind alle belegt, überschreibt die App einen gewählten Eintrag (0067). */
+export const OUTFIT_LIMIT = 10;
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 const farbe = z.number().int().min(0).max(31);
 const schluessel = z.string().max(48).regex(/^[a-z][a-z0-9.-]*$/);
@@ -45,7 +46,12 @@ export class KontoOutfits {
         "SELECT id, name, aussehen FROM konto_outfit WHERE konto_id = $1 AND id = $2", [konto, outfit.id],
       );
       let eintrag = vorhanden.rows[0];
-      if (!eintrag) {
+      if (eintrag) {
+        // Gleiche Kennung = Überschreiben (z. B. wenn alle Plätze belegt sind); zählt nicht gegen die Grenze
+        eintrag = (await client.query<Outfit>(
+          `UPDATE konto_outfit SET name = $3, aussehen = $4, erstellt = now() WHERE konto_id = $1 AND id = $2 RETURNING id, name, aussehen`,
+          [konto, outfit.id, outfit.name, outfit.aussehen])).rows[0];
+      } else {
         const r = await client.query<Outfit>(
           `INSERT INTO konto_outfit (konto_id, id, name, aussehen)
            SELECT $1, $2, $3, $4 WHERE (SELECT count(*) FROM konto_outfit WHERE konto_id = $1) < $5

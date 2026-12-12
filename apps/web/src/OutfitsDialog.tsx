@@ -3,6 +3,7 @@ import { outfitAnlegen, outfitEntfernen, outfitsLesen, type KontoOutfit } from "
 import { aussehen, aussehenSetzen, bereinigen, figurSvg, SPEZIAL_FRISUREN, type Aussehen } from "./figur.ts";
 import { AUSSTATTUNG } from "./hute.ts";
 import { spielstand } from "./spiel.ts";
+import { hatExtra } from "./extras.ts";
 
 function outfitTragen(roh: unknown): boolean {
   const { spitzname: _spitzname, ...figur } = bereinigen(roh);
@@ -10,12 +11,12 @@ function outfitTragen(roh: unknown): boolean {
   let fehlt = false;
   for (const art of ["hut", "umhang", "begleiter"] as const) {
     const stueck = AUSSTATTUNG[art].find((item) => item.id === figur[art]);
-    if (stueck && !spiel.gekauft[stueck.id] && !(stueck.meilenstein && spiel.auszeichnungen[stueck.meilenstein])) {
+    if (stueck && !spiel.gekauft[stueck.id] && !(stueck.meilenstein && spiel.auszeichnungen[stueck.meilenstein]) && !hatExtra(stueck.id)) {
       figur[art] = null;
       fehlt = true;
     }
   }
-  if (Object.hasOwn(SPEZIAL_FRISUREN, figur.frisur) && !spiel.gekauft[figur.frisur] && !spiel.andenken[figur.frisur]) {
+  if (Object.hasOwn(SPEZIAL_FRISUREN, figur.frisur) && !spiel.gekauft[figur.frisur] && !spiel.andenken[figur.frisur] && !hatExtra(figur.frisur)) {
     figur.frisur = "kurz";
     figur.spitzen = null;
     fehlt = true;
@@ -33,7 +34,8 @@ interface Entwurf {
   aussehen: Omit<Aussehen, "spitzname">;
 }
 
-export function OutfitsDialog({ konto, schliessen }: { konto: boolean; schliessen: () => void }) {
+/** start="neu": direkt „Neues Outfit“ (Rückfrage vor einem Vorschlag, 0067); nachSpeichern: danach weiter. */
+export function OutfitsDialog({ konto, schliessen, start, nachSpeichern }: { konto: boolean; schliessen: () => void; start?: "neu"; nachSpeichern?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [liste, setListe] = useState<KontoOutfit[] | null>(null);
   const [limit, setLimit] = useState(0);
@@ -44,6 +46,8 @@ export function OutfitsDialog({ konto, schliessen }: { konto: boolean; schliesse
   const [beschaeftigt, setBeschaeftigt] = useState(false);
   const [fehler, setFehler] = useState("");
   const [status, setStatus] = useState("");
+  const [ersetzen, setErsetzen] = useState("");
+  const voll = Boolean(liste && limit && liste.length >= limit);
 
   useEffect(() => {
     const el = dialog.current;
@@ -57,6 +61,7 @@ export function OutfitsDialog({ konto, schliessen }: { konto: boolean; schliesse
     outfitsLesen(abbruch.signal).then(({ outfits, limit }) => {
       setListe(outfits);
       setLimit(limit);
+      if (start === "neu") neu();
     }).catch((e: Error) => { if (!abbruch.signal.aborted) setFehler(e.message); });
     return () => abbruch.abort();
   }, [konto, versuch]);
@@ -65,20 +70,23 @@ export function OutfitsDialog({ konto, schliessen }: { konto: boolean; schliesse
     const { spitzname: _spitzname, ...figur } = aussehen();
     setEntwurf({ id: crypto.randomUUID(), aussehen: figur });
     setName("");
+    setErsetzen("");
     setFehler("");
     setStatus("");
   }
 
   async function speichern(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!entwurf || !name.trim() || beschaeftigt) return;
+    if (!entwurf || !name.trim() || beschaeftigt || (voll && !ersetzen)) return;
     setBeschaeftigt(true);
     setFehler("");
     try {
-      const outfit = await outfitAnlegen({ ...entwurf, name: name.trim() });
+      // Alle Plätze belegt: gewählten Eintrag überschreiben (gleiche Kennung)
+      const outfit = await outfitAnlegen({ ...entwurf, id: voll ? ersetzen : entwurf.id, name: name.trim() });
       setListe((alt) => [outfit, ...(alt ?? []).filter((x) => x.id !== outfit.id)]);
       setEntwurf(null);
       setStatus(`„${outfit.name}“ im Konto gespeichert.`);
+      if (nachSpeichern) { nachSpeichern(); schliessen(); }
     } catch (e) { setFehler((e as Error).message); }
     finally { setBeschaeftigt(false); }
   }
@@ -107,7 +115,7 @@ export function OutfitsDialog({ konto, schliessen }: { konto: boolean; schliesse
     <dialog ref={dialog} className="outfits-dialog" aria-labelledby="outfits-titel"
       onCancel={(e) => { e.preventDefault(); if (!beschaeftigt) { if (loeschen || entwurf) zurListe(); else schliessen(); } }}>
       <header className="outfits-kopf">
-        <h2 id="outfits-titel">Outfits</h2>
+        <h2 id="outfits-titel">{start === "neu" && entwurf ? "Aktuelles Aussehen speichern" : "Outfits"}</h2>
         <button type="button" className="knopf outfits-x" aria-label="Outfits schließen" disabled={beschaeftigt} onClick={schliessen}>×</button>
       </header>
       {!konto ? <p>Melde dich an, um Outfits in deinem Konto zu speichern.</p>
@@ -125,15 +133,21 @@ export function OutfitsDialog({ konto, schliessen }: { konto: boolean; schliesse
             <h3>Neues Outfit</h3>
             <label htmlFor="outfit-name">Name</label>
             <input id="outfit-name" className="ed-text" autoFocus maxLength={40} required value={name} disabled={beschaeftigt} onChange={(e) => setName(e.target.value)} />
+            {voll && liste && <>
+              <p className="klein">Alle {limit} Plätze sind belegt. Welches Outfit soll überschrieben werden?</p>
+              <div className="outfits-ersetzen" role="radiogroup" aria-label="Outfit überschreiben">
+                {liste.map((o) => <label key={o.id} className="outfit-ersetzen"><input type="radio" name="ersetzen" value={o.id} checked={ersetzen === o.id} onChange={() => setErsetzen(o.id)} /> {o.name}</label>)}
+              </div>
+            </>}
             <div className="outfits-aktionen">
-              <button type="button" className="knopf" disabled={beschaeftigt} onClick={zurListe}>Abbrechen</button>
-              <button type="submit" className="primaer" disabled={!name.trim() || beschaeftigt}>Speichern</button>
+              <button type="button" className="knopf" disabled={beschaeftigt} onClick={() => { if (start === "neu") schliessen(); else zurListe(); }}>Abbrechen</button>
+              <button type="submit" className="primaer" disabled={!name.trim() || beschaeftigt || (voll && !ersetzen)}>{voll ? "Überschreiben" : "Speichern"}</button>
             </div>
           </form>
         ) : liste ? (
           <>
-            <button type="button" className="primaer" disabled={liste.length >= limit} onClick={neu}>+ Neues Outfit</button>
-            {liste.length >= limit && <p className="klein">Alle {limit} Plätze sind belegt.</p>}
+            <button type="button" className="primaer" onClick={neu}>+ Neues Outfit</button>
+            <p className="klein">{liste.length} von {limit} Plätzen belegt{voll ? " – beim Speichern wählst du, welches Outfit überschrieben wird" : ""}.</p>
             {liste.length ? <ul className="outfits-liste">
               {liste.map((o) => <li key={o.id}>
                 <button type="button" className="knopf outfit-tragen" aria-label={`„${o.name}“ anziehen`} onClick={() => {

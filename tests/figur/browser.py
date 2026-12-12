@@ -159,7 +159,7 @@ def flow(browser, playwright):
     cookie = first.cookies()[0]["value"]
     requests = [{
         **entry, "id": str(uuid.uuid4()), "name": f"Test {i:02d}"
-    } for i in range(32)]
+    } for i in range(12)]
     from urllib.request import Request, urlopen
     from urllib.error import HTTPError
 
@@ -175,12 +175,12 @@ def flow(browser, playwright):
     with ThreadPoolExecutor(max_workers=10) as pool:
         statuses = list(pool.map(send, requests))
     assert statuses.count(201) == 29 and statuses.count(409) == 3, statuses
-    assert len(first.request.get(API).json()["outfits"]) == 30
+    assert len(first.request.get(API).json()["outfits"]) == 10
     assert first.request.delete(BASE + "/api/konto").ok
     assert second.request.get(API).status == 401
     for context in (first, second, other, guest, admin):
         context.close()
-    report["konto"] = "Drehzyklus, Vorschau, Speicherung, zweiter Browser-Kontext, Kontotrennung, Gast, Admin-Testmodus, Fehler/erneuter Versuch, Bestätigung, idempotenter POST, 30er-Limit mit konkurrierenden Anfragen und Kontolöschung"
+    report["konto"] = "Drehzyklus, Vorschau, Speicherung, zweiter Browser-Kontext, Kontotrennung, Gast, Admin-Testmodus, Fehler/erneuter Versuch, Bestätigung, idempotenter POST, 10er-Limit mit konkurrierenden Anfragen und Kontolöschung"
 
 
 def huete_im_editor(browser):

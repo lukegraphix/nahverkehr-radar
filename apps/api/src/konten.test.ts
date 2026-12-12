@@ -14,6 +14,7 @@ import { Umgebung } from "./umgebung.ts";
 import { Freunde } from "./freunde.ts";
 import { Geschenke } from "./geschenke.ts";
 import { Extras } from "./extras.ts";
+import { KontoOutfits } from "./kontooutfits.ts";
 import { HeimatOrte } from "./heimatorte.ts";
 import { ZugangsAnfragen } from "./zugang.ts";
 import { Fehlerberichte } from "./fehlerberichte.ts";
@@ -34,7 +35,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
     betrieb?.registrieren(a);
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), geschenke: new Geschenke(db), extras: new Extras(db), kofiToken: "kofi-test-token", heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, betreff, text, html) => { post.push({ an, text, betreff, html }); }, zugang, betrieb, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), geschenke: new Geschenke(db), kontoOutfits: new KontoOutfits(db), extras: new Extras(db), kofiToken: "kofi-test-token", heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, betreff, text, html) => { post.push({ an, text, betreff, html }); }, zugang, betrieb, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -49,7 +50,7 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
   }
 
   beforeAll(async () => { db = new pg.Pool({ connectionString: URL }); await migrieren(db); });
-  beforeEach(async () => { await db.query("TRUNCATE betrieb_einstellung, nutzung_tag, leistung_messung, leistung_alarm, konto, konto_fahrt, zugang_anfrage, fehlerbericht, sperre, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, gemeinsam_fahrt, funken_geschenk, kofi_eingang, extra_freischaltung, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
+  beforeEach(async () => { await db.query("TRUNCATE betrieb_einstellung, nutzung_tag, leistung_messung, leistung_alarm, konto, konto_fahrt, zugang_anfrage, fehlerbericht, sperre, freund_code, konto_heimat, konto_heimat_aenderung, fahrt_geteilt, gemeinsam_fahrt, funken_geschenk, kofi_eingang, extra_freischaltung, konto_outfit, meldung_antwort, einladung, login_token, sitzung, meldung, meldung_stimme, moderation CASCADE"); post.length = 0; });
   afterAll(async () => { for (const a of apps) await a.close(); await db?.end(); });
 
   it("unbekannte Adresse ohne Einladung: gleiche Antwort, keine Mail", async () => {
@@ -182,6 +183,26 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect(r.json()).toMatchObject({ neu: 1 });
     expect((await liste(u.cookie))).toContain("kulisse.kanallichter");
     expect((await a.inject({ method: "POST", url: "/api/admin/extras", headers: { cookie: chef.cookie, origin: ORIGIN }, payload: { email: "niemand@example.org", stufe: "fruehschicht" } })).statusCode).toBe(404);
+  });
+
+  it("Outfits (0067): nur eigene, höchstens 10, Überschreiben mit gleicher Kennung, fremde Konten getrennt", async () => {
+    const a = await app("invite");
+    const code = await new Konten(db).einladungErstellen({ maxNutzungen: 2 });
+    const u = await anmelden(a, "of1@example.org", code), v = await anmelden(a, "of2@example.org", code);
+    const look = { haut: 1, frisur: "kurz", haarfarbe: 2, kopf: "keins", kopffarbe: 0, oberteil: 1, unten: "hose", untenfarbe: 0, schal: false, schalfarbe: 0, brille: false, bart: "keiner", ohrringe: false, anstecker: "keiner" };
+    const post = (c: string, id: string, name: string) => a.inject({ method: "POST", url: "/api/konto/outfits", headers: { cookie: c, origin: ORIGIN }, payload: { id, name, aussehen: look } });
+    const ids = Array.from({ length: 11 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    for (let i = 0; i < 10; i++) expect((await post(u.cookie, ids[i]!, `O${i}`)).statusCode).toBeLessThan(300);
+    expect((await post(u.cookie, ids[10]!, "zu viel")).statusCode).toBe(409);
+    // Überschreiben eines vorhandenen Platzes geht auch bei voller Liste
+    expect((await post(u.cookie, ids[3]!, "Neu")).json()).toMatchObject({ id: ids[3], name: "Neu" });
+    const liste = (await a.inject({ url: "/api/konto/outfits", headers: { cookie: u.cookie } })).json();
+    expect(liste.limit).toBe(10); expect(liste.outfits).toHaveLength(10);
+    expect(liste.outfits.find((o: { id: string }) => o.id === ids[3]).name).toBe("Neu");
+    expect((await a.inject({ url: "/api/konto/outfits", headers: { cookie: v.cookie } })).json().outfits).toEqual([]);
+    // Fremde Kennung überschreibt nichts im anderen Konto
+    expect((await post(v.cookie, ids[3]!, "Fremd")).statusCode).toBeLessThan(300);
+    expect((await a.inject({ url: "/api/konto/outfits", headers: { cookie: u.cookie } })).json().outfits.find((o: { id: string }) => o.id === ids[3]).name).toBe("Neu");
   });
 
   it("Meine Fahrten im Konto: nur eigene, neuere gewinnt, Grabstein, Ausschalten löscht alles, Kontolöschung", async () => {
