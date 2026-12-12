@@ -1402,3 +1402,14 @@ button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #
 .fp-figur { display: flex; align-items: center; justify-content: center; gap: 1rem; }
 .fp-bild { display: inline-block; width: 120px; height: 155px; }
 .fp-bild.gespiegelt { transform: scaleX(-1); }
+
+/* Laden (0068) */
+.laden { display: grid; gap: 0.6rem; }
+.laden-neu { position: absolute; top: 4px; left: 4px; padding: 0 0.35em; border-radius: 6px; background: #f97316; color: #fff; font-size: 0.7rem; font-weight: 800; }
+.hut-karte { position: relative; }
+.laden-punkt { display: inline-block; width: 8px; height: 8px; margin-left: 0.35em; border-radius: 50%; background: #f97316; vertical-align: middle; }
+.laden-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.laden-zeile { position: relative; display: grid; gap: 0.15rem; padding-top: 1.1rem; }
+.laden-preis { justify-self: end; font-weight: 700; }
+.laden-stufe .laden-teile { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.laden-abholen { display: grid; gap: 0.35rem; border: 2px solid #f59e0b; }

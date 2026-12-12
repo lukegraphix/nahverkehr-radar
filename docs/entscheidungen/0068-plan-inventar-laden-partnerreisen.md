@@ -1,6 +1,6 @@
 # 0068 – Plan: Ko-fi-Grafiken, Testwege, Partnerreisen, Inventar und Laden
 
-Datum: 2026-12-12 · Kennung: 0068 · Status: Plan, Umsetzung paketweise nach Freigabe
+Datum: 2026-12-12 · Kennung: 0068 · Status: umgesetzt am 12.12.2026 (Pakete 2, 5, 6); Abschnitt 5 offen
 
 ## 1. Ko-fi-Grafiken (Paket 2)
 
@@ -64,6 +64,23 @@ Integrationstest: Kiez eines Freundes nur für Freunde, 404 ohne geöffneten Kie
 - Den Friseur als Ort im Spiel behalten: Er gibt Frisuren nur vor Ort und gehört zum Reiz des Spiels. Im Laden ist er sichtbar, damit man weiß, wo es was gibt.
 - Ko-fi-Pakete nicht kaufbar machen, sondern abholen. Nach dem Ko-fi-Eingang erscheinen sie automatisch, „Abholen“ ist nur die sichtbare Bestätigung.
 - Kein Echtgeld im Laden, der Laden bleibt Funken-only.
+
+### Umsetzung (12.12.2026)
+
+| Teil | Umsetzung |
+|---|---|
+| Laden | „Mein Radar“ → „🛍️ Laden“ (`Laden.tsx`), Reiter: <ul><li>**Neu:** Stücke der letzten 14 Tage</li><li>**Figur:** Hüte, Kleidung, Umhänge, Begleiter für Funken; Saison wie bisher</li><li>**Kiez:** Bauwaren des gezeigten Kiezes mit Stand und Knopf „Zum Kiez“; gebaut wird weiter im Kiez</li><li>**Friseur:** alle Stadtfrisuren mit Ort; gekauft wird vor Ort</li><li>**Dankeschön:** Ko-fi-Stufen mit ✓ je Stück, „Für dich eingetroffen“ → „Abholen“, Link zu Ko-fi</li></ul> |
+| Hinweis-Punkt | Am Laden-Knopf und am Reiter, wenn es neue, noch nicht angesehene Stücke oder nicht abgeholte Dankeschöns gibt. Gemerkt auf dem Gerät (`radar.laden.gesehen`). |
+| Neue Stücke | `katalog.ts`: `NEU_SEIT[id] = "YYYY-MM-DD"` neben dem Katalogeintrag. „Neu“ läuft nach 14 Tagen von selbst aus, die Listen wachsen nicht. |
+| Garderobe | Das bisherige Inventar im Editor heißt jetzt „Garderobe“ und hat neu den Reiter „Kleidung“. Es zeigt Besitz und Kaufbares; gesperrte Stücke mit Grund (Auszeichnung, Saison, Ko-fi). |
+| Echtgeld | Keines im Laden. Ko-fi-Stücke kommen über das Konto, „Abholen“ ist nur die Bestätigung. |
+
+**Browserprüfung** mit Testkonto (Frühschicht vergeben, 500 ✦):
+- Punkt sichtbar; alle Reiter ohne Fehler.
+- „Abholen“ und Ansehen von „Neu“ entfernen den Punkt.
+- Kauf „Partyhut“ mit Meldung.
+
+Unit-Tests `katalog.test.ts`: 14-Tage-Regel, Punktzählung, Ko-fi-Stufen passend zum Katalog.
 
 ## 5. Weitere Fernverbindungen
 

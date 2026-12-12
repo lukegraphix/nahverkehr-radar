@@ -22,6 +22,8 @@ import { KiezAnsicht } from "./KiezAnsicht.tsx";
 import { MehrListe } from "./MehrAnzeigen.tsx";
 import { useExtras } from "./extras.ts";
 import { capeTeile, KOFI_STUFE_NAME, WEICHENJACKE } from "./kofi-extras.ts";
+import { LadenAnsicht } from "./Laden.tsx";
+import { ungesehen, useGesehen } from "./katalog.ts";
 
 /** Lebendige Figur (gleiche Animationen wie auf der Karte). */
 export function LebendeFigur({ groesse = 1.8, zuhause }: { groesse?: number; zuhause?: () => readonly Sport[] }) {
@@ -61,21 +63,21 @@ function Schalter({ label, an, onChange }: { label: string; an: boolean; onChang
   return <button role="switch" aria-checked={an} className={`ed-schalter${an ? " an" : ""}`} onClick={() => onChange(!an)}>{an ? "✓ " : ""}{label}</button>;
 }
 
-const NUR_IN: Record<string, string> = { weihnachten: "Nur in der Weihnachtszeit", halloween: "Nur zu Halloween", ostern: "Nur zu Ostern", sommer: "Nur im Sommer", winter: "Nur im Winter", fruehling: "Nur im Frühling", herbst: "Nur im Herbst" };
+export const NUR_IN: Record<string, string> = { weihnachten: "Nur in der Weihnachtszeit", halloween: "Nur zu Halloween", ostern: "Nur zu Ostern", sommer: "Nur im Sommer", winter: "Nur im Winter", fruehling: "Nur im Frühling", herbst: "Nur im Herbst" };
 /** Hut-Vorschau: Kopf mit Hut (Kiez-Stil). */
 const BEGLEITER_AUSSCHNITT: Record<string, string> = {
   "begleiter.spatz": "34.5 46 16 16", "begleiter.katze": "35.5 42.5 15 18.5", "begleiter.hund": "35.5 43 15 18.5",
   "begleiter.dackel": "28.5 31.5 28 30.5", "begleiter.herzballon": "32.5 26 18 34",
 };
 /** Vorschau einer Ortschaft (Hintergrund der Kiez-Szene) als Kreis – für Auszeichnungen ohne Hut/Begleiter (0048). */
-function OrtschaftBild({ ort }: { ort: Ortschaft }) {
+export function OrtschaftBild({ ort }: { ort: Ortschaft }) {
   const svg = kiezSzene({}, { saisons: [], ortsMerkmale: [], heimat: null }, false, { ort, schicht: "hinten" })
     .replace(/^<svg([^>]*)>/, (_m, a: string) => `<svg${a.replace(/\s(width|height|preserveAspectRatio)="[^"]*"/g, "")} preserveAspectRatio="xMidYMid slice" aria-hidden="true">`)
     .replace(/id="([^"]+)"/g, `id="$1-${ort}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${ort})`).replace(/href="#([^"]+)"/g, `href="#$1-${ort}"`);
   return <span className="ort-bild" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-function HutBild({ hut, art = "hut" }: { hut: Hut; art?: AusstattungsArt }) {
+export function HutBild({ hut, art = "hut" }: { hut: Hut; art?: AusstattungsArt }) {
   const kopf = `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>`;
   const rumpf = `<rect x="15" y="29" width="18" height="21" rx="8" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.2"/>`;
   const cape = capeTeile(hut.svg);
@@ -103,7 +105,7 @@ function Inventar() {
   const feld = reiter;
   return (
     <div className="ed-zeile inventar">
-      <span className="ed-label">Inventar</span>
+      <span className="ed-label">Garderobe</span>
       <div className="ed-chips" role="tablist">
         <button role="tab" aria-selected={reiter === "hut"} className="ed-chip" aria-checked={reiter === "hut"} onClick={() => setReiter("hut")}>🎩 Hüte</button>
         <button role="tab" aria-selected={reiter === "kleidung"} className="ed-chip" aria-checked={reiter === "kleidung"} onClick={() => setReiter("kleidung")}>🧥 Kleidung</button>
@@ -427,8 +429,12 @@ export function ProfilAnsicht({ kiezAuf = false, freundeAuf = false }: { kiezAuf
   const [editor, setEditor] = useState(false);
   const [kiez, setKiez] = useState(kiezAuf);
   const [freunde, setFreunde] = useState(freundeAuf);
+  const [laden, setLaden] = useState(false);
   const hinweise = useRadarHinweise();
+  const extrasMein = useExtras();
+  const ladenPunkt = ungesehen(extrasMein, useGesehen()) > 0;
   if (editor) return <Editor onFertig={() => setEditor(false)} />;
+  if (laden) return <LadenAnsicht onZurueck={() => setLaden(false)} onKiez={() => { setLaden(false); setKiez(true); }} onEditor={() => { setLaden(false); setEditor(true); }} />;
   if (kiez) return <KiezAnsicht onZurueck={() => setKiez(false)} />;
   if (freunde) return <FreundeAnsicht onZurueck={() => setFreunde(false)} onFigur={() => { setFreunde(false); setEditor(true); }} />;
   const kw = isoWoche(new Date());
@@ -451,6 +457,7 @@ export function ProfilAnsicht({ kiezAuf = false, freundeAuf = false }: { kiezAuf
             <button className="knopf" onClick={() => setEditor(true)}><UiSymbol name="person" groesse={18} /> Figur gestalten</button>
             <button className="knopf" onClick={() => setKiez(true)}>🏠 Mein Kiez</button>
             <button className="knopf" onClick={() => setFreunde(true)}>👥 Freunde</button>
+            <button className="knopf" onClick={() => setLaden(true)}>🛍️ Laden{ladenPunkt && <span className="laden-punkt" aria-label="Neues im Laden" />}</button>
           </span>
         </div>
       </div>
