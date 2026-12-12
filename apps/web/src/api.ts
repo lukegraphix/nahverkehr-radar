@@ -203,6 +203,8 @@ export const adminSchenken = (b: { freund?: string; email?: string; anzahl: numb
 
 // ---- Extras (0066) ----
 export const extrasLaden = () => hole<{ gegenstaende: string[] }>("/api/extras");
+/** 0068: Ko-fi-Mitgliedschaft simulieren (gleicher Server-Weg wie der Webhook, ohne Zahlung). */
+export const adminKofiSimulieren = (b: { email: string; stufe: "fruehschicht" | "liniencrew" | "kiezatelier" }) => post<{ ergebnis: "zugeordnet" | "wartet" | "doppelt" | "ignoriert"; stufe: string }>("/api/admin/kofi/simulieren", b);
 export const adminExtras = (b: { freund?: string; email?: string; stufe?: "fruehschicht" | "liniencrew" | "kiezatelier"; gegenstaende?: string[] }) => post<{ neu: number; teile: string[] }>("/api/admin/extras", b);
 
 // ---- Zugang anfragen (0049) ----

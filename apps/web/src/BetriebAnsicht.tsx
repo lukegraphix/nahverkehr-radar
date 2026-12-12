@@ -3,7 +3,7 @@
  * Messung alle 5 Minuten auf dem Server; bei Auffälligkeiten geht ein Bericht per Mail raus.
  */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { adminExtras, adminGeschenke, adminSchenken, betriebBerichtSenden, betriebLaden, betriebZugangSetzen, type BetriebAntwort, type GeschenkGesendet, type Messwerte } from "./api.ts";
+import { adminExtras, adminKofiSimulieren, adminGeschenke, adminSchenken, betriebBerichtSenden, betriebLaden, betriebZugangSetzen, type BetriebAntwort, type GeschenkGesendet, type Messwerte } from "./api.ts";
 import { useFreunde } from "./freunde.ts";
 import { kontoAktualisieren, useKonto } from "./konto.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
@@ -185,6 +185,32 @@ function ExtrasVergeben() {
   );
 }
 
+/** 0068: Testweg ohne Geld – eine Ko-fi-Mitgliedschaft läuft durch denselben Server-Weg wie eine echte Ko-fi-Nachricht. */
+function KofiSimulieren() {
+  const ich = useKonto().stand;
+  const [email, setEmail] = useState("");
+  const [stufe, setStufe] = useState<"fruehschicht" | "liniencrew" | "kiezatelier">("fruehschicht");
+  const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
+  const [sendet, setSendet] = useState(false);
+  const adresse = email.trim() || (ich?.konto?.email ?? "");
+  const TEXT = { zugeordnet: "Zugeordnet – die Teile erscheinen beim nächsten Öffnen der App.", wartet: "Noch kein Konto mit dieser Adresse – wird beim ersten Anmelden zugeordnet.", doppelt: "Diese Nachricht war schon da.", ignoriert: "Nicht gezählt." } as const;
+  return (
+    <div className="einst-karte bt-geschenk">
+      <label className="feld">E-Mail-Adresse (leer = dein Konto)<input type="email" autoComplete="off" placeholder={ich?.konto?.email ?? ""} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <label className="feld">Stufe<select value={stufe} onChange={(e) => setStufe(e.target.value as typeof stufe)}>
+        <option value="fruehschicht">Frühschicht</option><option value="liniencrew">Liniencrew</option><option value="kiezatelier">Kiezatelier</option>
+      </select></label>
+      <button className="knopf" disabled={!/^\S+@\S+\.\S+$/.test(adresse) || sendet} onClick={async () => {
+        setSendet(true); setMeldung(null);
+        try { const r = await adminKofiSimulieren({ email: adresse, stufe }); setMeldung({ text: TEXT[r.ergebnis], gut: true }); }
+        catch (e) { setMeldung({ text: (e as Error).message, gut: false }); } finally { setSendet(false); }
+      }}>{sendet ? "Sende …" : "Mitgliedschaft simulieren"}</button>
+      {meldung && <p className={`klein${meldung.gut ? "" : " fehler"}`} role="status">{meldung.text}</p>}
+      <p className="klein">Prüft Token, Stufenerkennung und Zuordnung wie bei einer echten Ko-fi-Nachricht, ohne Zahlung. Die freigeschalteten Teile bleiben im Konto.</p>
+    </div>
+  );
+}
+
 export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const [d, setD] = useState<BetriebAntwort | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -276,6 +302,8 @@ export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
 
           <h3>Ko-fi-Extras vergeben</h3>
           <ExtrasVergeben />
+          <h3>Ko-fi testen</h3>
+          <KofiSimulieren />
 
           <h3>Bericht per E-Mail</h3>
           <div className="einst-karte">

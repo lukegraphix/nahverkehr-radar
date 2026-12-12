@@ -8,12 +8,22 @@ Datum: 2026-12-12 · Kennung: 0068 · Status: Plan, Umsetzung paketweise nach Fr
 - **Linienumhang, Vorderseite:** Die vordere Stoffbahn liegt vor Jacke und Armen, unter dem Kopf. Nur bei diesem Umhang werden die Arme in der Ruhepose ausgeblendet; beim Winken oder Sitzen gibt es eine Stoffpose.
 - **Kanallichter:** Kiez-Kulisse für Tag und Nacht (`nacht` aus der Szene), auswählbar wie eine Ortschaft. Die Tram fährt in etwa 32 s einmal durch das Bild. Bei „Bewegung reduzieren“ steht sie.
 
+### Umsetzung (12.12.2026)
+
+| Teil | Umsetzung |
+|---|---|
+| Weichenjacke | `Aussehen.kleidung` (Server prüft `oberteil.*` in Outfits). Vorne: Rumpf und Ärmel aus der Vorlage, Ärmel in den Armgruppen, Hand zuletzt. Hinten: gleiche Ärmel, Rücken mit Naht. Seite: eigene Rumpfform mit Kragen und Tasche, Ärmel als Stoffbahn mit Bündchen. Liegt über Hüfte, Rock und Kleid, unter Rucksackgurten und Anstecker. |
+| Linienumhang | `capeTeile()` trennt hintere und vordere Bahn. Vorne: hintere Bahn vor dem Körper, vordere Bahn nach Armen und Schal, vor dem Kopf. Klasse `f-cape-zu`: Arme in Ruhe verdeckt; bei Gesten (`fa-*`) und Ankunft sichtbar, der Arm kommt unter dem Stoff hervor. Der Herzballon-Arm bleibt sichtbar. Seite und Rücken unverändert. Inventarkachel: hinten, Rumpf, vorne, Kopf. |
+| Kanallichter | Ortschaft `kanallichter` mit `extra: "kulisse.kanallichter"`. Ersetzt den ganzen Hintergrund einschließlich der alten Bodenrechtecke. Tag- oder Nachtfassung über `nacht`, IDs je Szene eindeutig, vordere Schicht ohne zweiten Hintergrund. Der Auswahlknopf erscheint nur, wenn die Kulisse im Konto ist (im Testmodus immer). |
+
+Geprüft mit Unit-Tests (`kofi-grafiken.test.ts`) und Browser-Vorschau (drei Ansichten, Winken, Sitzen, Fahrzeug; Kulisse Tag/Nacht).
+
 ## 2. Testwege ohne Geld
 
 | Was | Wie |
 |---|---|
 | Ko-fi-Stufen an ein Testkonto | Betrieb → „Ko-fi-Extras vergeben“: ganze Stufe an Freund oder E-Mail (gibt es schon). |
-| Ko-fi-Webhook selbst | In Ko-fi unter Settings → API → Webhooks schickt „Send test“ eine Beispielnachricht. Ko-fi kennzeichnet sie in der Regel als Spende ohne Stufe, deshalb schaltet sie nichts frei, belegt aber Erreichbarkeit und Token. Ob das so ist, wird mit dem echten Test geprüft. Dazu kommt geplant ein Admin-Knopf „Mitgliedschaft simulieren“: Er schickt eine signierte Testnachricht mit gewählter Stufe und Adresse durch denselben Server-Weg wie Ko-fi. |
+| Ko-fi-Webhook selbst | In Ko-fi unter Settings → API → Webhooks schickt „Send test“ eine Beispielnachricht. Ko-fi kennzeichnet sie in der Regel als Spende ohne Stufe, deshalb schaltet sie nichts frei, belegt aber Erreichbarkeit und Token. Ob das so ist, wird mit dem echten Test geprüft. Dazu gibt es den Admin-Knopf „Mitgliedschaft simulieren“ (Betrieb → „Ko-fi testen“, `POST /api/admin/kofi/simulieren`): Er schickt eine signierte Testnachricht mit gewählter Stufe und Adresse durch denselben Server-Weg wie Ko-fi. |
 | Alles ansehen | Admin-Testmodus → „Freischalten“ (schaltet im Test-Spielstand alles frei, auch die Ko-fi-Teile). |
 | Partnerfahrten | Geplant: Testmodus „Testpartner“. Ein simulierter Freund fährt in der Begleit-Simulation dieselbe Fahrt. Damit lassen sich +10 ✦, Herzen, Nebeneinander-Darstellung und der Zug zu zweit ohne zweites Handy prüfen. |
 

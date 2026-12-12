@@ -16,6 +16,7 @@ const aussehen = z.object({
   anstecker: z.enum(["keiner", "regenbogen", "trans", "nichtbinaer", "bi"]),
   eigene: z.object({ haut: hex.optional(), haar: hex.optional(), oberteil: hex.optional(), unten: hex.optional(), kopf: hex.optional(), schal: hex.optional() }).strict().optional(),
   hut: optionalerArtikel("hut"), umhang: optionalerArtikel("umhang"), begleiter: optionalerArtikel("begleiter"),
+  kleidung: optionalerArtikel("oberteil"),
   spitzen: hex.nullable().optional(), schalMuster: z.enum(["uni", "fan"]).optional(),
 }).strict();
 export const outfitAnfrage = z.object({

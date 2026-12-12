@@ -9,7 +9,7 @@ function outfitTragen(roh: unknown): boolean {
   const { spitzname: _spitzname, ...figur } = bereinigen(roh);
   const spiel = spielstand();
   let fehlt = false;
-  for (const art of ["hut", "umhang", "begleiter"] as const) {
+  for (const art of ["hut", "kleidung", "umhang", "begleiter"] as const) {
     const stueck = AUSSTATTUNG[art].find((item) => item.id === figur[art]);
     if (stueck && !spiel.gekauft[stueck.id] && !(stueck.meilenstein && spiel.auszeichnungen[stueck.meilenstein]) && !hatExtra(stueck.id)) {
       figur[art] = null;

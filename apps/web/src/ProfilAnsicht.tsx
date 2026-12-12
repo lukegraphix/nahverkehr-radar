@@ -21,7 +21,7 @@ import { UiSymbol } from "./symbole.tsx";
 import { KiezAnsicht } from "./KiezAnsicht.tsx";
 import { MehrListe } from "./MehrAnzeigen.tsx";
 import { useExtras } from "./extras.ts";
-import { KOFI_STUFE_NAME } from "./kofi-extras.ts";
+import { capeTeile, KOFI_STUFE_NAME, WEICHENJACKE } from "./kofi-extras.ts";
 
 /** Lebendige Figur (gleiche Animationen wie auf der Karte). */
 export function LebendeFigur({ groesse = 1.8, zuhause }: { groesse?: number; zuhause?: () => readonly Sport[] }) {
@@ -77,9 +77,14 @@ function OrtschaftBild({ ort }: { ort: Ortschaft }) {
 
 function HutBild({ hut, art = "hut" }: { hut: Hut; art?: AusstattungsArt }) {
   const kopf = `<circle cx="24" cy="18" r="11" fill="#fde2c8" stroke="#1f2937" stroke-width="1.3"/>`;
-  const inhalt = art === "hut" ? `${kopf}${hut.svg}` : art === "umhang" ? `${hut.svg}<rect x="15" y="29" width="18" height="21" rx="8" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.2"/>${kopf}` : hut.svg;
+  const rumpf = `<rect x="15" y="29" width="18" height="21" rx="8" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.2"/>`;
+  const cape = capeTeile(hut.svg);
+  const inhalt = art === "hut" ? `${kopf}${hut.svg}`
+    : art === "umhang" ? `${cape.hinten}${rumpf}${cape.vorne}${kopf}`
+    : art === "kleidung" ? `${rumpf}${hut.svg}${WEICHENJACKE.aermel}<g transform="translate(48) scale(-1 1)">${WEICHENJACKE.aermel}</g>${kopf}`
+    : hut.svg;
   // Begleiter: Ausschnitt nach gemessenem Umriss beider Posen (0048) – sonst fehlt dem Dackel die Schnauze bzw. der Kopf
-  const box = art === "hut" ? "4 -15 40 46" : art === "umhang" ? "2 6 44 51" : BEGLEITER_AUSSCHNITT[hut.id] ?? "31 42 20 23";
+  const box = art === "hut" ? "4 -15 40 46" : art === "umhang" ? "2 6 44 51" : art === "kleidung" ? "4 12 40 40" : BEGLEITER_AUSSCHNITT[hut.id] ?? "31 42 20 23";
   return <svg viewBox={box} className="hut-bild" aria-hidden dangerouslySetInnerHTML={{ __html: inhalt }} />;
 }
 
@@ -101,6 +106,7 @@ function Inventar() {
       <span className="ed-label">Inventar</span>
       <div className="ed-chips" role="tablist">
         <button role="tab" aria-selected={reiter === "hut"} className="ed-chip" aria-checked={reiter === "hut"} onClick={() => setReiter("hut")}>🎩 Hüte</button>
+        <button role="tab" aria-selected={reiter === "kleidung"} className="ed-chip" aria-checked={reiter === "kleidung"} onClick={() => setReiter("kleidung")}>🧥 Kleidung</button>
         <button role="tab" aria-selected={reiter === "umhang"} className="ed-chip" aria-checked={reiter === "umhang"} onClick={() => setReiter("umhang")}>🦸 Umhänge</button>
         <button role="tab" aria-selected={reiter === "begleiter"} className="ed-chip" aria-checked={reiter === "begleiter"} onClick={() => setReiter("begleiter")}>🐾 Begleiter</button>
       </div>
@@ -118,7 +124,7 @@ function Inventar() {
                 <HutBild hut={h} art={reiter} />
                 <strong>{h.name}</strong>
                 <span className="klein" style={{ color: SELTENHEIT[h.seltenheit].farbe }}>{SELTENHEIT[h.seltenheit].name}{h.saison ? ` · ${SAISONS[h.saison].name}` : ""}</span>
-                {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ [feld]: auf ? null : h.id })}>{auf ? (reiter === "begleiter" ? "Nach Hause" : "Abnehmen") : (reiter === "hut" ? "Aufsetzen" : reiter === "umhang" ? "Anziehen" : "Mitnehmen")}</button>
+                {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ [feld]: auf ? null : h.id })}>{auf ? (reiter === "begleiter" ? "Nach Hause" : "Abnehmen") : (reiter === "hut" ? "Aufsetzen" : reiter === "umhang" || reiter === "kleidung" ? "Anziehen" : "Mitnehmen")}</button>
                   : h.kofi ? <span className="klein hut-ziel">💛 Ko-fi-Dankeschön<br />ab „{KOFI_STUFE_NAME[h.kofi]}“</span>
                   : m ? <span className="klein hut-ziel">🏅 {m.text}<br />{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
                   : saisonZu ? <span className="klein hut-ziel">{NUR_IN[h.saison!]}</span>

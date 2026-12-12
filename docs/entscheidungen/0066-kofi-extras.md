@@ -31,11 +31,11 @@ Ko-fi-Mitglieder erhalten je Stufe einmalig rein optische Extras. Sie gibt es ni
 
 ## Stand der Grafiken
 
-- **Tragbar:** Linienmütze (mit V4-Seitenprofil), Fiete, Linienumhang (hintere Bahn), Kupfersträhne.
-- **Offen:**
-  - Weichenjacke: neue Kleidungsebene mit Armen in vier Ansichten.
-  - Vordere Stoffbahn des Linienumhangs, mit ausgeblendeten Armen in Ruhepose.
-  - Kulisse Kanallichter im Kiez.
+- **Tragbar:** alle sechs Teile (Stand 12.12.2026, abends, siehe 0068 Abschnitt 1):
+  - Linienmütze (mit V4-Seitenprofil), Fiete, Kupfersträhne
+  - Weichenjacke: neue Ebene „Kleidung“ (`kleidung: "oberteil.weichenjacke"`), Inventar-Reiter „Kleidung“
+  - Linienumhang mit hinterer und vorderer Bahn
+  - Kulisse Kanallichter als Ortschaft im Kiez (Tag/Nacht)
 
 ## Tests
 

@@ -847,6 +847,9 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kb-melden { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 /* Umhang + Begleiter (0027) */
 .f-umhang { transform-box: view-box; transform-origin: 24px 31px; }
+/* Linienumhang (0068): in Ruhe liegen die Arme unter der geschlossenen Vorderbahn; bei Gesten, Sport und Ankunft kommen sie hervor */
+.f-cape-zu .f-arm:not(.f-arm-mit-ballon) { visibility: hidden; }
+.figur[class*=" fa-"] .f-cape-zu .f-arm, .figur.fz-ankunft .f-cape-zu .f-arm { visibility: visible; }
 .figur.fa-joggen .f-umhang, .figur.fa-huepfen .f-umhang { animation: f-wehen 0.7s ease-in-out 3; }
 @keyframes f-wehen { 50% { transform: skewX(-6deg); } }
 .f-schwanz { transform-box: fill-box; transform-origin: 0% 100%; animation: f-wedeln 1.6s ease-in-out infinite; }

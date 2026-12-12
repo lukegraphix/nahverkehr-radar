@@ -183,6 +183,16 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     expect(r.json()).toMatchObject({ neu: 1 });
     expect((await liste(u.cookie))).toContain("kulisse.kanallichter");
     expect((await a.inject({ method: "POST", url: "/api/admin/extras", headers: { cookie: chef.cookie, origin: ORIGIN }, payload: { email: "niemand@example.org", stufe: "fruehschicht" } })).statusCode).toBe(404);
+    // 0068: Mitgliedschaft simulieren – nur Admin, derselbe Server-Weg wie Ko-fi (Zuordnung, späte Zuordnung, keine Dopplung)
+    const sim = (c: string, payload: Record<string, string>) => a.inject({ method: "POST", url: "/api/admin/kofi/simulieren", headers: { cookie: c, origin: ORIGIN }, payload });
+    expect((await sim(u.cookie, { email: "fan@example.org", stufe: "liniencrew" })).statusCode).toBe(403);
+    expect((await sim(chef.cookie, { email: "kein-text", stufe: "liniencrew" })).statusCode).toBe(400);
+    const s3 = await anmelden(a, "sim@example.org", code);
+    expect((await sim(chef.cookie, { email: "SIM@example.org", stufe: "fruehschicht" })).json()).toMatchObject({ ergebnis: "zugeordnet" });
+    expect((await sim(chef.cookie, { email: "sim@example.org", stufe: "liniencrew" })).json()).toMatchObject({ ergebnis: "zugeordnet" });
+    expect((await liste(s3.cookie)).sort()).toEqual(["begleiter.fiete", "hut.linienmuetze", "oberteil.weichenjacke", "umhang.linienumhang"]);
+    expect((await sim(chef.cookie, { email: "neu-sim@example.org", stufe: "kiezatelier" })).json()).toMatchObject({ ergebnis: "wartet" });
+    expect((await db.query("SELECT count(*)::int n FROM extra_freischaltung WHERE quelle = 'kofi' AND konto_id = $1", [(await db.query("SELECT id FROM konto WHERE email = 'sim@example.org'")).rows[0].id])).rows[0].n).toBe(4);
   });
 
   it("Outfits (0067): nur eigene, höchstens 10, Überschreiben mit gleicher Kennung, fremde Konten getrennt", async () => {

@@ -4,6 +4,7 @@
  * - offen: Lesen ohne Konto (spätere Öffnung, Paket 7); Schreiben (Meldungen, Stimmen) immer nur mit Konto
  * Schreibende Routen prüfen den Origin (CSRF) und sind begrenzt.
  */
+import { randomUUID } from "node:crypto";
 import cookie from "@fastify/cookie";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -739,13 +740,31 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       if (!d.kofiToken) return reply.code(503).send(fehler("quelle_ausgefallen", "Ko-fi ist nicht eingerichtet"));
       let x: Record<string, unknown> | null = null;
       try { const roh = (req.body as Record<string, unknown> | null)?.data; x = typeof roh === "string" ? JSON.parse(roh) as Record<string, unknown> : null; } catch { x = null; }
-      if (!x || typeof x.verification_token !== "string" || !tokenGleich(x.verification_token, d.kofiToken)) return reply.code(401).send(fehler("ungueltige_anfrage", "Token ungültig"));
+      const r = await kofiNachricht(x);
+      if (r === "token") return reply.code(401).send(fehler("ungueltige_anfrage", "Token ungültig"));
+      return { ok: true };
+    });
+    /** Ein Weg für echte und simulierte Ko-fi-Nachrichten: Token prüfen, nur Mitgliedschaften mit bekannter Stufe zählen. */
+    const kofiNachricht = async (x: Record<string, unknown> | null) => {
+      if (!x || typeof x.verification_token !== "string" || !tokenGleich(x.verification_token, d.kofiToken ?? "")) return "token" as const;
       const stufe = stufeAus(x.tier_name);
       if (x.type === "Subscription" && stufe && typeof x.email === "string" && typeof x.message_id === "string" && x.message_id.length <= 100) {
         const r = await ex.kofiEingang(x.message_id, x.email, stufe);
-        app.log.info({ kofi: r, stufe }, "Ko-fi-Mitgliedschaft"); // keine Adresse im Protokoll
+        app.log.info({ kofi: r, stufe, simuliert: x.message_id.startsWith("sim-") }, "Ko-fi-Mitgliedschaft"); // keine Adresse im Protokoll
+        return r;
       }
-      return { ok: true };
+      return "ignoriert" as const;
+    };
+    // Testweg ohne Geld (0068): schickt eine Ko-fi-Mitgliedschaft mit gewählter Stufe und Adresse durch denselben Server-Weg
+    app.post("/api/admin/kofi/simulieren", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Admins"));
+      if (!d.kofiToken) return reply.code(503).send(fehler("quelle_ausgefallen", "Ko-fi ist nicht eingerichtet (KOFI_VERIFICATION_TOKEN fehlt)"));
+      const p = z.object({ email: z.string().trim().email().max(200), stufe: z.enum(Object.keys(STUFEN) as [Stufe, ...Stufe[]]) }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail-Adresse und Stufe angeben"));
+      const name = { fruehschicht: "Frühschicht", liniencrew: "Liniencrew", kiezatelier: "Kiezatelier" }[p.data.stufe];
+      const ergebnis = await kofiNachricht({ verification_token: d.kofiToken, type: "Subscription", tier_name: name, email: p.data.email, message_id: `sim-${randomUUID()}` });
+      return { ergebnis, stufe: p.data.stufe };
     });
     app.post("/api/admin/extras", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;

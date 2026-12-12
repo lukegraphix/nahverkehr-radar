@@ -11,6 +11,8 @@
  *
  * Laden: `preis: null` = nur als Auszeichnung, nie im Laden. Funken gibt es nie für Echtgeld.
  */
+import KANAL_NACHT from "./kulissen/kanallichter-nacht.svg?raw";
+import KANAL_TAG from "./kulissen/kanallichter-tag.svg?raw";
 import type { Sport } from "./figur.ts";
 import { ANTENNE, PLATZ_FAKTOR, sortiment, type Effekt, type KiezKontext, type SaisonId } from "./wirtschaft.ts";
 
@@ -300,14 +302,29 @@ export function sportArten(gekauft: Record<string, unknown>): Sport[] {
 
 /** Szene (viewBox 360×200): Himmel, Gehweg und alle gebauten Teile an ihren festen Plätzen. */
 // ---------- Ortschaften (0030): Hintergrund je Kiez, freigeschaltet durch Errungenschaften ----------
-export type Ortschaft = "stadt" | "berge" | "ostsee" | "nordsee" | "land";
-export const ORTSCHAFTEN: { id: Ortschaft; name: string; meilenstein: string | null; text: string }[] = [
+export type Ortschaft = "stadt" | "berge" | "ostsee" | "nordsee" | "land" | "kanallichter";
+/** extra: Ko-fi-Dankeschön (0066), freigeschaltet über das Konto statt über einen Meilenstein. */
+export const ORTSCHAFTEN: { id: Ortschaft; name: string; meilenstein: string | null; extra?: string; text: string }[] = [
   { id: "stadt", name: "Stadt", meilenstein: null, text: "Häuserzeile im Hintergrund – von Anfang an." },
   { id: "land", name: "Auf dem Land", meilenstein: "land", text: "Felder, Scheune und Windrad – für 25 verschiedene Stationen." },
   { id: "berge", name: "In den Bergen", meilenstein: "berge", text: "Gipfel mit Schnee – für eine begleitete Fahrt in den Alpen (südlich von 47,8° N)." },
   { id: "ostsee", name: "An der Ostsee", meilenstein: "ostsee", text: "Strand, Strandkorb, ruhiges Meer – für eine begleitete Fahrt an der Ostseeküste." },
   { id: "nordsee", name: "An der Nordsee", meilenstein: "nordsee", text: "Deich, Leuchtturm, Wellen – für eine begleitete Fahrt an der Nordseeküste." },
+  { id: "kanallichter", name: "Kanallichter", meilenstein: null, extra: "kulisse.kanallichter", text: "Kanal mit Speichern, Uferweg und Tram auf dem Viadukt, tagsüber und nachts – Ko-fi-Dankeschön ab „Kiezatelier“." },
 ];
+/** Ortschaft frei? Meilenstein erreicht, Ko-fi-Extra im Konto oder Testmodus. */
+export const ortFrei = (o: (typeof ORTSCHAFTEN)[number], auszeichnungen: Record<string, unknown>, hatExtra: (id: string) => boolean, test: boolean) =>
+  test || (o.extra ? hatExtra(o.extra) : !o.meilenstein || Boolean(auszeichnungen[o.meilenstein]));
+/**
+ * Kanallichter (0068): vollständiger Hintergrund (Himmel, Kanal, Viadukt mit Tram, Uferweg, Straße, Gehweg) aus der
+ * Vorlage, Tag- und Nachtfassung. IDs je Szene eindeutig, damit mehrere Szenen auf einer Seite sich nicht stören.
+ */
+let kanalNummer = 0;
+function kanallichterSvg(nacht: boolean): string {
+  const n = ++kanalNummer;
+  return (nacht ? KANAL_NACHT : KANAL_TAG).replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "")
+    .replace(/id="([^"]+)"/g, `id="$1-${n}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${n})`);
+}
 /** Bodenschatten unter den Teilen vorne – damit nichts schwebt (0033). */
 const schatten = (cx: number, y: number, rx: number) => `<ellipse cx="${cx}" cy="${y}" rx="${rx}" ry="${(rx * 0.16).toFixed(1)}" fill="rgb(0 0 0 / .22)"/>`;
 const SCHATTEN: Record<string, string> = {
@@ -394,7 +411,7 @@ export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext,
   const teile = KIEZ.filter((w) => sichtbar(w, gekauft, platziert, k.saisons))
     .filter((w) => schicht === "alles" || (schicht === "vorne") === VORNE.has(w.id)).sort((a, b) => a.ebene - b.ebene);
   const winter = k.saisons.includes("winter");
-  const hintergrund = schicht === "vorne" ? "" : `<defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient></defs>
+  const hintergrund = schicht === "vorne" ? "" : o.ort === "kanallichter" ? kanallichterSvg(nacht) : `<defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient></defs>
   <rect width="360" height="160" fill="url(#kz-himmel)"/>
   ${nacht ? `<circle cx="320" cy="26" r="10" fill="#fef9c3"/><circle cx="316" cy="23" r="10" fill="#312e81"/>${[[40, 20], [90, 40], [200, 18], [250, 36], [150, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="#fff"/>`).join("")}` : `<circle cx="36" cy="30" r="13" fill="#fde047"/>`}
   ${kulisse(o.ort ?? "stadt", nacht, winter)}

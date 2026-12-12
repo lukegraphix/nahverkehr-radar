@@ -9,7 +9,8 @@ import { nearby, orte, stadtVon, umgebungLesen } from "./api.ts";
 import { aktiverKiez, kiezFortschritt, kiezListe, kiezSicht, naechsterKiez, stadtFrei, teilSchluessel, type KiezEintrag, type KiezId } from "./kieze.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { npcBesucherHeute, oeffentlichesSortiment, ortsMerkmale, PRODUKT_NACH_ID } from "./kiezBesuch.ts";
-import { ANTENNEN, fundStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
+import { ANTENNEN, fundStufe, imLaden, KIEZ, kiezSzene, ORTSCHAFTEN, ortFrei, type Ortschaft, platzWahl, postenVon, sportArten, standStufe, WAHL_PLAETZE, WARE_NACH_ID, type Ware } from "./kiez.ts";
+import { hatExtra, useExtras } from "./extras.ts";
 import { aktiv, heimatAendern, heimatAendernMitKonto, heimatStand, aktiverHeimat, heimatAktivSetzen, heimatListe, heimatUmgebungSetzen, heimatVerkehrSetzen, istAenderung, naechsteAenderung, PLAETZE, PLATZ_NAME, TEMP_MAX_TAGE, useHeimat, type HeimatHalt, type Platz } from "./heimat.ts";
 import { aktiveStaerkungen, tagKey, ortWaehlen, platzieren, spielEreignis, spielKaufen, spielstand, useSpiel, kiezAktivSetzen, kiezInfoSetzen } from "./spiel.ts";
 import { ANTENNE, funkenJeFund, funkenJe20Halte, MAX_FUNDSTUFE, GENIESSEN, KIEZ_PLAETZE, friseurFrisur, einkommenDetails, fundRadius, kasse, saisonsAm, SAISONS, sortiment, WOHLFUEHL_MAX, type KiezKontext } from "./wirtschaft.ts";
@@ -250,6 +251,7 @@ function LadenListe({ waren, gekauft, funken, kiez, onMeldung, grenze = 4 }: { w
 }
 
 export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
+  useExtras(); // Ko-fi-Kulisse erscheint, sobald das Konto sie meldet
   const sp = useSpiel();
   const freundeLokal = useFreunde();
   const h = useHeimat();
@@ -275,7 +277,7 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
   // Auf dem Stand: was wirklich angeboten wird (Sortiment inkl. Umgebung + gewählte Handelsware), ohne Frisuren
   const standSymbole = oeffentlichesSortiment({ ...sp, gekauft: g, platziert }, heim ?? null).map((e) => PRODUKT_NACH_ID.get(e.id)).filter((p) => p && p.art !== "frisur").map((p) => p!.symbol);
   const ortDef = ORTSCHAFTEN.find((o) => o.id === sicht.ort);
-  const ort: Ortschaft = ortDef && (!ortDef.meilenstein || sp.auszeichnungen[ortDef.meilenstein] || testmodusAktiv()) ? ortDef.id : "stadt";
+  const ort: Ortschaft = ortDef && ortFrei(ortDef, sp.auszeichnungen, hatExtra, testmodusAktiv()) ? ortDef.id : "stadt";
   const ein = einkommenDetails(postenVon(g, kontext.saisons, platziert), kontext);
   const proTag = ein.proTag;
   const k = kasse(sicht.kasseSeit, sp.letzteFahrt, proTag, jetzt);
@@ -326,7 +328,8 @@ export function KiezAnsicht({ onZurueck }: { onZurueck: () => void }) {
       <NaechsterKiezKarte eintraege={eintraege} />
       <div className="ed-chips kiez-orte" role="radiogroup" aria-label="Ortschaft">
         {ORTSCHAFTEN.map((o) => {
-          const frei = !o.meilenstein || Boolean(sp.auszeichnungen[o.meilenstein]) || testmodusAktiv();
+          const frei = ortFrei(o, sp.auszeichnungen, hatExtra, testmodusAktiv());
+          if (o.extra && !frei) return null; // Ko-fi-Kulisse nur zeigen, wenn sie im Konto ist
           return <button key={o.id} role="radio" aria-checked={ort === o.id} className="ed-chip" disabled={!frei} title={o.text} onClick={() => ortWaehlen(o.id, kid)}>{frei ? "" : "🔒 "}{o.name}</button>;
         })}
       </div>
