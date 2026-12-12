@@ -37,8 +37,11 @@ aktiv_zip=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/gtfs.zip")
 if [[ -n ${GTFS_ORDNER:-} && -n ${OEPNVDE_EMAIL:-} && -n ${OEPNVDE_PASS:-} ]]; then
   # Neueste DELFI-Datei mit dem Betreiberkonto holen (0065); ältere Dateien im Ordner entfernen
   mkdir -p "$GTFS_ORDNER"
-  python3 -I infra/delfi/abruf.py gtfs "$GTFS_ORDNER" | sed "s/^/$(date '+%F %T') DELFI-Abruf: /" || log "DELFI-Abruf fehlgeschlagen – nehme die vorhandene Datei"
+  for art in gtfs zhv; do
+    python3 -I infra/delfi/abruf.py "$art" "$GTFS_ORDNER" | sed "s/^/$(date '+%F %T') DELFI-Abruf $art: /" || log "DELFI-Abruf $art fehlgeschlagen – nehme die vorhandene Datei"
+  done
   ls -1t "$GTFS_ORDNER"/*fahrplaene_gesamtdeutschland_gtfs*.zip 2>/dev/null | tail -n +2 | xargs -r rm -f
+  ls -1t "$GTFS_ORDNER"/*zHV_gesamt.zip 2>/dev/null | tail -n +2 | xargs -r rm -f
 fi
 if [[ -n ${GTFS_ORDNER:-} ]]; then
   ordner_zip=$(ls -1t "$GTFS_ORDNER"/*fahrplaene_gesamtdeutschland_gtfs*.zip 2>/dev/null | head -1 || true)
@@ -98,7 +101,9 @@ wartung_an 30
 trap 'log "Fehler – Router wieder starten"; dc start router >/dev/null 2>&1 || true; wartung_aus' ERR
 dc stop router >/dev/null
 log "Import $stand (Basis $aktiv)"
-if ! BASIS=$aktiv bash infra/router/import.sh "$stand" "$osm" "$zip" > "$log_dir/import-$stand.log" 2>&1; then
+zhv_zip=$( [[ -n ${GTFS_ORDNER:-} ]] && ls -1t "$GTFS_ORDNER"/*zHV_gesamt.zip 2>/dev/null | head -1 || true )
+[[ -n ${GTFS_ORDNER:-} && -z $zhv_zip ]] && { log "DELFI: keine zHV-Datei in $GTFS_ORDNER – Abbruch (ohne Hierarchie nicht nutzbar)"; dc start router >/dev/null; wartung_aus; exit 1; }
+if ! ZHV_ZIP=$zhv_zip BASIS=$aktiv bash infra/router/import.sh "$stand" "$osm" "$zip" > "$log_dir/import-$stand.log" 2>&1; then
   log "Import fehlgeschlagen (siehe import-$stand.log) – alter Stand bleibt aktiv"
   rm -rf "$RADAR_DATA/snapshots/$stand"
   dc start router >/dev/null; wartung_aus; ergebnis fehler "$stand" "Import fehlgeschlagen"; exit 1

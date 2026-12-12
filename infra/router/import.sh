@@ -10,6 +10,8 @@
 #   BASIS            optional: vorhandener Stand, dessen data/ vorher KOPIERT wird (keine Hardlinks – MOTIS schreibt
 #                    Dateien neu und würde sonst den aktiven Stand verändern). MOTIS überspringt dann Schritte,
 #                    deren Eingaben (Hash in data/meta) unverändert sind, z. B. OSM, Straßenrouting, Kacheln.
+#   ZHV_ZIP          optional (DELFI direkt, 0065): zHV-Datei. Dann wird die Haltestellen-Hierarchie ergänzt, und der
+#                    Router berechnet Bahnverläufe weiter aus OSM-Gleisen, Busse nutzen die Verläufe aus dem Feed.
 #
 # Ergebnis: $RADAR_DATA/snapshots/<stand-name>/ mit data/, gtfs.zip (Steige korrigiert, 0054), import.log, messung.txt
 # Der Stand wird NICHT aktiviert; das macht infra/router/aktivieren.sh nach der Prüfung.
@@ -39,6 +41,16 @@ ln -sfn "$gtfs" gtfs.zip
 ln -sfn "$MOTIS_DIR/tiles-profiles" tiles-profiles
 ln -sfn "$MOTIS_DIR/ui" ui
 cp "$repo/infra/router/config.de.yml" config.yml
+if [[ -n ${ZHV_ZIP:-} ]]; then
+  # DELFI liefert shapes.txt; Bahn bleibt auf OSM-Gleisen (DELFI-Bahnverläufe sind grob), Bus/Fernbus aus dem Feed
+  python3 -I - config.yml <<'PY'
+import sys, re
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+s = re.sub(r"(route_shapes:\n\s+mode:) missing[^\n]*", r"\1 all          # DELFI: Bahn aus OSM-Gleisen\n    clasz: { BUS: false, COACH: false }   # Busse: Verläufe aus dem Feed", s)
+open(p, "w", encoding="utf-8").write(s)
+PY
+  grep -q "COACH: false" config.yml || { echo "config: route_shapes nicht angepasst" >&2; exit 1; }
+fi
 {
   echo "stand=$name"
   echo "start=$(date -Is)"
@@ -59,7 +71,7 @@ echo "pruefung=bestanden" >> messung.txt
 # Unzuverlässige Bus-/Tramsteige (> 30 m neben der Haltestelle) auf die Haltestellenmitte legen (0054). Router und
 # Haltestellenindex lesen danach dieselbe korrigierte gtfs.zip; die Änderungszeit des Originals bleibt erhalten
 # (auto-update.sh vergleicht sie mit gtfs.de).
-python3 -I "$repo/apps/worker/scripts/steige_korrigieren.py" "$gtfs" gtfs-korrigiert.zip --json steige.json | tee steige.txt
+python3 -I "$repo/apps/worker/scripts/steige_korrigieren.py" "$gtfs" gtfs-korrigiert.zip --json steige.json ${ZHV_ZIP:+--zhv "$ZHV_ZIP"} | tee steige.txt
 rm gtfs.zip && mv gtfs-korrigiert.zip gtfs.zip && touch -r "$gtfs" gtfs.zip
 echo "steige=$(cat steige.txt)" >> messung.txt
 

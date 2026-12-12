@@ -82,3 +82,28 @@ DELFI stellt GTFS und zHV in der Regel montags bereit, bei einem Feiertag in Hes
 **Nebenbefund behoben:** Die Prüfung nach dem Umschalten (`smoke.py`) fragte ein festes Datum (07.12.2026) ab. Nach diesem Tag wäre jedes Update gescheitert. Jetzt wird der nächste Montag um 08:00 abgefragt, und jeder Fehlfall wird einzeln protokolliert.
 
 **Stand:** dev und live bleiben bis zur Umsetzung von 1 bis 3 auf gtfs.de.
+
+## Umsetzung und zweiter Import auf dev (12.12.2026)
+
+- **`steige_korrigieren.py --zhv`:**
+  - Haltestellen-Hierarchie über die DHID, fehlende Haltestellen aus dem zHV (amtlicher Name, Mitte) bzw. aus der Mitte ihrer Steige.
+  - Steignummern aus dem zHV.
+  - Gattungen in den Liniennamen: DB Fernverkehr „ICE“/„IC“, FlixBus und FlixTrain „FLX“.
+  - Danach die Steig-Korrektur auf der vollständigen Hierarchie.
+- **`import.sh` mit `ZHV_ZIP`:** `route_shapes: mode: all` und `clasz: { BUS: false, COACH: false }`, also Bahn aus OSM, Busse aus DELFI.
+- **`auto-update.sh`:** holt GTFS und zHV, bricht ohne zHV ab.
+
+| Messwert | gtfs.de | DELFI |
+|---|---|---|
+| Router-Import | 3200 s | 997 s (mit OSM-Bahnverläufen) |
+| Gesamt bis Umschalten | ~3500 s | 1458 s |
+| Spitzen-RAM | – | 10,7 GB (Grenze 11 GB) |
+| Haltestellen zugeordnet | – | 449.397 Steige; 222.892 Haltestellen aus dem zHV, 956 aus Steigen |
+| Steige auf die Mitte gelegt (> 30 m) | ~89.000 | 96.513 |
+| Liniennamen ergänzt | – | 358 |
+
+**Prüfung nach dem Umschalten:** 0 Fehler. „ICE 6“ und „ICE 40“ werden als Fernzüge erkannt. Die S6 folgt den Gleisen: 692 Punkte statt 12.
+
+Fall aus 0052 (Weißenfels): Bus 800 startet jetzt an der Haltestellenmitte und zeigt „Steig 2“.
+
+Fernbusse anderer Anbieter (Tschechien, Polen) sind im DELFI-Feed nicht enthalten, siehe 0068.

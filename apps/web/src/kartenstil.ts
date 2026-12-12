@@ -6,7 +6,7 @@ import type { StyleSpecification } from "maplibre-gl";
  * Kacheln und Schriften kommen vom eigenen Server (MODELL.md: nichts von Drittanbietern).
  */
 export const ATTRIBUTION =
-  '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL) · Fahrplan: DELFI e.V. über gtfs.de (CC BY 4.0)';
+  '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL) · Fahrplan: <a href="/quellen.html" target="_blank" rel="noopener">DELFI e.V. (CC BY 4.0), bearbeitet</a>';
 
 export function kartenstil(dunkel: boolean): StyleSpecification {
   const f = dunkel

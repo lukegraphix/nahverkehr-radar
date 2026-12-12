@@ -1,0 +1,44 @@
+# 0068 – Plan: Ko-fi-Grafiken, Testwege, Partnerreisen, Inventar und Laden
+
+Datum: 2026-12-12 · Kennung: 0068 · Status: Plan, Umsetzung paketweise nach Freigabe
+
+## 1. Ko-fi-Grafiken (Paket 2)
+
+- **Weichenjacke:** neue Ebene „Oberteil-Extra“ über dem Rumpf. Die Ärmel liegen in den bewegten Armgruppen. Gezeichnet für vier Ansichten, Gehen und Sitzen. Wählbar im Inventar unter „Kleidung“.
+- **Linienumhang, Vorderseite:** Die vordere Stoffbahn liegt vor Jacke und Armen, unter dem Kopf. Nur bei diesem Umhang werden die Arme in der Ruhepose ausgeblendet; beim Winken oder Sitzen gibt es eine Stoffpose.
+- **Kanallichter:** Kiez-Kulisse für Tag und Nacht (`nacht` aus der Szene), auswählbar wie eine Ortschaft. Die Tram fährt in etwa 32 s einmal durch das Bild. Bei „Bewegung reduzieren“ steht sie.
+
+## 2. Testwege ohne Geld
+
+| Was | Wie |
+|---|---|
+| Ko-fi-Stufen an ein Testkonto | Betrieb → „Ko-fi-Extras vergeben“: ganze Stufe an Freund oder E-Mail (gibt es schon). |
+| Ko-fi-Webhook selbst | In Ko-fi unter Settings → API → Webhooks schickt „Send test“ eine Beispielnachricht. Ko-fi kennzeichnet sie in der Regel als Spende ohne Stufe, deshalb schaltet sie nichts frei, belegt aber Erreichbarkeit und Token. Ob das so ist, wird mit dem echten Test geprüft. Dazu kommt geplant ein Admin-Knopf „Mitgliedschaft simulieren“: Er schickt eine signierte Testnachricht mit gewählter Stufe und Adresse durch denselben Server-Weg wie Ko-fi. |
+| Alles ansehen | Admin-Testmodus → „Freischalten“ (schaltet im Test-Spielstand alles frei, auch die Ko-fi-Teile). |
+| Partnerfahrten | Geplant: Testmodus „Testpartner“. Ein simulierter Freund fährt in der Begleit-Simulation dieselbe Fahrt. Damit lassen sich +10 ✦, Herzen, Nebeneinander-Darstellung und der Zug zu zweit ohne zweites Handy prüfen. |
+
+## 3. Partnerreisen (Paket 5)
+
+- **Nebeneinander statt übereinander:** Liegen zwei Figuren näher als etwa 18 px am Bildschirm, rücken sie seitlich auseinander. Die eigene Figur bleibt genau auf dem GPS-Punkt (Regel aus 0057), nur die Figur des Freundes weicht aus.
+- **Gemeinsame Fahrt:** Sind beide in derselben Fahrt (Abgleich wie bei „Gemeinsam gefahren“), zeigt die Karte ein breiteres Fahrzeug mit beiden Köpfen im Fenster, die sich zueinander neigen.
+- **Freundesliste:** Ein Klick auf einen Freund öffnet sein Profil mit Figur (drehbar) und „Kiez ansehen“. Der Kiez wird nur lesend angezeigt; Einkaufen gibt es weiter nur vor Ort.
+
+## 4. Inventar und Laden (Paket 6)
+
+**Ziel:** ein Ort für alles, was man hat, und ein Ort für alles, was man bekommen kann.
+
+| Bereich | Inhalt |
+|---|---|
+| **Garderobe** (statt verstreuter Listen) | Reiter Figur (Frisur, Farben), Kleidung, Hüte, Umhänge, Begleiter, Outfits. Zeigt nur Besitz und aktuell Kaufbares. Gesperrte Stücke mit Grund: Auszeichnung, Saison, Ko-fi. |
+| **Laden** (ein Einstieg) | Reiter **Neu** (zuletzt hinzugefügte Stücke, mit Hinweis-Punkt), **Figur** (Hüte, Umhänge, Begleiter), **Kiez** (Bauen), **Friseur** (Liste der Stadtfrisuren mit Ort, gekauft wird weiter vor Ort), **Dankeschön** (Ko-fi-Pakete abholen, Status je Stufe, Link zu Ko-fi). |
+| **Neue Stücke** | Ein Katalog mit `seit`-Datum; „Neu“ ist 14 Tage markiert. So kannst du laufend Neues ergänzen, ohne dass Listen wachsen („Mehr anzeigen“ bleibt). |
+
+**Empfehlung:**
+- Ja, einen gemeinsamen Laden mit Garderobe einführen.
+- Den Friseur als Ort im Spiel behalten: Er gibt Frisuren nur vor Ort und gehört zum Reiz des Spiels. Im Laden ist er sichtbar, damit man weiß, wo es was gibt.
+- Ko-fi-Pakete nicht kaufbar machen, sondern abholen. Nach dem Ko-fi-Eingang erscheinen sie automatisch, „Abholen“ ist nur die sichtbare Bestätigung.
+- Kein Echtgeld im Laden, der Laden bleibt Funken-only.
+
+## 5. Weitere Fernverbindungen
+
+Im DELFI-Feed gibt es Fernbusse nur von FlixBus (305 Linien). RegioJet, Leo Express (Bus) oder andere tschechische und polnische Busanbieter fehlen. Die genannte abendliche Verbindung über Naumburg nach Prag ist darin nicht enthalten. Möglich wäre ein zusätzlicher offener Feed des jeweiligen Anbieters, falls verfügbar und lizenzrechtlich passend. Das wäre eine eigene Prüfung je Anbieter und kommt in den Plan.

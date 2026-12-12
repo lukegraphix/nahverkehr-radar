@@ -121,7 +121,7 @@ export function EinstellungenAnsicht({ konto, onAnleitung }: { konto?: ReactNode
         {instanz.spenden && <p className="klein einst-hinweis">Die App ist kostenlos und ohne Werbung. Wer mag, hilft mit einer kleinen Spende beim Betrieb dieser Instanz (Server, Fahrplandaten-Updates). Freiwillig – alle Funktionen bleiben gleich.</p>}
       </Gruppe>
       <KlappGruppe titel="Über">
-        <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan (DELFI über gtfs.de), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>
+        <div className="ueber"><Logo groesse={56} /><div><strong>Nahverkehr-Radar</strong><br /><span className="klein">Planzeiten aus dem Deutschlandfahrplan der DELFI e.V. (CC BY 4.0), Karte © OpenStreetMap-Mitwirkende. Echtzeit noch nicht freigegeben.</span></div></div>
         {instanz.impressum && <a className="einst-link" href={instanz.impressum} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Impressum</a>}
         {instanz.datenschutz && <a className="einst-link" href={instanz.datenschutz} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Datenschutzerklärung</a>}
         <a className="einst-link" href="/quellen.html"><UiSymbol name="info" groesse={18} /> Quellen und Lizenzen</a>
