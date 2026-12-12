@@ -107,3 +107,24 @@ DELFI stellt GTFS und zHV in der Regel montags bereit, bei einem Feiertag in Hes
 Fall aus 0052 (Weißenfels): Bus 800 startet jetzt an der Haltestellenmitte und zeigt „Steig 2“.
 
 Fernbusse anderer Anbieter (Tschechien, Polen) sind im DELFI-Feed nicht enthalten, siehe 0068.
+
+## Korrektur: alle Linienverläufe aus OSM (12.12.2026, abends)
+
+**Rückmeldung nach dem Umstieg:**
+- Buslinien gingen über Häuser, statt der Straße zu folgen.
+- Am Starthalt knickte die Linie ab.
+
+**Ursache:**
+- Die Busverläufe in DELFI sind grob, nur wenige Punkte zwischen den Halten.
+- Sie beginnen am unkorrigierten Steig, während die Steig-Korrektur den Halt auf die Mitte legt.
+- Mit gtfs.de berechnete der Router alle Verläufe aus OSM, weil der Feed keine hatte.
+
+**Lösung in der Datengrundlage:** `route_shapes: mode: all` ohne Ausnahmen. Bus, Tram, Bahn, Schiff und Seilbahn werden wie vorher aus OSM berechnet. Von DELFI kommen Fahrplan, Hierarchie, Steige und Namen.
+
+| Messwert (dev) | DELFI-Verläufe für Bus | alle aus OSM |
+|---|---|---|
+| Router-Import | 997 s | 3439 s |
+| Bus 800 Weißenfels | grob, Knick am Start | 88 Punkte/km, Start 4 m vom Einstieg |
+| Bus 65 Leipzig Allee-Center | über Häuser | 44 Punkte/km, Start 1 m vom Einstieg |
+
+Der Router speichert berechnete Verläufe zwischen. Folge-Updates mit gleichem OSM-Stand sind deshalb schneller.

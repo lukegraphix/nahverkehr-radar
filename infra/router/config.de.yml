@@ -15,7 +15,10 @@ timetable:
   railviz: true
   with_shapes: true
   route_shapes:
-    mode: missing        # Feed hat keine shapes.txt -> Verläufe aus OSM berechnen
+    # all: ALLE Linienverläufe aus OSM berechnen (Straße, Gleis, Wasser, Seil) und Feed-Verläufe ersetzen (0065).
+    # DELFI liefert zwar shapes.txt, die Busverläufe sind aber grob (über Häuser) und beginnen an den unkorrigierten
+    # Steigen. Berechnete Verläufe werden im Cache des Routers wiederverwendet (Folge-Updates schneller).
+    mode: all
     n_threads: 6
   adjust_footpaths: true
   extend_missing_footpaths: true
