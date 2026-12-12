@@ -222,3 +222,21 @@ export function testSaisonSetzen(id: string) {
   try { localStorage.setItem(SAISON_KEY, id); } catch { /* privat */ }
   location.reload();
 }
+
+// ---------- Testpartner (0068) ----------
+/**
+ * Simulierter Partner für Partnerfahrten ohne zweites Handy: steht auf der Karte neben dir (Nebeneinander-Darstellung)
+ * und fährt in der simulierten Begleitung dieselbe Fahrt (Wagen zu zweit, +10 ✦ und Herzen im Test-Spielstand).
+ */
+export const TESTPARTNER = { id: "testpartner", spitzname: "Testpartner", partner: true,
+  figur: { haut: 3, frisur: "locken", haarfarbe: 7, kopf: "keins", oberteil: 6, unten: "rock", untenfarbe: 8, schal: true, schalfarbe: 4, brille: true } } as const;
+const PARTNER_KEY = "radar.test.partner";
+let partnerAn = (() => { try { return localStorage.getItem(PARTNER_KEY) === "1"; } catch { return false; } })();
+const partnerHoerer = new Set<() => void>();
+export const testpartnerAktiv = () => partnerAn && testmodusAktiv();
+export function testpartnerSetzen(b: boolean) {
+  partnerAn = b;
+  try { if (b) localStorage.setItem(PARTNER_KEY, "1"); else localStorage.removeItem(PARTNER_KEY); } catch { /* privat */ }
+  partnerHoerer.forEach((h) => h());
+}
+export const useTestpartner = () => useSyncExternalStore((h) => { partnerHoerer.add(h); const ab = testmodusAbonnieren(h); return () => { partnerHoerer.delete(h); ab(); }; }, testpartnerAktiv, testpartnerAktiv);

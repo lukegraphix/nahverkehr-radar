@@ -435,7 +435,8 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
  * Figur im Fahrzeug (0029): kleines Fahrzeug in Linienfarbe mit Fenster; darin Kopf und Schultern der Figur,
  * sauber auf das Fenster zugeschnitten – nichts ragt heraus (Begleiter bleibt draußen).
  */
-export function fahrzeugSvg(a: Aussehen = aktuell, breite = 46, stufe = auraStufe): string {
+export function fahrzeugSvg(a: Aussehen = aktuell, breite = 46, stufe = auraStufe, mit: Mitfahrer | null = null): string {
+  if (mit) return fahrzeugZuZweitSvg(a, breite, stufe, mit);
   // Eigene Kennungen für Verläufe im Fenster: dieselbe Figur liegt (ausgeblendet) daneben, deren Verläufe würden sonst nicht greifen
   const innen = figurSvg({ ...a, begleiter: null }, 38, "vorne", stufe)
     .replace(/^<svg[^>]*>/, `<svg x="7" y="12" width="34" height="27" viewBox="4 -1 40 32" preserveAspectRatio="xMidYMin slice" overflow="hidden">`)
@@ -455,6 +456,36 @@ export function fahrzeugSvg(a: Aussehen = aktuell, breite = 46, stufe = auraStuf
 </svg>`;
 }
 
+/** Partnerreise (0068): wer in derselben Fahrt sitzt (Figur des Freundes; Partner bekommen ein Herz). */
+export interface Mitfahrer { aussehen: Aussehen; partner: boolean }
+/**
+ * Gemeinsame Fahrt (0068): breiteres Fahrzeug, beide Köpfe im selben Fenster, leicht zueinander geneigt.
+ * Gleiche Höhe wie das Einzelfahrzeug; die Mitte bleibt auf dem GPS-Punkt (das Bild ragt links und rechts gleich weit hinaus).
+ */
+function fahrzeugZuZweitSvg(a: Aussehen, breite: number, stufe: number, mit: Mitfahrer): string {
+  const kopf = (x: Aussehen, st: number, k: string) => figurSvg({ ...x, begleiter: null }, 38, "vorne", st)
+    .replace(/^<svg[^>]*>/, `<svg width="29" height="25" viewBox="4 -1 40 32" preserveAspectRatio="xMidYMin slice" overflow="hidden">`)
+    .replace(/id="([^"]+)"/g, `id="$1-${k}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${k})`);
+  const voll = Math.round((breite * 72) / 48);
+  return `<svg viewBox="-12 0 72 62" width="${voll}" height="${Math.round((breite * 62) / 48)}" style="margin-left:${-Math.round((voll - breite) / 2)}px" aria-hidden="true" class="f-fahrzeug-svg zu-zweit">
+  <ellipse cx="24" cy="59.5" rx="28" ry="2.4" fill="rgb(0 0 0 / .22)"/>
+  <rect x="-9" y="5" width="66" height="50" rx="10" fill="var(--fz-farbe, #ea580c)" stroke="#1f2937" stroke-width="1.4"/>
+  <rect x="5" y="6.8" width="38" height="4.2" rx="1.5" fill="#1f2937"/><rect x="7" y="8" width="22" height="1.8" rx=".9" fill="#fbbf24" class="f-anzeige"/>
+  <rect x="-5" y="12" width="58" height="27" rx="4" fill="#bae6fd" stroke="#1f2937" stroke-width="1.2"/>
+  <svg x="-5" y="12" width="58" height="27" overflow="hidden">
+    <g transform="translate(2 2) rotate(7 14.5 25)">${kopf(a, stufe, "fz1")}</g>
+    <g transform="translate(27 2) rotate(-7 14.5 25)">${kopf(mit.aussehen, 0, "fz2")}</g>
+  </svg>
+  ${mit.partner ? `<path class="f-zu-zweit-herz" d="M24 17.6 c-1.6 -1.3 -3.2 -2.4 -3.2 -3.9 c0 -1 .8 -1.7 1.7 -1.7 c.6 0 1.1 .3 1.5 .8 c.4 -.5 .9 -.8 1.5 -.8 c.9 0 1.7 .7 1.7 1.7 c0 1.5 -1.6 2.6 -3.2 3.9Z" fill="#f43f5e" stroke="#1f2937" stroke-width=".5"/>` : ""}
+  <path d="M-1 37 L8 14" stroke="#fff" stroke-width="1.6" opacity=".45"/>
+  <rect x="-5" y="12" width="58" height="27" rx="4" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+  <rect x="-9" y="42" width="66" height="4" fill="rgb(255 255 255 / .28)"/>
+  <circle cx="-1.5" cy="49.5" r="2.6" fill="#fef3c7" stroke="#1f2937" stroke-width="1"/><circle cx="49.5" cy="49.5" r="2.6" fill="#fef3c7" stroke="#1f2937" stroke-width="1"/>
+  <rect x="15" y="47.5" width="18" height="3" rx="1.5" fill="#1f2937" opacity=".55"/>
+  <circle cx="2" cy="56.5" r="3" fill="#1f2937"/><circle cx="14" cy="56.5" r="3" fill="#1f2937"/><circle cx="34" cy="56.5" r="3" fill="#1f2937"/><circle cx="46" cy="56.5" r="3" fill="#1f2937"/>
+</svg>`;
+}
+
 // ---------- Marker / Animation ----------
 const AKTIONEN = ["links", "rechts", "winken", "uhr", "huepfen", "strecken", "winken", "links"] as const;
 /** Sport zu Hause (G2): Grundübungen immer, Seil/Ball/Yoga mit dem passenden Kiez-Teil. */
@@ -470,6 +501,8 @@ const PIN_SVG = `<svg viewBox="0 0 32 44" width="30" height="41" aria-hidden="tr
 
 export type Blick = "vorne" | "links" | "rechts" | "hinten";
 export interface FigurSteuerung { el: HTMLElement; stoppen: () => void; zustand: (z: Zustand, fahrzeugFarbe?: string) => void; aktion: (a: Aktion) => void;
+  /** Gemeinsame Fahrt (0068): Freund im selben Fahrzeug zeigen (null = allein) */
+  mitfahrer?: (m: Mitfahrer | null) => void;
   /** Drehen: vorne, links, rechts (Seitenansicht, gespiegelt), hinten (0028) */
   blick: (b: Blick) => void; pausieren: (an: boolean) => void }
 
@@ -481,9 +514,10 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
   if (art === "pin") { el.innerHTML = PIN_SVG; return { el, stoppen: () => {}, zustand: () => {}, aktion: () => {}, blick: () => {}, pausieren: () => {} }; }
   let blick: Blick = "vorne";
   let pause = false;
+  let mit: Mitfahrer | null = null;
   const zeichnen = () => {
     const aus = opt.aussehen ?? aktuell, st = opt.aussehen ? 0 : auraStufe;
-    el.innerHTML = `${figurSvg(aus, 46, blick === "vorne" ? "vorne" : blick === "hinten" ? "hinten" : "seite", st)}${art === "mensch" && !opt.zuhause ? fahrzeugSvg(aus, 46, st) : ""}<span class="f-puls"></span>`;
+    el.innerHTML = `${figurSvg(aus, 46, blick === "vorne" ? "vorne" : blick === "hinten" ? "hinten" : "seite", st)}${art === "mensch" && !opt.zuhause ? fahrzeugSvg(aus, 46, st, mit) : ""}<span class="f-puls"></span>`;
     el.classList.toggle("f-blick-links", blick === "links");
   };
   zeichnen();
@@ -527,6 +561,7 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
     },
     aktion: (a) => { if (!ruhig) tun(a); },
     blick: (b) => { if (b !== blick) { blick = b; zeichnen(); } },
+    mitfahrer: (m) => { if (JSON.stringify(m) !== JSON.stringify(mit)) { mit = m; zeichnen(); } },
     pausieren: (an) => { pause = an; },
   };
 }

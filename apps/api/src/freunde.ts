@@ -199,6 +199,19 @@ export class Freunde {
     return r.rows.map((z) => ({ freund: z.freund, spitzname: z.spitzname ?? "Freund", partner: z.beziehung === "partner", fahrtId: z.fahrt_id }));
   }
 
+  /**
+   * Kiez eines Freundes nur lesend ansehen (0068): nur bei bestehender Freundschaft und nur, wenn der Freund ihn
+   * geöffnet hat (und er nicht gesperrt ist). Ohne Koordinaten – der Haltname steht ohnehin am geöffneten Kiez.
+   */
+  async kiezVonFreund(kontoId: string, freundId: string): Promise<{ haltName: string; spitzname: string; figur: unknown; teile: string[] } | "nicht_befreundet" | "kein_kiez"> {
+    const f = await this.db.query("SELECT 1 FROM freundschaft WHERE (a = $1 AND b = $2) OR (a = $2 AND b = $1)", [kontoId, freundId]);
+    if (!f.rowCount) return "nicht_befreundet";
+    const r = await this.db.query<{ halt_name: string; spitzname: string; figur: unknown; teile: string[] }>(
+      "SELECT halt_name, spitzname, figur, teile FROM kiez_oeffentlich WHERE konto_id = $1 AND NOT gesperrt ORDER BY aktualisiert DESC LIMIT 1", [freundId]);
+    const z = r.rows[0];
+    return z ? { haltName: z.halt_name, spitzname: z.spitzname, figur: z.figur, teile: z.teile } : "kein_kiez";
+  }
+
   /** Abgelaufenes löschen: Codes, alte Positionen, Positionen ohne beidseitige Freigabe, alte geteilte Fahrten. */
   async aufraeumen(jetzt: Date): Promise<void> {
     await this.db.query("DELETE FROM gemeinsam_fahrt WHERE um < now() - interval '2 days'");

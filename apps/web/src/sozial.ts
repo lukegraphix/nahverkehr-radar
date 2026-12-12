@@ -9,17 +9,44 @@
 import { gemeinsamMelden, geschenkEinloesen, geschenkeLaden, type FreundEintrag } from "./api.ts";
 import { kontoStand } from "./konto.ts";
 import { spielEreignis } from "./spiel.ts";
-import { testmodusAktiv } from "./testmodus.ts";
+import { testmodusAktiv, testpartnerAktiv, TESTPARTNER } from "./testmodus.ts";
+import { freundeStand } from "./freunde.ts";
+import { useSyncExternalStore } from "react";
 
 const bereit = () => Boolean(kontoStand()?.angemeldet) && !testmodusAktiv();
 
+// ---------- Mitfahrer in der laufenden Fahrt (0068): Wagen zu zweit auf der Karte ----------
+export interface Mitfahrende { id: string; spitzname: string; partner: boolean; figur: unknown }
+let laufend: { fahrtId: string; liste: Mitfahrende[] } | null = null;
+const mHoerer = new Set<() => void>();
+const KEINE: Mitfahrende[] = [];
+const mitfahrerLesen = () => laufend?.liste ?? KEINE;
+export const useMitfahrer = () => useSyncExternalStore((h) => { mHoerer.add(h); return () => { mHoerer.delete(h); }; }, mitfahrerLesen, mitfahrerLesen);
+const mitfahrerSetzen = (fahrtId: string, liste: Mitfahrende[]) => { laufend = { fahrtId, liste }; mHoerer.forEach((h) => h()); };
+/** Fahrtende, Umstieg oder Abbruch: niemand mehr im selben Wagen. */
+export function mitfahrerEnde(): void { if (laufend) { laufend = null; mHoerer.forEach((h) => h()); } }
+export const mitfahrerBekannt = (fahrtId: string) => Boolean(laufend?.fahrtId === fahrtId && laufend.liste.length);
+
 /** Nach dem GPS-Einstieg (fahrtId) oder nur nachsehen (null). */
 export async function gemeinsamPruefen(fahrtId: string | null): Promise<void> {
+  // Testmodus mit Testpartner (0068): derselbe Ablauf mit einem simulierten Partner, nur im Test-Spielstand
+  if (testpartnerAktiv() && fahrtId) {
+    if (!mitfahrerBekannt(fahrtId)) {
+      spielEreignis({ art: "gemeinsam", fahrtId, freund: TESTPARTNER.id, spitzname: TESTPARTNER.spitzname, partner: true });
+      herzen();
+    }
+    mitfahrerSetzen(fahrtId, [{ id: TESTPARTNER.id, spitzname: TESTPARTNER.spitzname, partner: true, figur: TESTPARTNER.figur }]);
+    return;
+  }
   if (!bereit()) return;
   try {
     const r = await gemeinsamMelden(fahrtId);
     for (const f of r.freunde) spielEreignis({ art: "gemeinsam", fahrtId: f.fahrtId, freund: f.freund, spitzname: f.spitzname, partner: f.partner });
     if (r.freunde.some((f) => f.partner)) herzen();
+    if (fahrtId) {
+      const figuren = new Map(freundeStand().freunde.map((x) => [x.id, x.figur]));
+      mitfahrerSetzen(fahrtId, r.freunde.filter((f) => f.fahrtId === fahrtId).map((f) => ({ id: f.freund, spitzname: f.spitzname, partner: f.partner, figur: figuren.get(f.freund) ?? null })));
+    }
   } catch { /* ohne Netz: beim nächsten Nachsehen */ }
 }
 

@@ -20,7 +20,7 @@ import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
-import { gemeinsamPruefen } from "./sozial.ts";
+import { gemeinsamPruefen, mitfahrerBekannt, mitfahrerEnde } from "./sozial.ts";
 import { abstandM, ANTENNE, fundOrte, fundePruefen, fundWert } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
 import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesuch.ts";
@@ -355,6 +355,15 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     // 0061: Gemeinsam gefahren – nur mit GPS-bestätigtem Einstieg; später einsteigende Freunde fängt das Nachsehen nach der Fahrt
     void gemeinsamPruefen(aktFahrt.fahrtId);
   }, [phase, kurs, index]);
+  // 0068: Wagen zu zweit – steigt ein Freund später zu, merkt das ein seltenes Nachsehen (alle 90 s, höchstens 8×, nur sichtbar)
+  useEffect(() => {
+    if (phase !== "fahrt" || !aktFahrt || !belohnt.current.has(index)) { mitfahrerEnde(); return; }
+    const id = aktFahrt.fahrtId;
+    let n = 0;
+    const t = setInterval(() => { if (document.visibilityState === "visible" && !mitfahrerBekannt(id) && ++n <= 8) void gemeinsamPruefen(id); }, 90_000);
+    return () => clearInterval(t);
+  }, [phase, kurs, index]);
+  useEffect(() => () => mitfahrerEnde(), []);
   const vorherIndex = useRef(index);
   useEffect(() => {
     const alt = vorherIndex.current;

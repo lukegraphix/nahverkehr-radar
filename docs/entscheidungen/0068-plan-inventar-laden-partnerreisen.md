@@ -33,6 +33,22 @@ Geprüft mit Unit-Tests (`kofi-grafiken.test.ts`) und Browser-Vorschau (drei Ans
 - **Gemeinsame Fahrt:** Sind beide in derselben Fahrt (Abgleich wie bei „Gemeinsam gefahren“), zeigt die Karte ein breiteres Fahrzeug mit beiden Köpfen im Fenster, die sich zueinander neigen.
 - **Freundesliste:** Ein Klick auf einen Freund öffnet sein Profil mit Figur (drehbar) und „Kiez ansehen“. Der Kiez wird nur lesend angezeigt; Einkaufen gibt es weiter nur vor Ort.
 
+### Umsetzung (12.12.2026)
+
+| Teil | Umsetzung |
+|---|---|
+| Nebeneinander | `Karte.figurenAbgleichen`: Die eigene Figur bleibt auf dem GPS-Punkt. Freunde weichen um 34, −34, 68 … px aus, bis 18 px Abstand zu jeder stehenden Figur frei sind. Das wird nach jeder Kamerabewegung neu gerechnet. |
+| Wagen zu zweit | Sitzt ein Freund laut „Gemeinsam gefahren“ in derselben Fahrt, zeigt die eigene Figur einen breiteren Wagen (72 statt 48 Einheiten, Mitte auf dem GPS-Punkt). Beide Köpfe sind um ±7° zueinander geneigt; Partner bekommen ein Herz. Die eigene Figur des Freundes ist solange ausgeblendet. Steigt der Freund später ein, sieht die App bis zu 8× im Abstand von 90 s nach (nur bei sichtbarer App). Beim Umstieg oder Fahrtende fährt jeder wieder allein. |
+| Freundesliste | Ein Klick auf Kopf oder Namen öffnet das Profil: Figur mit Drehknöpfen (vorne, rechts, hinten, links) und „Kiez ansehen“. `GET /api/freunde/:id/kiez` antwortet nur bei bestehender Freundschaft und geöffnetem, nicht gesperrtem Kiez, ohne Koordinaten. |
+| Testpartner | Testmodus → „Testpartner“: steht auf der eigenen Position (Nebeneinander) und fährt in der simulierten Begleitung mit. Dazu gehören der Wagen zu zweit, Herzen und +10 ✦ im Test-Spielstand. |
+
+**Browserprüfung (Chromium, Messinstanz mit dev-Daten):**
+- Nebeneinander: Freund 34 px seitlich, die eigene Figur unverändert auf dem Punkt.
+- Simulation 5× mit Testpartner: Beim GPS-bestätigten Einstieg erscheint der Wagen zu zweit, die Figur des Partners ist ausgeblendet, Herzen und „gemeinsam“ werden gezählt.
+- Profil: Drehen und Kiez lesend (Kanallichter des Freundes, Tram sichtbar), ohne Fehler.
+
+Integrationstest: Kiez eines Freundes nur für Freunde, 404 ohne geöffneten Kiez, 400 bei ungültiger Kennung.
+
 ## 4. Inventar und Laden (Paket 6)
 
 **Ziel:** ein Ort für alles, was man hat, und ein Ort für alles, was man bekommen kann.

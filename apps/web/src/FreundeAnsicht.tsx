@@ -3,9 +3,10 @@
  * gemeinsam fahren (geteilte Verbindungen). Datenschutz in einfachen Worten direkt in der Ansicht.
  */
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Reise } from "@radar/contracts";
 import {
-  freundCode, freundEinloesen, freundEntfernen, freundProfilSetzen, geteilteFahrtAntwort, partnerBeenden, partnerVorschlagen, standortFreigeben,
+  freundCode, freundEinloesen, freundEntfernen, freundKiez, freundProfilSetzen, geteilteFahrtAntwort, partnerBeenden, partnerVorschlagen, standortFreigeben,
   type Freigabe, type FreundEintrag,
 } from "./api.ts";
 import { bereinigen, figurSvg, useAussehen } from "./figur.ts";
@@ -17,6 +18,8 @@ import { useKonto } from "./konto.ts";
 import { UiSymbol } from "./symbole.tsx";
 import { MehrListe } from "./MehrAnzeigen.tsx";
 import { SOZIAL } from "./spiel.ts";
+import { szeneAusTeilen } from "./kiez.ts";
+import { saisonsAm } from "./wirtschaft.ts";
 
 const FREIGABEN: { id: Freigabe; name: string }[] = [
   { id: "aus", name: "Nicht teilen" }, { id: "1h", name: "1 Stunde" }, { id: "3h", name: "3 Stunden" }, { id: "heute", name: "Bis heute Abend" }, { id: "dauerhaft", name: "Bis ich es beende" },
@@ -27,6 +30,43 @@ function FreundKopf({ figur }: { figur: unknown }) {
     .replace(/^<svg[^>]*>/, '<svg viewBox="7 -3 34 34" width="40" height="40" aria-hidden="true">')
     .replace(/id="([^"]+)"/g, 'id="$1-fr"').replace(/url\(#([^)]+)\)/g, "url(#$1-fr)");
   return <span className="fr-kopf" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+/** Profil eines Freundes (0068): Figur mit Drehknöpfen, Kiez nur lesend. Einkaufen gibt es weiter nur vor Ort. */
+const DREHUNG = ["vorne", "rechts", "hinten", "links"] as const;
+function FreundProfil({ f, onZu }: { f: FreundEintrag; onZu: () => void }) {
+  const [dreh, setDreh] = useState(0);
+  const [kiez, setKiez] = useState<{ szene: string; halt: string } | null>(null);
+  const [lade, setLade] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const blick = DREHUNG[dreh]!;
+  const ansicht = blick === "vorne" ? "vorne" : blick === "hinten" ? "hinten" : "seite";
+  const svg = figurSvg(bereinigen(f.figur), 120, ansicht, 0).replace(/id="([^"]+)"/g, 'id="$1-fp"').replace(/url\(#([^)]+)\)/g, "url(#$1-fp)");
+  const kiezLaden = async () => {
+    setLade(true); setFehler(null);
+    try {
+      const r = await freundKiez(f.id);
+      const std = new Date().getHours();
+      setKiez({ szene: szeneAusTeilen(r.teile, std >= 18 || std < 7, saisonsAm(new Date())), halt: r.haltName });
+    } catch (e) { setFehler((e as Error).message); } finally { setLade(false); }
+  };
+  return createPortal(
+    <div className="modal-hg" role="dialog" aria-modal="true" aria-labelledby="fp-titel" onClick={onZu}>
+      <div className="modal fr-profil" onClick={(e) => e.stopPropagation()}>
+        <div className="kb-kopf"><strong id="fp-titel">{f.spitzname}{f.beziehung === "partner" ? " ❤️" : ""}</strong>
+          <button className="knopf" onClick={onZu} aria-label="Schließen">✕</button></div>
+        <div className="fp-figur">
+          <button className="knopf" aria-label="Nach links drehen" onClick={() => setDreh((dreh + 3) % 4)}><UiSymbol name="links" groesse={18} /></button>
+          <span className={`fp-bild${blick === "links" ? " gespiegelt" : ""}`} role="img" aria-label={`Figur von ${f.spitzname}, Ansicht ${blick}`} dangerouslySetInnerHTML={{ __html: svg }} />
+          <button className="knopf" aria-label="Nach rechts drehen" onClick={() => setDreh((dreh + 1) % 4)}><UiSymbol name="rechts" groesse={18} /></button>
+        </div>
+        {kiez ? <>
+          <div className="kiez-buehne" dangerouslySetInnerHTML={{ __html: kiez.szene }} />
+          <p className="klein">Kiez am {kiez.halt}. Einkaufen kannst du dort, wenn du vorbeifährst.</p>
+        </> : <button className="primaer" disabled={lade} onClick={kiezLaden}>{lade ? "Lädt …" : "Kiez ansehen"}</button>}
+        {fehler && <p className="klein warn" role="status">{fehler}</p>}
+      </div>
+    </div>, document.body);
 }
 
 const bisText = (bis: string | null) => (!bis ? null : bis === "dauerhaft" ? "bis du es beendest" : `bis ${uhrzeit(bis)}`);
@@ -42,6 +82,7 @@ export function FreundeAnsicht({ onZurueck, onFigur }: { onZurueck: () => void; 
   const [eingabe, setEingabe] = useState("");
   const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
   const [frage, setFrage] = useState<string | null>(null);
+  const [profil, setProfil] = useState<FreundEintrag | null>(null);
   const melden = (text: string, gut = false) => setMeldung({ text, gut });
   const versuche = async (f: () => Promise<unknown>, ok?: string) => {
     try { await f(); if (ok) melden(ok, true); await freundeAktualisieren(); } catch (e) { melden((e as Error).message); }
@@ -121,9 +162,9 @@ export function FreundeAnsicht({ onZurueck, onFigur }: { onZurueck: () => void; 
       <MehrListe className="fr-liste" eintraege={fr.freunde} grenze={6}>
         {(f: FreundEintrag) => (
           <li key={f.id} className={`fr-karte${f.beziehung === "partner" ? " partner" : ""}`}>
-            <FreundKopf figur={f.figur} />
+            <button className="fr-profil-knopf" aria-label={`Profil von ${f.spitzname}`} onClick={() => setProfil(f)}><FreundKopf figur={f.figur} /></button>
             <span className="fr-text">
-              <strong>{f.spitzname}</strong> {f.beziehung === "partner" ? <span className="fr-marke partner">❤️ Partner</span> : <span className="fr-marke">Freund</span>}
+              <button className="fr-name-knopf" onClick={() => setProfil(f)}><strong>{f.spitzname}</strong></button> {f.beziehung === "partner" ? <span className="fr-marke partner">❤️ Partner</span> : <span className="fr-marke">Freund</span>}
               <span className="klein">
                 {beidseitig(f) ? (f.standort ? `📍 Ihr teilt beide – auf der Karte sichtbar (${uhrzeit(f.standort.um)})` : "📍 Ihr teilt beide – Position kommt, sobald die App offen ist")
                   : f.freundTeiltBis ? `${f.spitzname} teilt ${bisText(f.freundTeiltBis)} – sichtbar, wenn du auch teilst`
@@ -150,6 +191,7 @@ export function FreundeAnsicht({ onZurueck, onFigur }: { onZurueck: () => void; 
           </li>
         )}
       </MehrListe>
+      {profil && <FreundProfil f={profil} onZu={() => setProfil(null)} />}
       {fr.freunde.length > 0 && <p className="klein">🤝 Fahrt ihr dieselbe Fahrt (Einstieg per GPS erkannt), bekommt ihr beide {SOZIAL.gemeinsam} ✦ – je Freund einmal am Tag, höchstens {SOZIAL.gemeinsamJeTag}× am Tag. Der erste Einkauf im Kiez eines Freundes bringt einmalig {SOZIAL.freundKiez} ✦. Nach 10 gemeinsamen Fahrten gibt es den Reisebuddy-Hut, nach 30 Tagen als Partner den Herzballon.</p>}
       <p className="klein einst-hinweis">Datenschutz: Freunde sehen nur Spitzname und Figur. Dein Standort ist nur sichtbar, wenn ihr <strong>beide</strong> teilt; gespeichert wird nur die letzte Position (höchstens 15 Minuten, kein Verlauf) und nur, solange die App offen ist. Jeder kann das Teilen oder die Freundschaft jederzeit allein beenden. Kommentare zu deinen Meldungen sehen nur deine Freunde und die Moderation.</p>
     </section>

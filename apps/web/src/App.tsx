@@ -4,7 +4,7 @@ import { beidseitig, useFreunde } from "./freunde.ts";
 import type { KartenPosition } from "./Begleitung.tsx";
 import { positionMerken } from "./standort.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { simulation, simUhrzeit, testFlag, useTestmodus } from "./testmodus.ts";
+import { simulation, simUhrzeit, testFlag, TESTPARTNER, useTestmodus, useTestpartner } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
@@ -25,7 +25,7 @@ import { BetriebAnsicht } from "./BetriebAnsicht.tsx";
 import { kontoAktualisieren, kontoStand, linkParameterAuswerten, useKonto } from "./konto.ts";
 import { useKartenFokus } from "./kartenfokus.ts";
 import { useGewinne } from "./spiel.ts";
-import { gemeinsamPruefen, geschenkePruefen } from "./sozial.ts";
+import { gemeinsamPruefen, geschenkePruefen, useMitfahrer } from "./sozial.ts";
 import { KopfBild, ProfilAnsicht } from "./ProfilAnsicht.tsx";
 import type { Zustand } from "./figur.ts";
 import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
@@ -372,7 +372,14 @@ export function App() {
   // Einladungsmodus: ohne Anmeldung nur die Anmeldeseite (Daten-APIs antworten dann ohnehin 401)
   const radarHinweise = useRadarHinweise();
   const freundeStandLokal = useFreunde();
-  const freundeAufKarte = freundeStandLokal.freunde.filter((f) => f.standort).map((f) => ({ id: f.id, spitzname: f.spitzname, figur: f.figur, lat: f.standort!.lat, lon: f.standort!.lon, partner: f.beziehung === "partner" }));
+  const testpartner = useTestpartner();
+  const mitfahrer = useMitfahrer();
+  // Testpartner (0068) steht im Testmodus genau auf deiner Position – so zeigt sich das Nebeneinander ohne zweites Handy
+  const partnerOrt = eigenePos ?? (punkt?.quelle === "gps" ? punkt : null);
+  const freundeAufKarte = [
+    ...freundeStandLokal.freunde.filter((f) => f.standort).map((f) => ({ id: f.id, spitzname: f.spitzname, figur: f.figur, lat: f.standort!.lat, lon: f.standort!.lon, partner: f.beziehung === "partner" })),
+    ...(testpartner && partnerOrt ? [{ id: TESTPARTNER.id, spitzname: TESTPARTNER.spitzname, figur: TESTPARTNER.figur, lat: partnerOrt.lat, lon: partnerOrt.lon, partner: true }] : []),
+  ];
   const teileMit = freundeStandLokal.freunde.filter(beidseitig);
   // Alle Hooks vor dem frühen Return: sonst stürzt React ab, sobald der Kontostatus „nicht angemeldet“ eintrifft (leere Seite)
   const test = useTestmodus();
@@ -395,7 +402,7 @@ export function App() {
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? KEINE_HALTE : KEINE_HALTE} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} freunde={freundeAufKarte} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
+        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} freunde={freundeAufKarte} mitfahrer={mitfahrer} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
           if (tab !== "radar" || zeigeBegleitung) {
             setKartenHinweis({ lat, lon, text: zeigeBegleitung ? "Während der Begleitung ändert ein Tipp auf die Karte nichts. Abfahrten an diesem Ort ansehen?" : "Ein Ort auf der Karte wählt den Standort für „In der Nähe“. Dorthin wechseln?" });

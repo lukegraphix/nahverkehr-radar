@@ -1383,3 +1383,11 @@ button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #
 .outfit-ersetzen { display: flex; align-items: center; gap: 0.55rem; min-height: 42px; padding: 0.25rem 0.6rem; border: 1.5px solid var(--linie); border-radius: 12px; cursor: pointer; }
 .outfit-ersetzen:has(input:checked) { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 12%, var(--hg)); }
 .outfit-ersetzen input { width: 18px; height: 18px; margin: 0; flex: none; }
+
+/* Profil eines Freundes (0068): Figur mit Drehknöpfen, Kiez lesend */
+.fr-profil-knopf, .fr-name-knopf { all: unset; cursor: pointer; border-radius: 10px; }
+.fr-profil-knopf:focus-visible, .fr-name-knopf:focus-visible { outline: 2px solid var(--akzent, #2563eb); outline-offset: 2px; }
+.fr-name-knopf strong { text-decoration: underline dotted; text-underline-offset: 3px; }
+.fp-figur { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+.fp-bild { display: inline-block; width: 120px; height: 155px; }
+.fp-bild.gespiegelt { transform: scaleX(-1); }

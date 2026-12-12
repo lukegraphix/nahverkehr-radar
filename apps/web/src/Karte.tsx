@@ -46,6 +46,8 @@ interface Props {
   ichZustand?: { zustand: Zustand; farbe?: string } | null;
   /** Freunde mit beidseitiger Standortfreigabe (0039) */
   freunde?: { id: string; spitzname: string; figur: unknown; lat: number; lon: number; partner: boolean }[];
+  /** 0068: Freunde in derselben Fahrt – sitzen im Wagen zu zweit statt als eigene Figur daneben */
+  mitfahrer?: { id: string; partner: boolean; figur: unknown }[];
   /** Zählt jedes Tippen auf „Standort“: Karte zentriert den Suchpunkt immer, auch an gleicher Stelle (0022). */
   zentrieren?: number;
   /** Haltestelle/Bereich aus einer Liste zeigen (kartenfokus.ts). */
@@ -346,7 +348,8 @@ export function Karte(p: Props) {
   // Positionsänderung: Abstand Elementmitte <-> Kartenpunkt auf dem Bildschirm messen und als Versatz ausgleichen.
   // Gemessen wird das Element (fest 46 × 59), nicht die SVG-Grafik (deren Rahmen liefert WebKit anders, 0057).
   type FigurMarker = { m: Marker; f: FigurSteuerung };
-  const HEIMAT_VERSATZ: [number, number] = [0, -16]; // „Mein Kiez“ als Fähnchen über dem Stationssymbol
+  const HEIMAT_VERSATZ: [number, number] = [0, -16];
+  const AUSWEICHEN = [0, 34, -34, 68, -68, 102, -102]; // „Mein Kiez“ als Fähnchen über dem Stationssymbol
   /**
    * Marker gegen das Kartenbild ausrichten (0058, 0059): Bezugspunkt des Elements (Mitte bzw. unten Mitte) plus
    * gewünschter Versatz soll genau auf dem Kartenpunkt liegen. Gilt für Figuren, „Mein Kiez“, Freunde und Stecknadel.
@@ -367,7 +370,19 @@ export function Karte(p: Props) {
     const pm = punktMarker.current;
     if (pm) ausrichten(pm.m, pm.art === "mensch" || pm.art === "punkt" ? "center" : "bottom");
     heimatMarker.current.forEach((x) => ausrichten(x, "bottom", HEIMAT_VERSATZ));
-    for (const x of freundMarker.current.values()) ausrichten(x.m, "bottom");
+    // 0068: Freunde nebeneinander statt übereinander. Die eigene Figur bleibt genau auf dem GPS-Punkt (0057), nur Freunde
+    // weichen auf dem Bildschirm seitlich aus, wenn sie näher als 18 px an einer schon stehenden Figur wären.
+    const map = karte.current;
+    const belegt: { x: number; y: number }[] = [];
+    const ich = ichMarker.current?.m ?? (pm && pm.art !== "pin" ? pm.m : null);
+    if (map && ich) belegt.push(map.project(ich.getLngLat()));
+    for (const x of freundMarker.current.values()) {
+      if (!map || x.el.hidden) { ausrichten(x.m, "bottom"); continue; }
+      const q = map.project(x.m.getLngLat());
+      const dx = AUSWEICHEN.find((v) => belegt.every((b) => Math.hypot(b.x - (q.x + v), b.y - q.y) >= 18)) ?? 0;
+      belegt.push({ x: q.x + dx, y: q.y });
+      ausrichten(x.m, "bottom", [dx, 0]);
+    }
   });
   // Marker für den Suchpunkt: eigene Figur bei GPS, Stecknadel bei frei gewähltem Punkt
   const punktMarker = useRef<(FigurMarker & { art: string }) | null>(null);
@@ -391,6 +406,14 @@ export function Karte(p: Props) {
 
   // Eigene Position in der Begleitung: ebenfalls die Figur (Genauigkeitskreis bleibt als Ebene)
   const ichMarker = useRef<FigurMarker | null>(null);
+  /** 0068: Mitfahrer in den eigenen Wagen setzen und deren eigene Figur ausblenden (auch nach Neuaufbau der Figur). */
+  const mitfahrerAnwenden = () => {
+    const q = rueck.current, imWagen = q.ichZustand?.zustand === "fahrt";
+    const erster = imWagen ? q.mitfahrer?.[0] : undefined;
+    ichMarker.current?.f.mitfahrer?.(erster ? { aussehen: bereinigen(erster.figur), partner: erster.partner } : null);
+    const ids = new Set(imWagen ? (q.mitfahrer ?? []).map((x) => x.id) : []);
+    for (const [id, x] of freundMarker.current) x.el.hidden = ids.has(id);
+  };
   useEffect(() => {
     const m = karte.current;
     const e = p.eigenePosition;
@@ -401,6 +424,7 @@ export function Karte(p: Props) {
       const f = figurErzeugen("mensch", "Deine Position");
       ichMarker.current = { m: new Marker({ element: f.el, anchor: "center" }).setLngLat([a.lon, a.lat]).addTo(m), f };
       if (rueck.current.ichZustand) f.zustand(rueck.current.ichZustand.zustand, rueck.current.ichZustand.farbe);
+      mitfahrerAnwenden();
     } else ichMarker.current.m.setLngLat([a.lon, a.lat]);
     figurenAbgleichen();
   }, [p.eigenePosition?.anzeige?.lat, p.eigenePosition?.anzeige?.lon, p.eigenePosition?.lat, p.eigenePosition?.lon, p.eigenePosition?.imFahrzeug, p.eigenePosition?.amHalt, p.ichZustand?.zustand]);
@@ -466,6 +490,9 @@ export function Karte(p: Props) {
     for (const [id, x] of freundMarker.current) if (!da.has(id)) { x.f.stoppen(); x.m.remove(); freundMarker.current.delete(id); }
   }, [freundSchluessel]);
   useEffect(() => () => { for (const x of freundMarker.current.values()) { x.f.stoppen(); x.m.remove(); } freundMarker.current.clear(); }, []);
+  // 0068: Gemeinsame Fahrt – Freund sitzt mit im Wagen (breiteres Fahrzeug); seine eigene Figur ist solange ausgeblendet
+  const mitSchluessel = `${p.ichZustand?.zustand}|${(p.mitfahrer ?? []).map((x) => x.id).join(",")}|${freundSchluessel}`;
+  useEffect(() => { mitfahrerAnwenden(); figurenAbgleichen(); }, [mitSchluessel]);
 
   // Heimathalte (0023): kleines Haus (lokal gezeichnet, mit Konto-Sicherung auf allen Geräten, 0043); Tipp zeigt den Namen
   const heimat = useHeimat();

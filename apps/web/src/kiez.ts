@@ -426,3 +426,11 @@ export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext,
   <g class="kz-vordergrund" transform="translate(0 5)">${teile.filter((w) => VORNE.has(w.id)).map((w) => `<g class="kz-teil" data-id="${w.id}">${SCHATTEN[w.id] ?? ""}${w.svg(zk)}</g>`).join("\n  ")}</g>
 </svg>`.replace(schicht === "vorne" ? /url\(#kz-glow\)/g : /$^/, "url(#kz-glow-v)");
 }
+
+/** Szene aus veröffentlichten Teilen (Kiez-Besuch, Kiez eines Freundes, 0068): Platzwahl und Ortschaft aus den Teilen. */
+export function szeneAusTeilen(teile: readonly string[], nacht: boolean, saisons: SaisonId[], symbole?: string[]): string {
+  const gekauft = Object.fromEntries(teile.filter((t) => KIEZ.some((w) => w.id === t)).map((t) => [t, 1]));
+  const platziert = Object.fromEntries(teile.flatMap((t) => { const w = KIEZ.find((x) => x.id === t); return w?.platz ? [[w.platz, t]] : []; }));
+  const ort = ORTSCHAFTEN.find((o) => teile.includes(`kiez.ort.${o.id}`))?.id ?? "stadt";
+  return kiezSzene(gekauft, { saisons, ortsMerkmale: [], heimat: null }, nacht, { platziert, ort, ...(symbole ? { symbole } : {}) });
+}

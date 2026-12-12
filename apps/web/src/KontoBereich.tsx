@@ -13,7 +13,7 @@ import { uhrzeit } from "./format.ts";
 import { setzen as einstellungSetzen, useEinstellungen } from "./einstellungen.ts";
 import { abgleichen, syncAbonnieren, syncStatus } from "./fahrtenSync.ts";
 import { spielAbgleichen } from "./spielSync.ts";
-import { SAISON_SIMULATIONEN, testmodusSetzen, testSaison, testSaisonSetzen, testZuruecksetzen, useTestmodus } from "./testmodus.ts";
+import { SAISON_SIMULATIONEN, testmodusSetzen, testpartnerSetzen, testSaison, testSaisonSetzen, testZuruecksetzen, useTestmodus, useTestpartner } from "./testmodus.ts";
 import { spielEreignis, spielstand, testAllesFreischalten, testNpcBesuch, testRucksackFuellen } from "./spiel.ts";
 import { ALLE_WAREN, standStufe } from "./kiez.ts";
 import { BEGLEITER, HUETE, MEILENSTEINE, UMHAENGE } from "./hute.ts";
@@ -80,6 +80,7 @@ function SpielSichern() {
 /** Admin: Live-/Testmodus (0025). Im Testmodus eigener Spielstand, Funken zum Testen, Fahrt-Simulation in der Begleitung. */
 function AdminTest() {
   const an = useTestmodus();
+  const partner = useTestpartner();
   return (
     <>
       <div className="einst-zeile">
@@ -92,6 +93,12 @@ function AdminTest() {
           <div className="ed-chips" role="radiogroup" aria-label="Saison simulieren">
             {SAISON_SIMULATIONEN.map((x) => <button key={x.id} role="radio" aria-checked={testSaison() === x.id} className="ed-chip" onClick={() => testSaisonSetzen(x.id)}>{x.name}</button>)}
           </div>
+        </div>
+      )}
+      {an && (
+        <div className="einst-zeile">
+          <div className="einst-text"><span>Testpartner</span><span className="klein">Ein simulierter Partner steht neben deiner Figur und fährt in der simulierten Begleitung mit: Wagen zu zweit, Herzen und +10 ✦ im Test-Spielstand.</span></div>
+          <div className="einst-wert"><Schalter label="Testpartner" an={partner} onChange={(b) => testpartnerSetzen(b)} /></div>
         </div>
       )}
       {an && (

@@ -189,6 +189,8 @@ export const standortSenden = (p: { lat: number; lon: number; genauigkeitM: numb
 export const standortZurueckziehen = () => sende<{ ok: true }>("/api/freunde/standort", "DELETE");
 export const fahrtMitFreund = (id: string, reise: unknown, ende: string) => sende<{ id: string }>(`/api/freunde/${encodeURIComponent(id)}/fahrt`, "POST", { reise, ende });
 /** 0061: Fahrt mit GPS-Einstieg melden (fahrtId) bzw. nur nachsehen (null); Antwort: Freunde auf derselben Fahrt. */
+/** 0068: Kiez eines Freundes nur lesend (ohne Koordinaten). */
+export const freundKiez = (id: string) => hole<{ haltName: string; spitzname: string; figur: unknown; teile: string[] }>(`/api/freunde/${encodeURIComponent(id)}/kiez`);
 export interface GemeinsamFreund { freund: string; spitzname: string; partner: boolean; fahrtId: string }
 export const gemeinsamMelden = (fahrtId: string | null) => sende<{ freunde: GemeinsamFreund[] }>("/api/freunde/gemeinsam", "POST", { fahrtId });
 export const geteilteFahrtAntwort = (id: string, annehmen: boolean) => sende<{ ok: true }>(`/api/freunde/fahrten/${encodeURIComponent(id)}`, "POST", { annehmen });

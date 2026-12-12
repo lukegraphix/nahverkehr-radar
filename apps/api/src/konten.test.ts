@@ -511,6 +511,13 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const amHalt = async (c: string) => (await req(c, "POST", "/api/kiez/am-halt", { halte: [{ lat: 51.3, lon: 12.3 }] })).json().kieze;
     expect((await amHalt(p2.cookie))[0].freundId).toBe(lea);
     expect((await amHalt(p3.cookie))[0].freundId).toBeUndefined();
+    // 0068: Kiez eines Freundes lesend – nur Freunde, ohne Koordinaten; ohne geöffneten Kiez 404
+    const fk = (await req(p2.cookie, "GET", `/api/freunde/${lea}/kiez`)).json();
+    expect(fk).toEqual({ haltName: "Testplatz", spitzname: "Lea", figur: {}, teile: [] });
+    const tomId = (await db.query("SELECT id FROM konto WHERE email = 'gb3@example.org'")).rows[0].id as string;
+    expect((await req(p2.cookie, "GET", `/api/freunde/${tomId}/kiez`)).statusCode).toBe(404); // kein Freund
+    expect((await req(p1.cookie, "GET", `/api/freunde/${mia}/kiez`)).json().fehler).toMatch(/noch nicht geöffnet/);
+    expect((await req(p2.cookie, "GET", "/api/freunde/kein-uuid/kiez")).statusCode).toBe(400);
     // Geschenke: nur Admin, an Freund oder per Adresse; Fremde per Freund-ID abgelehnt
     expect((await req(p1.cookie, "POST", "/api/admin/geschenk", { email: "gb2@example.org", anzahl: 10 })).statusCode).toBe(403);
     expect((await req(chef.cookie, "POST", "/api/admin/geschenk", { freund: mia, anzahl: 10 })).statusCode).toBe(404);

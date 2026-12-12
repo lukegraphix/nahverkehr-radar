@@ -459,6 +459,15 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       if (!uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund unbekannt"));
       return (await fr.partnerBeenden(k.id, req.params.id)) ? { ok: true } : reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
     });
+    app.get<{ Params: { id: string } }>("/api/freunde/:id/kiez", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund unbekannt"));
+      reply.header("cache-control", "private, no-store");
+      const r = await fr.kiezVonFreund(k.id, req.params.id);
+      if (r === "nicht_befreundet") return reply.code(404).send(fehler("nicht_gefunden", "Freund unbekannt"));
+      if (r === "kein_kiez") return reply.code(404).send(fehler("nicht_gefunden", "Dein Freund hat seinen Kiez noch nicht geöffnet."));
+      return r;
+    });
     app.delete<{ Params: { id: string } }>("/api/freunde/:id", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       if (!uuid(req.params.id)) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund unbekannt"));
