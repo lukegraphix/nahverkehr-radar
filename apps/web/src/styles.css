@@ -602,6 +602,17 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .figur.fa-strecken .f-arm-r { animation: f-arm-hoch-r 1.5s ease-in-out; }
 @keyframes f-atmen { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.025); } }
 @keyframes f-blinzeln { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+/*
+ * Akku (0069): Auf der Karte zeichnet jede laufende Dauer-Animation die ganze Figur 60× pro Sekunde neu (gemessen:
+ * ~1.000 statt 144 Neuzeichnungen je 20 s). Deshalb in Kartenfiguren keine Endlos-Animationen in der Grafik; Gesten,
+ * Gehen und Ankunft (spezifischere Regeln) laufen weiter, Blinzeln kommt kurz per Takt (.f-blinzelt).
+ */
+.maplibregl-marker :is(.f-koerper, .f-augen, .f-funke, .f-schwanz, .f-glanz, .f-funkeln, .f-ballon, .f-ballon-pendelt, .f-profil-glanz, .f-strudel, .f-jb, .fk-hop, .fk-ring, .fk-head) { animation: none; }
+/* Ständig sichtbare Kopfbilder (Navigation, Kartenknopf, Freundesliste, Outfits, „Alles gut?“) ebenso ruhig (0069) */
+:is(.kopf-bild, .fr-kopf, .outfit-bild, .ck-figur) :is(.f-koerper, .f-augen) { animation: none; }
+.figur.f-blinzelt .f-augen { animation: f-blinzeln-kurz 0.24s ease-in-out; }
+@keyframes f-blinzeln-kurz { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } }
+.maplibregl-marker .f-fahrzeug-svg { animation-timing-function: steps(2, jump-none) !important; }
 @keyframes f-puls { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes f-links { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-14deg) translateX(-1px); } }
 @keyframes f-rechts { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(14deg) translateX(1px); } }

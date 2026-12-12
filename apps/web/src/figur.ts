@@ -549,10 +549,17 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
   };
   const start = ruhig ? null : setTimeout(() => { if (!pause && blick === "vorne") tun("winken"); }, 600);
   if (!ruhig) naechste();
+  // Blinzeln als kurzer Takt statt Endlos-Animation (0069): zwischen zwei Lidschlägen wird nichts neu gezeichnet
+  let lid: ReturnType<typeof setTimeout> | null = null;
+  const blinzeln = () => { lid = setTimeout(() => {
+    if (document.visibilityState === "visible" && !pause) { el.classList.add("f-blinzelt"); setTimeout(() => el.classList.remove("f-blinzelt"), 260); }
+    blinzeln();
+  }, 3000 + Math.random() * 4000); };
+  if (!ruhig) blinzeln();
   el.addEventListener("click", (e) => { e.stopPropagation(); if (!ruhig) tun("winken"); });
   return {
     el,
-    stoppen: () => { if (timer) clearTimeout(timer); if (aus) clearTimeout(aus); if (start) clearTimeout(start); hoerer.delete(zeichnen); },
+    stoppen: () => { if (timer) clearTimeout(timer); if (aus) clearTimeout(aus); if (start) clearTimeout(start); if (lid) clearTimeout(lid); hoerer.delete(zeichnen); },
     zustand: (z, farbe) => {
       zustand = z;
       for (const x of ["laufen", "warten", "fahrt", "ankunft"]) el.classList.remove(`fz-${x}`);
