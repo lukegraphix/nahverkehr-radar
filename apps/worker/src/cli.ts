@@ -16,6 +16,7 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { migrieren, pool } from "./db.ts";
+import { rollenAusUmgebung, rollenEinrichten } from "./rollen.ts";
 import { aktivieren, aufraeumen, halteImportieren } from "./halte-import.ts";
 import { bahnsteigeImportieren } from "./bahnsteige.ts";
 import { aufraeumen as wachenAufraeumen, faelligeVersenden, liveVersenden, prognosenAktualisieren, type PushSender } from "./wecker.ts";
@@ -52,6 +53,10 @@ async function main(): Promise<void> {
       case "migrieren": {
         const neu = await migrieren(db);
         console.log(neu.length ? `angewendet: ${neu.join(", ")}` : "Schema aktuell");
+        // 0070: getrennte Laufzeitrollen (nur wenn DB_*_USER/DB_*_PASSWORD gesetzt sind)
+        const eigentuemer = (await db.query<{ u: string }>("SELECT current_user AS u")).rows[0]!.u;
+        const rollen = await rollenEinrichten(db, rollenAusUmgebung(process.env, eigentuemer));
+        console.log(rollen.length ? `Rollen: ${rollen.join(", ")}` : "Rollen: nicht getrennt (DB_*_USER nicht gesetzt)");
         break;
       }
       case "halte-import": {

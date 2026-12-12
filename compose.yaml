@@ -28,6 +28,14 @@ services:
     command: ["node_modules/.bin/tsx", "apps/worker/src/cli.ts", "migrieren"]
     environment:
       DATABASE_URL: postgres://radar:${POSTGRES_PASSWORD}@db:5432/radar
+      # 0070: getrennte Laufzeitrollen. Leer = alle Dienste wie bisher als Eigentümer "radar".
+      # Passwörter nur aus [0-9a-f] (z. B. openssl rand -hex 24), weil sie in DATABASE_URL stehen.
+      DB_APP_USER: ${DB_APP_USER:-}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-}
+      DB_WORKER_USER: ${DB_WORKER_USER:-}
+      DB_WORKER_PASSWORD: ${DB_WORKER_PASSWORD:-}
+      DB_BACKUP_USER: ${DB_BACKUP_USER:-}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:-}
     depends_on:
       db: { condition: service_healthy }
     restart: "no"
@@ -39,7 +47,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgres://radar:${POSTGRES_PASSWORD}@db:5432/radar
+      DATABASE_URL: postgres://${DB_APP_USER:-radar}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@db:5432/radar
       ROUTER_BASE_URL: http://router:8080
       # Eigene DBF-Instanz (DATEN.md); leer = Fähigkeit aus, keine Anfragen an fremde Installationen.
       DBF_BASE_URL: ${DBF_BASE_URL:-}
@@ -83,7 +91,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgres://radar:${POSTGRES_PASSWORD}@db:5432/radar
+      DATABASE_URL: postgres://${DB_WORKER_USER:-radar}:${DB_WORKER_PASSWORD:-${POSTGRES_PASSWORD}}@db:5432/radar
       ROUTER_BASE_URL: http://router:8080
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?}
@@ -124,9 +132,9 @@ services:
     restart: unless-stopped
     environment:
       PGHOST: db
-      PGUSER: radar
+      PGUSER: ${DB_BACKUP_USER:-radar}
       PGDATABASE: radar
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGPASSWORD: ${DB_BACKUP_PASSWORD:-${POSTGRES_PASSWORD}}
       BACKUP_UHRZEIT: ${BACKUP_UHRZEIT:-02:30}
       BACKUP_TAGE: ${BACKUP_TAGE:-14}
       TZ: ${TZ:-Europe/Berlin}
