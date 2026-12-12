@@ -282,7 +282,15 @@ function Editor({ onFertig }: { onFertig: () => void }) {
     let p: HTMLElement | null = el?.parentElement ?? null;
     while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
     const ziel: HTMLElement | Window = p ?? window;
-    const pruefen = () => setKompakt(((ziel as HTMLElement).scrollTop ?? window.scrollY) > 120);
+    // Hysterese gegen Flackern (0067): Das Verkleinern verkürzt die Seite um die Höhendifferenz der Vorschau. Mit einer
+    // einzigen Schwelle fiel die Scrollposition danach wieder darunter -> groß -> klein … (schnelles Springen, Schwindel).
+    // Klein erst ab 140 px und nur bei genug Scrollweg, wieder groß erst ganz oben.
+    const pruefen = () => {
+      const e = ziel === window ? document.documentElement : ziel as HTMLElement;
+      const oben = e.scrollTop;
+      const weg = e.scrollHeight - e.clientHeight;
+      setKompakt((k) => (k ? oben > 16 : oben > 140 && weg > 320));
+    };
     ziel.addEventListener("scroll", pruefen, { passive: true });
     return () => ziel.removeEventListener("scroll", pruefen);
   }, []);
