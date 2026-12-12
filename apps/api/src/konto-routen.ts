@@ -16,6 +16,7 @@ import { FEHLER_GRENZEN, type Fehlerberichte } from "./fehlerberichte.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
 import { funkenPlausibel, HEIMAT_SYNC, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
+import { OUTFIT_LIMIT, outfitAnfrage, type KontoOutfits } from "./kontooutfits.ts";
 import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 import type { Umgebung } from "./umgebung.ts";
 import type { Freunde } from "./freunde.ts";
@@ -27,6 +28,7 @@ export interface KontoDeps {
   meldungen: Meldungen;
   kontoFahrten?: KontoFahrten;
   kontoSpiel?: KontoSpiel;
+  kontoOutfits?: KontoOutfits;
   kiezBesuche?: KiezBesuche;
   freunde?: Freunde;
   geschenke?: Geschenke;
@@ -90,7 +92,8 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     if (!d.mail) return reply.code(503).send(fehler("quelle_ausgefallen", "E-Mail-Versand ist auf diesem Server noch nicht eingerichtet"));
     const ok = { ok: true, hinweis: "Wenn die Adresse berechtigt ist, ist eine E-Mail mit Code und Link unterwegs. Beides gilt 15 Minuten." };
     const email = p.data.email.trim().toLowerCase();
-    if (!linkBegrenzer.erlaubt(email) || !ipBegrenzer.erlaubt(req.ip)) return reply.code(202).send(ok);
+    // Zuerst die IP: eine gesperrte IP legt keine weiteren Adress-Einträge an
+    if (!ipBegrenzer.erlaubt(req.ip) || !linkBegrenzer.erlaubt(email)) return reply.code(202).send(ok);
     const r = await d.konten.linkAnfordern(email, p.data.einladung ?? null, zugang().registrierungFrei);
     if (r && d.appOrigin) {
       const m = anmeldeText(`${d.appOrigin}/?anmelden=${r.token}`, r.code, LINK_MIN);
@@ -110,11 +113,12 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
 
   // Code aus der Mail (Home-Bildschirm-App): je Adresse und IP begrenzt, zusätzlich 5 Versuche je Code
   const codeBegrenzer = new Begrenzer(10, 15 * 60_000);
+  const codeIpBegrenzer = new Begrenzer(10, 15 * 60_000);
   app.post("/api/auth/code", { logLevel: "warn" }, async (req, reply) => {
     const p = z.object({ email: z.string().max(254), code: z.string().max(12) }).strict().safeParse(req.body);
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail und Code angeben"));
     const email = p.data.email.trim().toLowerCase();
-    if (!codeBegrenzer.erlaubt(email) || !codeBegrenzer.erlaubt(`ip:${req.ip}`)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Versuche – bitte in 15 Minuten neu anfordern"));
+    if (!codeIpBegrenzer.erlaubt(req.ip) || !codeBegrenzer.erlaubt(email)) return reply.code(429).send(fehler("ungueltige_anfrage", "Zu viele Versuche – bitte in 15 Minuten neu anfordern"));
     const r = await d.konten.einloesenCode(email, p.data.code.replace(/\s/g, ""), zugang().registrierungFrei);
     if (!r) return reply.code(400).send(fehler("ungueltige_anfrage", "Code falsch oder abgelaufen. Bitte prüfen oder neu anfordern."));
     reply.setCookie(COOKIE, r.sitzung, { httpOnly: true, secure: sicher, sameSite: "lax", path: "/", maxAge: SITZUNG_TAGE * 86_400 });
@@ -196,6 +200,31 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.delete("/api/konto/spiel", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       return { entfernt: await ks.entfernen(k.id) };
+    });
+  }
+
+  // ---- Private, benannte Figurenvorlagen ----
+  if (d.kontoOutfits) {
+    const outfits = d.kontoOutfits;
+    app.get("/api/konto/outfits", async (req, reply) => {
+      reply.header("cache-control", "private, no-store");
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      return { outfits: await outfits.liste(k.id), limit: OUTFIT_LIMIT };
+    });
+    app.post("/api/konto/outfits", { bodyLimit: 4096, logLevel: "warn" }, async (req, reply) => {
+      reply.header("cache-control", "private, no-store");
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = outfitAnfrage.safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Outfit oder Name ist ungültig"));
+      const outfit = await outfits.anlegen(k.id, p.data);
+      if (!outfit) return reply.code(409).send(fehler("ungueltige_anfrage", `Höchstens ${OUTFIT_LIMIT} Outfits im Konto`));
+      return reply.code(201).send(outfit);
+    });
+    app.delete<{ Params: { id: string } }>("/api/konto/outfits/:id", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (!z.uuid().safeParse(req.params.id).success) return reply.code(400).send(fehler("ungueltige_anfrage", "Outfit-ID ist ungültig"));
+      await outfits.entfernen(k.id, req.params.id);
+      return { ok: true };
     });
   }
 

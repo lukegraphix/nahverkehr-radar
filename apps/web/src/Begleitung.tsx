@@ -8,7 +8,7 @@ import { fahrtMitFreund, gehwegHolen, mitFahrt, standortFreigeben } from "./api.
 import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EINSTIEG, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
+import { EINSTIEG, RICHTUNG, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, melden, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { einstellungen } from "./einstellungen.ts";
@@ -30,6 +30,7 @@ import { fundStufe } from "./kiez.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
+import { gpsSitzungStarten } from "./gpsSitzung.ts";
 
 type Fahrt = Extract<Reise["abschnitte"][number], { art: "fahrt" }>;
 
@@ -108,7 +109,6 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   void fahrtMerken;
   const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
   const letzteGehAbfrage = useRef<{ zeit: number; pos: LonLat } | null>(null);
-  const watchId = useRef<number | null>(null);
   const frageRef = useRef<HTMLDivElement>(null);
 
   const fahrten = reise.abschnitte.filter((a): a is Fahrt => a.art === "fahrt");
@@ -133,38 +133,6 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
 
   useEffect(() => { const i = setInterval(() => setJetzt(Date.now()), 5000); return () => clearInterval(i); }, []);
 
-  // GPS nur bei sichtbarer App; beim Verlassen pausieren, beim Zurückkehren neu lokalisieren (PLAN.md, iOS)
-  useEffect(() => {
-    const starten = () => {
-      if (pausiert || !("geolocation" in navigator) || watchId.current !== null) return;
-      watchId.current = navigator.geolocation.watchPosition(
-        (p) => {
-          positionMerken(p);
-          setGpsStatus("aktiv");
-          setMessungen((alt) => [...alt.filter((m) => p.timestamp - m.zeit < 180_000), { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]);
-        },
-        (e) => setGpsStatus(e.code === e.PERMISSION_DENIED ? "verweigert" : "aus"),
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
-      );
-    };
-    const stoppen = () => { if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current); watchId.current = null; };
-    // Sofort-Abgleich beim Entsperren/Zurückholen: eine frische Messung (maximumAge 0) parallel zur Beobachtung,
-    // damit Einstieg und Kurs nicht erst nach dem ersten (oft langsamen) watchPosition-Wert geprüft werden.
-    const sofortMessen = () => {
-      if (pausiert || !("geolocation" in navigator)) return;
-      setGpsStatus("aus");
-      navigator.geolocation.getCurrentPosition(
-        (p) => { positionMerken(p); setGpsStatus("aktiv"); setMessungen((alt) => [...alt, { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]); },
-        () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 });
-    };
-    const sicht = () => {
-      if (document.visibilityState === "hidden") { stoppen(); setZuletztGesehen(Date.now()); setGpsStatus("pausiert"); }
-      else { setMessungen([]); setJetzt(Date.now()); starten(); sofortMessen(); setWach((n) => n + 1); }
-    };
-    if (pausiert) { stoppen(); setGpsStatus("pausiert"); } else starten();
-    document.addEventListener("visibilitychange", sicht);
-    return () => { document.removeEventListener("visibilitychange", sicht); stoppen(); };
-  }, [pausiert]);
 
   // Abweichungsfrage nur beim Erscheinen in den Blick holen, nicht bei jeder Aktualisierung
   const frageSichtbar = kurs === "abweichung";
@@ -199,6 +167,36 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     return d < 60 && m.genauigkeitM < 50;
   }, [messungen, erste]);
   const { phase, index } = phaseVon(abschnitteZeit, jetzt, amEinstieg);
+  // GPS nur bei sichtbarer App und laufender Fahrt (PLAN.md, iOS). Je Sitzung genau eine Beobachtung; eine
+  // Einzelmessung nur als Rückfall, wenn nach 3 s nichts Brauchbares kam (gpsSitzung.ts, 0062).
+  const fahrtBeendet = phase === "beendet";
+  useEffect(() => {
+    if (!("geolocation" in navigator)) return;
+    let stop: (() => void) | null = null;
+    const merken = (p: GeolocationPosition) => {
+      positionMerken(p);
+      setGpsStatus("aktiv");
+      setMessungen((alt) => [...alt.filter((m) => p.timestamp - m.zeit < 180_000), { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]);
+    };
+    const beginnen = () => {
+      if (stop) return;
+      stop = gpsSitzungStarten({
+        geo: navigator.geolocation, maxGenauigkeitM: RICHTUNG.maxGenauigkeitM, onPosition: (p) => merken(p),
+        onFehler: (e) => setGpsStatus(e.code === e.PERMISSION_DENIED ? "verweigert" : "aus"),
+      });
+    };
+    const beenden = () => { stop?.(); stop = null; };
+    if (pausiert) { setGpsStatus("pausiert"); return; }
+    if (fahrtBeendet) return;
+    const sicht = () => {
+      if (document.visibilityState === "hidden") { beenden(); setZuletztGesehen(Date.now()); setGpsStatus("pausiert"); }
+      else { setMessungen([]); setJetzt(Date.now()); setGpsStatus("aus"); beginnen(); setWach((n) => n + 1); }
+    };
+    // Auch beim ersten Start: im Hintergrund geöffnet -> erst beim Sichtbarwerden beginnen
+    if (document.visibilityState === "hidden") setGpsStatus("pausiert"); else beginnen();
+    document.addEventListener("visibilitychange", sicht);
+    return () => { document.removeEventListener("visibilitychange", sicht); beenden(); };
+  }, [pausiert, fahrtBeendet]);
 
   // Teilweg für die Richtungsprüfung: aktueller Fußweg oder aktuelle Fahrt
   const teilweg: LonLat[] = useMemo(() => {

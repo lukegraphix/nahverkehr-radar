@@ -4,7 +4,7 @@ import pg from "pg";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "./app.ts";
 import { DbfClient } from "./dbf.ts";
-import { Konten } from "./konten.ts";
+import { Begrenzer, Konten } from "./konten.ts";
 import { kontoRoutenRegistrieren } from "./konto-routen.ts";
 import { Meldungen } from "./meldungen.ts";
 import { KontoFahrten } from "./kontofahrten.ts";
@@ -116,6 +116,37 @@ describe.skipIf(!URL)("Paket 5: Konten und Meldungen (PostGIS)", () => {
     const f2 = dritter === "000000" ? "111111" : "000000";
     for (let i = 0; i < 5; i++) await senden(f2);
     expect((await senden(dritter)).statusCode).toBe(400);
+  });
+
+  it("Sicherheitsprüfung 2026-12-09: parallele Fehlversuche höchstens 5, Adress-Grenze in der DB, Begrenzer-Überlauf hebt keine Sperre auf, HSTS", async () => {
+    const a = await app("invite");
+    const k = new Konten(db);
+    const e = await k.einladungErstellen({ maxNutzungen: 3 });
+    post.length = 0;
+    await a.inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "par@example.org", einladung: e } });
+    await new Promise((x) => setTimeout(x, 20));
+    const richtig = /^\s+(\d{6})$/m.exec(post[0]!.text)![1]!;
+    const falsch = richtig === "000000" ? "111111" : "000000";
+    // 20 gleichzeitige Fehlversuche von 20 IPs: höchstens 5 werden geprüft, danach ist der Code verbraucht
+    await Promise.all(Array.from({ length: 20 }, (_, i) => a.inject({ method: "POST", url: "/api/auth/code", remoteAddress: `203.0.113.${i + 1}`, headers: { origin: ORIGIN }, payload: { email: "par@example.org", code: falsch } })));
+    const z = (await db.query("SELECT versuche, verbraucht_um IS NOT NULL AS weg FROM login_token WHERE email = 'par@example.org'")).rows[0];
+    expect(z).toEqual({ versuche: 5, weg: true });
+    expect((await a.inject({ method: "POST", url: "/api/auth/code", remoteAddress: "203.0.113.200", headers: { origin: ORIGIN }, payload: { email: "par@example.org", code: richtig } })).statusCode).not.toBe(200); // verbraucht bzw. Adresse begrenzt
+    // Adress-Grenze gilt auch für eine frische Instanz (Begrenzer im Speicher leer): 3 Codes je 15 min
+    for (let i = 0; i < 2; i++) await (await app("invite")).inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "par@example.org", einladung: e } });
+    post.length = 0;
+    await (await app("invite")).inject({ method: "POST", url: "/api/auth/link", headers: { origin: ORIGIN }, payload: { email: "par@example.org", einladung: e } });
+    await new Promise((x) => setTimeout(x, 20));
+    expect(post).toHaveLength(0);
+    expect((await db.query("SELECT count(*)::int n FROM login_token WHERE email = 'par@example.org'")).rows[0].n).toBe(3);
+    // Begrenzer: eine Flut neuer Schlüssel hebt eine bestehende Sperre nicht auf
+    const b = new Begrenzer(10, 15 * 60_000);
+    for (let i = 0; i < 10; i++) b.erlaubt("ip:x");
+    for (let i = 0; i < 10_050; i++) b.erlaubt(`flut${i}`);
+    expect(b.erlaubt("ip:x")).toBe(false);
+    // HSTS nur bei HTTPS (hinter dem Proxy per X-Forwarded-Proto)
+    expect((await a.inject({ url: "/api/status", headers: { "x-forwarded-proto": "https" } })).headers["strict-transport-security"]).toBe("max-age=15552000");
+    expect((await a.inject({ url: "/api/status" })).headers["strict-transport-security"]).toBeUndefined();
   });
 
   it("Meine Fahrten im Konto: nur eigene, neuere gewinnt, Grabstein, Ausschalten löscht alles, Kontolöschung", async () => {

@@ -1,26 +1,32 @@
-// Nahverkehr-Radar Service Worker: nur App-Shell offline (PLAN.md). Keine personenbezogenen
+// Nahverkehr-Radar Service Worker (0063): nur App-Shell offline (PLAN.md). Keine personenbezogenen
 // oder ortsbezogenen Antworten (/api, /tiles) im Cache.
-const CACHE = "radar-shell-v8";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/quellen.html"];
+// Online greift der Service Worker nicht ein – der Browser lädt alles selbst. So kann ein blockierter oder fehlerhafter
+// Abruf aus dem Service Worker (Datenschutz-Erweiterungen, Browser-Eigenheiten) die App nie mehr festhalten.
+// Offline liefert er die zuletzt gespeicherte Shell. Die Seite selbst füllt den Speicher nach dem Laden (main.tsx).
+const CACHE = "radar-shell-v10";
+const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/quellen.html", "/startwaechter.js"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Einzeln und fehlertolerant: eine fehlgeschlagene Datei darf die Installation nicht verhindern
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
+self.addEventListener("message", (e) => {
+  // Seite meldet die aktuellen Shell-Dateien (Bundles mit Hash) – nur gleiche Herkunft, nur /assets und Shell
+  if (!e.data || e.data.art !== "shell" || !Array.isArray(e.data.dateien)) return;
+  const erlaubt = e.data.dateien.filter((u) => typeof u === "string" && (u.startsWith("/assets/") || SHELL.includes(u))).slice(0, 50);
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(erlaubt.map((u) => c.match(u).then((r) => r || c.add(u))))));
+});
 self.addEventListener("fetch", (e) => {
+  if (navigator.onLine !== false) return; // online: nicht eingreifen
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/tiles/")) return; // nie cachen
-  const istAsset = url.pathname.startsWith("/assets/") || url.pathname.startsWith("/glyphs/");
-  if (istAsset) {
-    // Versionierte Bundles und Schriften: Cache zuerst
-    e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(e.request)) ?? fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
-    return;
-  }
-  if (e.request.mode === "navigate") {
-    e.respondWith(fetch(e.request).catch(() => caches.match("/index.html")));
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/tiles/")) return; // nie aus dem Speicher
+  if (e.request.mode === "navigate") { e.respondWith(caches.match("/index.html").then((r) => r || fetch(e.request))); return; }
+  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/glyphs/") || SHELL.includes(url.pathname)) {
+    e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
   }
 });
 

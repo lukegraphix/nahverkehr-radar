@@ -1,0 +1,56 @@
+# 0065 – Fahrplan- und Haltestellendaten direkt von DELFI (Plan)
+
+Datum: 2026-12-12 · Kennung: 0065 · Status: geplant, Probe mit dem Stand vom 07.12.2026
+
+## Bisher
+
+GTFS von gtfs.de (abgeleitet aus DELFI, ohne `shapes.txt`). Der Router berechnet alle Linienverläufe aus OSM (`route_shapes: mode: missing`). Das ist der teuerste Importschritt: Der letzte Neubau brauchte etwa 53 min für den Router.
+
+## Probe mit den bereitgestellten DELFI-Dateien
+
+| Messwert | Wert |
+|---|---|
+| Herausgeber, Version | DELFI e.V., 2026-12-05 |
+| Gültigkeit | 21.11.2026 bis 31.03.2027 |
+| Fahrten | 3.406.147 |
+| Fahrten mit `shape_id` | 3.406.055 (≈ 100 %) |
+| Zusätzlich enthalten | `pathways.txt` und `levels.txt` (Wege in Stationen), `transfers.txt` (Umstiege) |
+| Haltestellen-IDs | DHID (z. B. `de:15084:7572::01`), identisch mit dem zHV |
+| zHV-Koordinaten | identisch mit dem GTFS. Die in 0052 gemeldeten falschen Steige liegen auch im zHV falsch. |
+
+## Was sich ändert
+
+1. **Linienverläufe aus der Quelle:** Der Router übernimmt `shapes.txt`. OSM-Berechnung nur noch für fehlende Verläufe (weniger als 0,01 %). Erwartet: deutlich kürzerer Import mit weniger CPU und RAM. Messung beim ersten Neubau.
+2. **OSM bleibt nötig** für Fußwege, Straßen-Routing, Kartenkacheln, Ortssuche und OSM-Gleise und -Überwege. Selbst gebaut werden also nur noch die Fußwege, nicht mehr die Linienverläufe.
+3. **Stationen:** `pathways` und `levels` ermöglichen genauere Umstiegswege in großen Bahnhöfen.
+4. **zHV** ergänzt die Haltestellen um:
+   - Gemeinde: amtlich, ersetzt die Rückwärtssuche für die Kiez-Stadt
+   - SEV-Kennzeichen
+   - letzte Bedienung
+   - offizielle Hierarchie Haltestelle → Steig
+5. **Steig-Korrektur (0054) bleibt.** Falsche Lagen werden an die zHV-Pflege gemeldet. Das ist die eigentliche Behebung an der Quelle.
+6. **Quellenangabe** wird von „DELFI e.V. über gtfs.de“ auf DELFI direkt umgestellt (siehe unten).
+
+## Aktualisierung
+
+DELFI stellt GTFS und zHV in der Regel montags bereit, bei einem Feiertag in Hessen am nächsten Werktag. Der Download erfordert ein registriertes Konto bei opendata-oepnv.de. Eine Download-Adresse mit Token ist öffentlich nicht beschrieben.
+
+**Plan:**
+- Der bestehende Timer (0019) prüft dienstags und mittwochs.
+- **Quelle A:** automatischer Download mit den Zugangsdaten des Betreibers. Die Zugangsdaten liegen nur in `.privat/` bzw. als Coolify-Secret, nie im Repo und nie bei Nutzern (Nutzungsvereinbarung § 3.2).
+- **Quelle B, bis A geklärt ist:** Eine abgelegte ZIP im Importordner wird automatisch erkannt.
+- Der Ablauf danach bleibt wie bisher: alter Stand weg, neuer Stand gebaut, geprüft, umgeschaltet.
+
+## Rechtliches (Stand der Seiten am 12.12.2026)
+
+- **Lizenz der Datensätze:** CC BY. Namensnennung DELFI e.V., Hinweis auf die Lizenz, Änderungen kennzeichnen (Steig-Korrektur).
+- **Anzeige:**
+  - in der Kartenecke kurz „Fahrplan: DELFI e.V. (CC BY), bearbeitet“
+  - vollständige Angaben auf der Quellenseite: Lizenzlink, Liste der Änderungen, „Alle Angaben ohne Gewähr“
+  - Muster: Kartenattribution bekannter Open-Source-Apps (MapLibre/OSM)
+- **Nutzungsvereinbarung API:** gilt für die Live-Schnittstellen (EFA/TRIAS). Bei späterer Echtzeit-Nutzung zusätzlich Logo/Link des Lizenzgebers und der Hinweis „Fahrplanauskünfte werden durch den Lizenzgeber zur Verfügung gestellt. Alle Angaben ohne Gewähr.“ Keine Weitergabe von Rohdaten oder Zugangsdaten, keine Serienabrufe.
+
+## Offen
+
+- Zugangsart für den automatischen Download klären, nach Registrierung des Betreibers.
+- Erster Neubau auf dev mit Messung von Importzeit, RAM und Plattenbedarf gegenüber gtfs.de.

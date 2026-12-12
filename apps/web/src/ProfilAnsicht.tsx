@@ -6,13 +6,16 @@ import { kiezSzene, ORTSCHAFTEN, type Ortschaft } from "./kiez.ts";
 import { textPruefen } from "@radar/contracts";
 import { FreundeAnsicht } from "./FreundeAnsicht.tsx";
 import { useRadarHinweise } from "./hinweise.ts";
-import { useEffect, useRef, useState } from "react";
-import { AKZENT, ANSTECKER, BART, figurErzeugen, figurSvg, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AKZENT, ANSTECKER, BART, figurErzeugen, figurSvg, FRISUREN, HAARFARBE, HAUT, KOPF, STOFF, UNTEN, VORSCHLAEGE, aussehenSetzen, useAussehen, zufallsAussehen, eigeneFarbe, farbe, SPEZIAL_FRISUREN, SPITZNAME, type SpezialFrisur, type Blick, type Aussehen, type Farbfeld, type Sport } from "./figur.ts";
 import { isoWoche, meilensteinWert, spielKaufen, TAGESBONUS, tagesziele, tagKey, useSpiel, wochenziele } from "./spiel.ts";
 import { AUSSTATTUNG, HUETE, MEILENSTEINE, SELTENHEIT, type AusstattungsArt, type Hut } from "./hute.ts";
 import { testmodusAktiv } from "./testmodus.ts";
 import { PRODUKTE, SAISONS, SAMMELBUCH_BONUS, saisonsAm, sammelbar } from "./wirtschaft.ts";
 import { spielSyncText } from "./spielSync.ts";
+import { NEUE_FRISUREN } from "./figur-haare.ts";
+import { useKonto } from "./konto.ts";
+import { OutfitsDialog } from "./OutfitsDialog.tsx";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { KiezAnsicht } from "./KiezAnsicht.tsx";
@@ -35,6 +38,7 @@ export function LebendeFigur({ groesse = 1.8, zuhause }: { groesse?: number; zuh
 }
 
 const NAMEN: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(NEUE_FRISUREN).map(([id, frisur]) => [id, frisur.name])),
   kurz: "Kurz", lang: "Lang", zopf: "Zopf", dutt: "Dutt", locken: "Locken", undercut: "Undercut", seitenscheitel: "Seitenscheitel", glatze: "Ohne",
   muetze: "Mütze", cap: "Cap", kopftuch: "Kopftuch", keins: "Nichts",
   hose: "Hose", rock: "Rock", kleid: "Kleid",
@@ -228,10 +232,23 @@ type EditorVariante = "reiter" | "alles";
 const VARIANTE_KEY = "radar.editor.variante";
 function varianteLesen(): EditorVariante { try { return localStorage.getItem(VARIANTE_KEY) === "alles" ? "alles" : "reiter"; } catch { return "reiter"; } }
 
+const BLICKE: readonly Blick[] = ["vorne", "rechts", "hinten", "links"];
+const BLICK_NAME = { vorne: "Vorderansicht", rechts: "Profil rechts", hinten: "Rückenansicht", links: "Profil links" };
+
 function Editor({ onFertig }: { onFertig: () => void }) {
   const a = useAussehen();
   const sp = useSpiel();
   const s = (t: Partial<Aussehen>) => aussehenSetzen(t);
+  const [blickIndex, setBlickIndex] = useState(0);
+  const blick = BLICKE[blickIndex]!;
+  const [laufVorschau, setLaufVorschau] = useState(false);
+  const [outfits, setOutfits] = useState(false);
+  const { stand } = useKonto();
+  const outfitKnopf = useRef<HTMLButtonElement>(null);
+  const konto = stand?.konto?.email ?? "";
+  useEffect(() => { setOutfits(false); }, [konto]);
+  const ansicht = blick === "vorne" || blick === "hinten" ? blick : "seite";
+  const vorschau = useMemo(() => ({ __html: figurSvg(a, 96, ansicht) }), [a, ansicht]);
   const [reiter, setReiter] = useState<EditorReiter>("aussehen");
   const [variante, setVariante] = useState<EditorVariante>(varianteLesen);
   const varianteSetzen = (v: EditorVariante) => { setVariante(v); try { localStorage.setItem(VARIANTE_KEY, v); } catch { /* egal */ } };
@@ -241,7 +258,7 @@ function Editor({ onFertig }: { onFertig: () => void }) {
     waehle: (i) => { if (a.eigene?.[feld]) eigeneFarbe(feld, null); s({ [key]: i } as Partial<Aussehen>); },
     setzeEigen: (hex) => eigeneFarbe(feld, hex),
   });
-  const spezial = a.frisur in SPEZIAL_FRISUREN;
+  const spezial = Object.hasOwn(SPEZIAL_FRISUREN, a.frisur);
   const teileAussehen: Farbteil[] = [
     teil("haut", "Haut", HAUT, a.haut, "haut"),
     teil("haar", "Haare", HAARFARBE, a.haarfarbe, "haarfarbe"),
@@ -289,10 +306,23 @@ function Editor({ onFertig }: { onFertig: () => void }) {
   return (
     <section className="editor" aria-label="Figur gestalten">
       <button className="zurueck" onClick={onFertig}><UiSymbol name="links" groesse={18} /> Mein Radar</button>
-      <div className="ed-vorschau"><LebendeFigur groesse={2} />{a.spitzname && <span className="ed-name">{a.spitzname}</span>}</div>
+      <div className="ed-vorschau">
+        <div className={`figur ed-figur${blick === "links" ? " f-blick-links" : ""}${laufVorschau ? " fz-laufen" : ""}`}
+          role="img" aria-label={`Deine Figur · ${BLICK_NAME[blick]}`} dangerouslySetInnerHTML={vorschau} />
+        {a.spitzname && <span className="ed-name">{a.spitzname}</span>}
+        <div className="ed-chips ed-drehen">
+          <button type="button" className="knopf" aria-label="Figur drehen" onClick={() => setBlickIndex((i) => (i + 1) % BLICKE.length)}>
+            <span aria-hidden="true">↻ </span>Drehen
+          </button>
+          <button type="button" className="knopf ed-laufprobe" aria-pressed={laufVorschau} onClick={() => setLaufVorschau((v) => !v)}>Laufprobe</button>
+          {!testmodusAktiv() && <button type="button" className="knopf" ref={outfitKnopf} aria-haspopup="dialog" onClick={() => setOutfits(true)}>Outfits</button>}
+        </div>
+        <span className="klein" aria-live="polite">{BLICK_NAME[blick]}</span>
+      </div>
+      {outfits && <OutfitsDialog key={konto} konto={Boolean(konto)} schliessen={() => { setOutfits(false); requestAnimationFrame(() => outfitKnopf.current?.focus()); }} />}
       <Spitzname />
       <div className="ed-chips ed-vorschlaege">
-        {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s(v)}>{n}</button>)}
+        {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => s({ ...v, hut: null, eigene: { haut: a.eigene?.haut, haar: a.eigene?.haar } })}>{n}</button>)}
         <button className="knopf" onClick={() => aussehenSetzen(zufallsAussehen())}>🎲 Zufall</button>
       </div>
       <div className="ed-ansicht">

@@ -24,6 +24,7 @@ import { RechtLinks, useInstanz } from "./instanz.tsx";
 import { ZugangAnfrageFormular, ZugangsAnfragenListe } from "./ZugangAnfrage.tsx";
 import { EinladungsmodusZeile } from "./BetriebAnsicht.tsx";
 import { FehlerberichteListe } from "./FehlerMelden.tsx";
+import { abmeldenMitAufraeumen } from "./kontoBindung.ts";
 
 /** Opt-in: Meine Fahrten mit dem Konto sichern. Ausschalten entfernt alle Kopien auf dem Server. */
 function FahrtenSichern() {
@@ -383,7 +384,7 @@ export function KontoBereich({ onModeration, onBetrieb }: { onModeration: () => 
     <>
       <div className="einst-zeile">
         <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}{k.betreiberName ? ` · ${k.betreiberName}` : ""}</span></div>
-        <div className="einst-wert"><button className="knopf" onClick={async () => { await abmelden().catch(() => {}); await kontoAktualisieren(); }}>Abmelden</button></div>
+        <div className="einst-wert"><button className="knopf" onClick={() => void abmeldenMitAufraeumen(async () => { await abgleichen(); await spielAbgleichen(); })}>Abmelden</button></div>
       </div>
       <FahrtenSichern />
       <SpielSichern />

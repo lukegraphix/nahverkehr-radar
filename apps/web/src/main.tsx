@@ -12,16 +12,20 @@ import { spielAbonnieren, spielstand } from "./spiel.ts";
 import { fundStufe } from "./kiez.ts";
 import { auraSetzen } from "./figur.ts";
 import { kiezBesuchStarten } from "./kiezBesuch.ts";
+import { kontoBindungStarten } from "./kontoBindung.ts";
 
-themaAnwenden();
-saisonSimulationAnwenden((s) => saisonSimulieren(s as SaisonId[] | null));
-syncStarten();
-spielSyncStarten();
-geoUmhuellen();
+/** Jeden Startschritt einzeln absichern (0063): ein defekter lokaler Datensatz darf den Start nicht verhindern. */
+const sicher = (name: string, f: () => void) => { try { f(); } catch (e) { console.error(`Start: ${name} fehlgeschlagen`, e); } };
+sicher("thema", themaAnwenden);
+// Vor den Sicherungen: Kontowechsel auf demselben Gerät erkennen (Sicherheitsprüfung 2026-12-09)
+sicher("kontobindung", kontoBindungStarten);
+sicher("saison", () => saisonSimulationAnwenden((s) => saisonSimulieren(s as SaisonId[] | null)));
+sicher("fahrtenSync", syncStarten);
+sicher("spielSync", spielSyncStarten);
+sicher("geo", geoUmhuellen);
 // Lichtschein um den Hut = Stufe der Funkenantenne
-auraSetzen(fundStufe(spielstand().gekauft));
-spielAbonnieren(() => auraSetzen(fundStufe(spielstand().gekauft)));
-kiezBesuchStarten();
+sicher("aura", () => { auraSetzen(fundStufe(spielstand().gekauft)); spielAbonnieren(() => auraSetzen(fundStufe(spielstand().gekauft))); });
+sicher("kiezBesuch", kiezBesuchStarten);
 
 /** Letzte Sicherung (0050): ein Fehler beim Zeichnen zeigt eine verständliche Seite statt einer leeren Fläche. */
 class Fehlerfaenger extends Component<{ children: ReactNode }, { fehler: Error | null }> {
@@ -40,10 +44,18 @@ class Fehlerfaenger extends Component<{ children: ReactNode }, { fehler: Error |
   }
 }
 createRoot(document.getElementById("root")!).render(<StrictMode><Fehlerfaenger><App /></Fehlerfaenger></StrictMode>);
+(window as unknown as { __radarGestartet?: boolean }).__radarGestartet = true; // Startwächter (public/startwaechter.js) still
 
 // Service Worker nur für die App-Shell; API-Antworten, Kacheln und Standortdaten werden nicht gecacht.
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => { void navigator.serviceWorker.register("/sw.js"); });
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => {
+      // Offline-Shell mit den aktuell geladenen Bundles füllen (der Service Worker lädt online nichts selbst, 0063)
+      const dateien = [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet][href], link[rel=modulepreload][href]")]
+        .map((e) => new URL((e as HTMLScriptElement).src || (e as HTMLLinkElement).href, location.href)).filter((u) => u.origin === location.origin).map((u) => u.pathname);
+      r.active?.postMessage({ art: "shell", dateien });
+    }).catch(() => { /* ohne Service Worker läuft die App normal, nur nicht offline */ });
+  });
   // Neue Version übernommen -> einmal neu laden, damit Logo und App sofort aktuell sind
   let neuGeladen = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!neuGeladen && navigator.serviceWorker.controller) { neuGeladen = true; location.reload(); } });

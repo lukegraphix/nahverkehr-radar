@@ -6,15 +6,19 @@
  * Bei „Bewegung reduzieren“ ruhig. Für frei gewählte Kartenpunkte gibt es eine Stecknadel.
  */
 import { useSyncExternalStore } from "react";
+import { handBallon, halsSchal, HERZBALLON, umhangProfil } from "./figur-accessoires.ts";
 import { BEGLEITER_NACH_ID, HUT_NACH_ID, UMHANG_NACH_ID } from "./hute.ts";
+import { freieFrisur, profilHaar, rueckenHaar } from "./figur-haare.ts";
+import { hutOffen, hutProfil } from "./figur-hutprofil.ts";
+import { kupferHaar, kupferHutOffen } from "./kupferstraehne.ts";
 import { figurSchluessel } from "./testmodus.ts";
 
 // ---------- Aussehen ----------
-export const HAUT = ["#fde2c8", "#f5cba7", "#e0ac7e", "#c68a5c", "#8d5a3b", "#5c3a24"] as const;
-export const HAARFARBE = ["#2b1d14", "#5a3a22", "#a0652f", "#e2b25a", "#d9d9d9", "#c2410c", "#7c3aed", "#0ea5e9"] as const;
-export const STOFF = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#0f172a", "#f59e0b", "#db2777", "#0d9488"] as const;
-export const AKZENT = ["#ea580c", "#f59e0b", "#2563eb", "#16a34a", "#db2777", "#9333ea", "#0f172a", "#ffffff"] as const;
-export const FRISUREN = ["kurz", "lang", "zopf", "dutt", "locken", "undercut", "seitenscheitel", "glatze"] as const;
+export const HAUT = ["#fde2c8", "#f5cba7", "#e0ac7e", "#c68a5c", "#8d5a3b", "#5c3a24", "#f0d7b2", "#ac7754", "#704838", "#3b241d"] as const;
+export const HAARFARBE = ["#2b1d14", "#5a3a22", "#a0652f", "#e2b25a", "#d9d9d9", "#c2410c", "#7c3aed", "#0ea5e9", "#101827", "#8d452d", "#a9a0b0", "#ca6395", "#197862", "#d0bf8a"] as const;
+export const STOFF = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#0f172a", "#f59e0b", "#db2777", "#0d9488", "#334155", "#7c2d12", "#e7dcbe", "#3f6212", "#be185d", "#475d91"] as const;
+export const AKZENT = ["#ea580c", "#f59e0b", "#2563eb", "#16a34a", "#db2777", "#9333ea", "#0f172a", "#ffffff", "#8b5e3c", "#036b66", "#7e2441", "#cde04f", "#7582b6"] as const;
+export const FRISUREN = ["kurz", "lang", "zopf", "dutt", "locken", "undercut", "seitenscheitel", "glatze", "pixie", "buzzcut", "wellen", "afro", "flechtzopf", "microbob"] as const;
 export const KOPF = ["muetze", "cap", "kopftuch", "keins"] as const;
 export const UNTEN = ["hose", "rock", "kleid"] as const;
 export const BART = ["keiner", "stoppel", "voll", "schnurrbart"] as const;
@@ -24,6 +28,7 @@ export const ANSTECKER = ["keiner", "regenbogen", "trans", "nichtbinaer", "bi"] 
 export interface SpezialFrisurDef { name: string; stadt: string; lang: boolean; vorne: (f: string) => string; hinten?: (f: string) => string }
 const H = `stroke="#1f2937" stroke-width="1" stroke-linejoin="round"`;
 export const SPEZIAL_FRISUREN = {
+  "frisur-kupferstraehne": { name: "Kupfersträhne", stadt: "überall", lang: false, vorne: (f) => kupferHaar("vorne", true, f) },
   "frisur-irokese": { name: "Kiez-Irokese", stadt: "Berlin", lang: false,
     vorne: (f) => `<path d="M14 15 Q14 9 18 8 Q15 12 15.5 16 Z M34 15 Q34 9 30 8 Q33 12 32.5 16 Z" fill="${f}" opacity=".35"/><path d="M21 12.5 Q19.5 3 22 -2 L24 2 L25 -3 L26.5 2 L28 -1.5 Q29 4 27 12.5 Z" fill="${f}" ${H}/>` },
   "frisur-messewelle": { name: "Messe-Welle", stadt: "Leipzig", lang: false,
@@ -84,7 +89,7 @@ export function bereinigen(roh: unknown): Aussehen {
   const eigene: Partial<Record<Farbfeld, string>> = {};
   if (r.eigene && typeof r.eigene === "object") for (const [k, v] of Object.entries(r.eigene)) if (["haut", "haar", "oberteil", "unten", "kopf", "schal"].includes(k) && typeof v === "string" && HEX.test(v)) eigene[k as Farbfeld] = v.toLowerCase();
   return {
-    haut: idx("haut", HAUT.length), frisur: typeof r.frisur === "string" && r.frisur in SPEZIAL_FRISUREN ? (r.frisur as SpezialFrisur) : aus("frisur", FRISUREN), haarfarbe: idx("haarfarbe", HAARFARBE.length),
+    haut: idx("haut", HAUT.length), frisur: typeof r.frisur === "string" && Object.hasOwn(SPEZIAL_FRISUREN, r.frisur) ? (r.frisur as SpezialFrisur) : aus("frisur", FRISUREN), haarfarbe: idx("haarfarbe", HAARFARBE.length),
     spitzen: typeof r.spitzen === "string" && HEX.test(r.spitzen) ? r.spitzen.toLowerCase() : null,
     kopf: aus("kopf", KOPF), kopffarbe: idx("kopffarbe", AKZENT.length), oberteil: idx("oberteil", STOFF.length),
     unten: aus("unten", UNTEN), untenfarbe: idx("untenfarbe", STOFF.length), schal: ja("schal"), schalfarbe: idx("schalfarbe", AKZENT.length),
@@ -115,9 +120,12 @@ export const STANDARD: Aussehen = {
 };
 /** Vorschläge als Startpunkt – danach ist alles frei änderbar. */
 export const VORSCHLAEGE: Record<string, Partial<Aussehen>> = {
-  "Vorschlag A": { frisur: "lang", kopf: "keins", unten: "rock", ohrringe: true, bart: "keiner", schal: true },
-  "Vorschlag B": { frisur: "kurz", kopf: "cap", unten: "hose", bart: "stoppel", ohrringe: false, schal: false },
-  "Vorschlag C": { frisur: "undercut", haarfarbe: 6, kopf: "keins", unten: "hose", ohrringe: true, anstecker: "nichtbinaer", schal: true },
+  "Bunt unterwegs": { frisur: "lang", kopf: "keins", unten: "rock", ohrringe: true, bart: "keiner", schal: true, oberteil: 6, untenfarbe: 3, schalfarbe: 1 },
+  "Schichtbeginn": { frisur: "kurz", kopf: "cap", unten: "hose", bart: "stoppel", ohrringe: false, schal: false, oberteil: 0, untenfarbe: 4, kopffarbe: 2 },
+  "Kiezabend": { frisur: "undercut", haarfarbe: 6, kopf: "keins", unten: "hose", ohrringe: true, anstecker: "nichtbinaer", schal: true, oberteil: 4, untenfarbe: 3, schalfarbe: 5 },
+  "Sommerfahrt": { frisur: "wellen", kopf: "keins", unten: "kleid", oberteil: 7, schal: false, brille: true, ohrringe: true },
+  "Kalter Bahnsteig": { frisur: "flechtzopf", kopf: "muetze", unten: "hose", oberteil: 3, untenfarbe: 4, kopffarbe: 6, schal: true, schalfarbe: 4 },
+  "Wochenendtour": { frisur: "afro", kopf: "keins", unten: "hose", oberteil: 1, untenfarbe: 4, schal: false, brille: true },
 };
 export function zufallsAussehen(): Aussehen {
   const r = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)]!;
@@ -164,7 +172,7 @@ const dunkler = (hex: string, f = 0.75) => {
   return `#${k(16)}${k(8)}${k(0)}`;
 };
 
-const spezial = (a: Aussehen): SpezialFrisurDef | null => (a.frisur in SPEZIAL_FRISUREN ? SPEZIAL_FRISUREN[a.frisur as SpezialFrisur] : null);
+const spezial = (a: Aussehen): SpezialFrisurDef | null => (Object.hasOwn(SPEZIAL_FRISUREN, a.frisur) ? SPEZIAL_FRISUREN[a.frisur as SpezialFrisur] : null);
 /** Haarfüllung: Farbverlauf Grund → Spitze bei Friseur-Frisuren, sonst einfarbig. */
 const verlaufId = (a: Aussehen, haar: string) => `fh${haar.slice(1)}${(a.spitzen ?? "").slice(1)}`;
 function haarDefs(a: Aussehen, haar: string): string {
@@ -175,16 +183,19 @@ const haarFuellung = (a: Aussehen, haar: string) => (spezial(a) && a.spitzen ? `
 
 function haarHinten(a: Aussehen, f: string): string {
   if (a.kopf === "kopftuch") return "";
+  if (a.frisur === "frisur-kupferstraehne") return kupferHaar("hinterlage", true, f);
   const sp = spezial(a);
   if (sp) return sp.hinten?.(f) ?? "";
   switch (a.frisur) {
     case "lang": return `<path d="M24 6 Q12.5 6 12 18 Q11.5 29 13.5 35 Q15.5 38.5 18.5 36.5 Q21 38 24 36.8 Q27 38 29.5 36.5 Q32.5 38.5 34.5 35 Q36.5 29 36 18 Q35.5 6 24 6 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "zopf": return `<path d="M33 20 Q41 24 37 34 Q35 30 32 27 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "locken": return `<g fill="${f}" stroke="#1f2937" stroke-width="0.8">${[[13, 13], [17, 8.5], [24, 7], [31, 8.5], [35, 13], [12.5, 19], [35.5, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2"/>`).join("")}</g>`;
-    default: return "";
+    default: return freieFrisur(a.frisur, "hinterlage", f);
   }
 }
 function haarVorne(a: Aussehen, f: string): string {
+  if (a.frisur === "frisur-kupferstraehne") return a.kopf === "kopftuch" ? "" : kupferHaar("vorne", kupferHutOffen(a.kopf, a.hut), f);
+  if (a.kopf === "kopftuch") return "";
   const sp = spezial(a);
   if (sp) return a.kopf === "keins" ? sp.vorne(f) : "";
   // Lange Haare: Strähnen rahmen das Gesicht und gehen in das Haar hinter dem Kopf über
@@ -196,7 +207,7 @@ function haarVorne(a: Aussehen, f: string): string {
     case "dutt": return `<circle cx="24" cy="5.5" r="4" fill="${f}" stroke="#1f2937" stroke-width="1"/><path d="M13 17 Q13 7 24 7 Q35 7 35 17 Q30 11 24 11.5 Q18 11 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "undercut": return `<path d="M16 12 Q24 3 34 11 Q31 13 24 12.5 Q19 12.5 16 12 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
     case "seitenscheitel": return `<path d="M13 17 Q12.5 7 24 7 Q35.5 7 35 16 Q28 9 21 12.5 Q16 14 13 17 Z" fill="${f}" stroke="#1f2937" stroke-width="1"/>`;
-    default: return "";
+    default: return freieFrisur(a.frisur, "vorne", f);
   }
 }
 function kopfbedeckung(a: Aussehen): string {
@@ -220,7 +231,28 @@ function bart(a: Aussehen, f: string): string {
     default: return "";
   }
 }
-function anstecker(a: Aussehen): string {
+function bartProfil(a: Aussehen, farbe: string): string {
+  switch (a.bart) {
+    case "stoppel": return `<path d="M24.7 23 Q29.6 25.8 34.6 21.4 Q33.6 28.7 27.6 28.7 Q25.5 27 24.7 23Z" fill="${farbe}" opacity=".45"/>`;
+    case "voll": return `<path d="M22.8 21.7 Q26.1 24.1 29.7 24 Q32.9 24.1 34.4 21.5 Q35 27.8 32.2 30.3 Q28.6 32 25.3 29.2Z" fill="${farbe}" ${H}/>`;
+    case "schnurrbart": return `<path d="M29 22.7 Q31.4 21 34.3 22.1 L34.9 23.3 Q32.7 23.8 29 22.7Z" fill="${farbe}"/>`;
+    default: return "";
+  }
+}
+function kopfbedeckungProfil(a: Aussehen): string {
+  const c = farbe(a, "kopf");
+  if (a.kopf === "kopftuch") return `<path d="M12.1 20.6 Q10.8 6.8 22.2 5.2 Q32.8 3.8 36 13.9 L33.2 14.7 Q29.1 10.1 24.7 11.6 Q19.9 13.1 20.3 19.7 Q20.7 25.4 26.6 28.6 L25.6 32.6 Q13.6 31.2 12.1 20.6 Z" fill="${c}" ${H}/>
+    <path d="M14 24 Q11 30 9.6 34 Q12.6 33.6 14.6 31.6 Q15 34.6 16.6 35.4 Q16.6 30.6 17 27" fill="${c}" ${H}/>
+    <path d="M16.1 13 Q20 6.6 30.1 8.6" stroke="${dunkler(c)}" stroke-width=".8" fill="none"/>${a.hut ? hutProfil(a.hut) : ""}`;
+  if (a.hut) return hutProfil(a.hut);
+  if (a.kopf === "cap") return `<path d="M12.2 16.2 Q12.2 8.1 20.4 6.7 Q30.3 4.7 34.1 10.8 L35 14.5 Q24.2 12.1 12.2 16.2Z" fill="${c}" ${H}/>
+    <path d="M30.6 14.3 Q36.7 12.5 41.1 15 Q39.3 17.2 32.9 16.7Z" fill="${dunkler(c)}" ${H}/><path d="M17 11.7 Q20 8.8 26 8.8" fill="none" stroke="${dunkler(c)}" stroke-width=".65"/>`;
+  if (a.kopf === "muetze") return `<circle cx="21.5" cy="5.8" r="2.5" fill="${c}" ${H}/><path d="M11.9 18 Q11.3 8.2 21.1 6.7 Q30.8 5 35 14.8 Q24.2 12.2 11.9 18Z" fill="${c}" ${H}/>
+    <path d="M12.1 16.3 Q22.2 11.7 34.7 13.7 L35 15.6 Q23.1 14.3 12.3 18.5Z" fill="${dunkler(c, .88)}" ${H}/>`;
+  return "";
+}
+
+function anstecker(a: Aussehen, profil = false): string {
   const streifen: Record<string, string[]> = {
     regenbogen: ["#e40303", "#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"],
     trans: ["#5bcefa", "#f5a9b8", "#ffffff", "#f5a9b8", "#5bcefa"],
@@ -230,7 +262,7 @@ function anstecker(a: Aussehen): string {
   const s = streifen[a.anstecker];
   if (!s) return "";
   const h = 5 / s.length;
-  return `<g transform="translate(25.5 38)"><rect x="-0.4" y="-0.4" width="5.8" height="5.8" rx="1" fill="#fff" stroke="#1f2937" stroke-width=".6"/>${s.map((c, i) => `<rect x="0" y="${(i * h).toFixed(2)}" width="5" height="${(h + 0.05).toFixed(2)}" fill="${c}"/>`).join("")}</g>`;
+  return `<g transform="${profil ? "translate(29.5 37) scale(.43 .65)" : "translate(25.5 38)"}"><rect x="-0.4" y="-0.4" width="5.8" height="5.8" rx="1" fill="#fff" stroke="#1f2937" stroke-width=".6"/>${s.map((c, i) => `<rect x="0" y="${(i * h).toFixed(2)}" width="5" height="${(h + 0.05).toFixed(2)}" fill="${c}"/>`).join("")}</g>`;
 }
 
 // ---------- Hut + Aura (Antennen-Stufe) ----------
@@ -239,9 +271,9 @@ let auraStufe = 0;
 export function auraSetzen(stufe: number) { if (stufe !== auraStufe) { auraStufe = stufe; hoerer.forEach((h) => h()); } }
 const AURA_FARBE = ["#e2e8f0", "#bae6fd", "#86efac", "#fde047", "#f0abfc", "#fbbf24"];
 /** Hut der Figur. Die Funken-Stufe zeigt jetzt die Antenne am Rucksack (0028), nicht mehr ein Kranz um den Hut. */
-function hutUndAura(a: Aussehen): string {
+function hutUndAura(a: Aussehen, ruecken: boolean): string {
   const hut = a.hut ? HUT_NACH_ID.get(a.hut) : undefined;
-  return hut ? `<g class="f-hut">${hut.svg}</g>` : "";
+  return hut ? `<g class="f-hut">${ruecken ? hut.svgHinten ?? hut.svg : hut.svg}</g>` : "";
 }
 
 /** SVG der Figur (viewBox 48×62). Zustands-Elemente (Bank, Fenster) sind immer da und werden per CSS gezeigt. */
@@ -254,90 +286,103 @@ function antenne(spitze: [number, number], fuss: [number, number], stufe: number
   if (stufe <= 0) return "";
   const [x, y] = spitze;
   const funken = Array.from({ length: st ? 1 + st : 0 }, (_, i) => { const w = (i / (1 + st)) * Math.PI * 2; return `<path class="f-funke" style="animation-delay:${(i * 0.33).toFixed(2)}s" d="M${(x + Math.cos(w) * 4.5).toFixed(1)} ${(y + Math.sin(w) * 4.5).toFixed(1)} m0 -1.8 l.6 1.2 l1.2 .6 l-1.2 .6 l-.6 1.2 l-.6 -1.2 l-1.2 -.6 l1.2 -.6 Z" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".3"/>`; }).join("");
-  return `<g class="f-antenne"><path d="M${fuss[0]} ${fuss[1]} L${x} ${y}" stroke="#475569" stroke-width="1.1" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="1.5" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".6"/>${funken}</g>`;
+  return `<g class="f-antenne"><path class="f-antennenstab" d="M${fuss[0]} ${fuss[1]} L${x} ${y}" stroke="#475569" stroke-width="1.1" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="1.5" fill="${AURA_FARBE[st]}" stroke="#1f2937" stroke-width=".6"/><circle class="f-antennenhalter" cx="${fuss[0]}" cy="${fuss[1]}" r="1.25" fill="#334155" stroke="#1f2937" stroke-width=".5"/>${funken}</g>`;
 }
 
 /** SVG der Figur (viewBox 48×62) in drei Ansichten. Seite = Blick nach rechts (links per Spiegelung). */
+let figurSvgNummer = 0;
 export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = "vorne", stufe = auraStufe): string {
   const haut = farbe(a, "haut"), haarFarbe = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
   const haar = haarFuellung(a, haarFarbe);
   const hose = a.unten === "hose";
   const beinFarbe = hose ? un : "#1e293b";
   const armFarbe = dunkler(ob, 0.82);
+  const arm = ([vonX, vonY]: [number, number], [handX, handY]: [number, number],
+    klasse: string, traegt: boolean, uhr = false, aermelende = [handX, handY - .5]) => {
+    const mitBallon = traegt && a.begleiter === HERZBALLON;
+    const anker = mitBallon ? ` style="--f-schulter-x:${vonX}px;--f-schulter-y:${vonY}px"` : "";
+    return `<g class="f-arm ${klasse}${mitBallon ? " f-arm-mit-ballon" : ""}"${anker}>
+      <path d="M${vonX} ${vonY} L${aermelende[0]} ${aermelende[1]}" stroke="${armFarbe}"/>
+      ${mitBallon ? handBallon(handX, handY, ansicht) : ""}
+      <circle class="f-handflaeche" cx="${handX}" cy="${handY}" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/>
+      ${uhr ? `<circle cx="11" cy="41.6" r="1.6" class="f-uhr"/>` : ""}</g>`;
+  };
+  const hals = a.schal ? halsSchal(ansicht, schal, dunkler(schal, .79), a.schalMuster === "fan") : "";
+  const begleiter = a.begleiter && a.begleiter !== HERZBALLON ? BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? "" : "";
   const rucksack = stufe > 0;
-  const spezialLang = spezial(a)?.lang ?? false;
+  const kupfer = a.frisur === "frisur-kupferstraehne";
+  const kupferOffen = kupferHutOffen(a.kopf, a.hut);
   const umhangSvg = a.umhang ? UMHANG_NACH_ID.get(a.umhang)?.svg ?? "" : "";
   const bein = (x: number, k: string) => `<g class="f-bein ${k}"><rect x="${x}" y="46" width="5.4" height="11" rx="2.2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.4} 56 h6.4 v1.2 q0 1.6 -1.6 1.6 h-3.2 q-1.6 0 -1.6 -1.6 Z" fill="#1f2937"/></g>`;
   const huefte = (x0: number, x1: number) => (hose ? `<path d="M${x0} 43 H${x1} V47.5 Q${x1} 50.2 ${x1 - 2.8} 50.2 H${x0 + 2.8} Q${x0} 50.2 ${x0} 47.5 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");
   const rock = (x0: number, x1: number) => (a.unten === "rock" ? `<path d="M${x0 + 1} 45 L${x1 - 1} 45 L${x1 + 2} 53 L${x0 - 2} 53 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");
-  const kopfTeile = `${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${hutUndAura(a)}`;
+  const inventarHut = hutUndAura(a, ansicht === "hinten");
+  const kopfTeile = `${a.hut && a.kopf !== "kopftuch" ? "" : kopfbedeckung(a)}${inventarHut}`;
+  const idEnde = `-f${++figurSvgNummer}`;
   const rahmen = (innen: string) => `<svg viewBox="0 0 48 62" width="${breite}" height="${Math.round((breite * 62) / 48)}" aria-hidden="true" class="f-svg f-${ansicht}">
   <g class="f-bank"><rect x="4" y="48" width="40" height="3.5" rx="1.5" fill="#92400e"/><rect x="8" y="51" width="3" height="8" fill="#78350f"/><rect x="37" y="51" width="3" height="8" fill="#78350f"/></g>
   ${haarDefs(a, haarFarbe)}
   <ellipse class="f-schatten" cx="24" cy="59" rx="10" ry="2.6"/>
   ${innen}
-  ${a.begleiter && ansicht !== "hinten" ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
+  ${begleiter && ansicht !== "hinten" ? `<g class="f-begleiter">${begleiter}</g>` : ""}
   <g class="f-sport"><ellipse class="f-seil" cx="24" cy="32" rx="19" ry="28" fill="none" stroke="#7c2d12" stroke-width="1.2"/><g class="f-ball"><circle cx="40" cy="54" r="4.2" fill="#f97316" stroke="#1f2937" stroke-width="1"/><path d="M36 54 H44 M40 50 V58" stroke="#1f2937" stroke-width=".6"/></g></g>
   <g class="f-fenster"><rect x="5" y="25" width="38" height="30" rx="5" fill="none" stroke="var(--fz-farbe, #ea580c)" stroke-width="4"/><rect x="3" y="50" width="42" height="10" rx="3" fill="var(--fz-farbe, #ea580c)"/></g>
-  ${a.begleiter && ansicht === "hinten" ? `<g class="f-begleiter">${BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? ""}</g>` : ""}
-</svg>`;
+  ${begleiter && ansicht === "hinten" ? `<g class="f-begleiter">${begleiter}</g>` : ""}
+</svg>`.replace(/id="([^"]+)"/g, `id="$1${idEnde}"`).replace(/url\(#([^)]+)\)/g, `url(#$1${idEnde})`);
 
   if (ansicht === "seite") {
     // Blick nach rechts: schmaler Körper, ein Auge, Rucksack und Umhang am Rücken (links)
-    const kurzHaar = a.kopf === "keins" && a.frisur !== "glatze" ? `<path d="M13 19 Q12.5 7 24 6.8 Q33.5 7 35 14 Q29 10.5 23 13 Q19 15 18.5 21 Q15 23 13 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
-    const langHinten = a.kopf !== "kopftuch" && (a.frisur === "lang" || a.frisur === "locken" || spezialLang) ? `<path d="M13 15 Q10.5 28 14 36 Q17 37.5 19 35 Q17 27 18.5 19 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
-    const zopf = a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M13.5 19 Q6 22 9 32 Q11 28 15 25 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : a.frisur === "dutt" && a.kopf === "keins" ? `<circle cx="16" cy="8.5" r="4" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const bedeckt = a.hut ? !hutOffen(a.hut) : a.kopf !== "keins";
+    const profil = a.kopf === "kopftuch" ? "" : kupfer ? kupferHaar("seite", kupferOffen, haar) : profilHaar(a.frisur, bedeckt, haar);
     const koerper = a.unten === "kleid" ? `<path d="M19 29 Q24 27.5 30 29 L33 53 L15 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>` : `<rect x="18" y="29" width="12.5" height="21" rx="6" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
-    const defs = /<defs>[\s\S]*?<\/defs>/.exec(umhangSvg)?.[0] ?? "";
-    const umhang = umhangSvg ? `<g class="f-umhang">${defs}<path d="M20 30.5 Q14 40 9.5 54 Q17 56.5 23 54 Z" fill="${umhangFarbe(a)}" stroke="#1f2937" stroke-width="1.2" stroke-linejoin="round"/></g>` : "";
-    const sack = rucksack ? `<g class="f-rucksack"><rect x="11.5" y="31" width="7.5" height="13" rx="3" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="12.5" y="37" width="5.5" height="4" rx="1.2" fill="#92400e"/></g>${antenne([9, 18], [13.5, 31], stufe)}` : "";
+    const umhang = umhangProfil(a.umhang, umhangSvg, rucksack);
+    const sack = rucksack ? `<g class="f-rucksack"><rect x="11.5" y="31" width="7.5" height="13" rx="3" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="12.5" y="37" width="5.5" height="4" rx="1.2" fill="#92400e"/></g>` : "";
     return rahmen(`<g class="f-koerper">
-    ${umhang}${langHinten}${zopf}
+    ${sack}${umhang.hinten}
     <g class="f-beine">${bein(20, "f-bein-l")}${bein(22.8, "f-bein-r")}</g>
-    ${koerper}${huefte(18, 30.5)}${rock(18, 30.5)}${sack}
-    ${a.schal ? `<path d="M18.5 31 Q25 34.5 31 30.5 L31 34 Q25 38 18.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
-    <g class="f-arm f-arm-r f-arm-seite"><path d="M24.5 33 L26.5 44" stroke="${armFarbe}"/><circle cx="26.8" cy="44.6" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
+    ${koerper}${huefte(18, 30.5)}${rock(18, 30.5)}
+    ${anstecker(a, true)}
+    ${arm([24.5, 33], [26.8, 44.6], "f-arm-r f-arm-seite", true, false, [26.5, 44])}
+    ${umhang.vorne}${hals}
     <g class="f-kopf">
-      <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
-      <ellipse cx="21" cy="19.5" rx="1.8" ry="2.4" fill="${dunkler(haut, 0.9)}" stroke="#1f2937" stroke-width=".7"/>
-      ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="21" cy="23" r="1.2" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
-      ${kurzHaar}${a.bart !== "keiner" ? `<path d="M27 22 Q29 27.5 33.5 25.5 Q35 22 34.5 20.5 Q31 23.5 27 22 Z" fill="${haarFarbe}" opacity="${a.bart === "stoppel" ? 0.45 : 1}"/>` : ""}
-      ${a.kopf === "kopftuch" ? (() => { const c = farbe(a, "kopf"); return `<path d="M12.6 19.5 Q11.6 5.2 24.6 5 Q35.4 5.6 35.8 13.6 L33.4 14.6 Q30.6 10.4 25.4 11.2 Q20.6 12.4 20.4 19 Q20.8 25.6 26.6 28.6 L25.6 32.6 Q13.6 31.2 12.6 19.5 Z" fill="${c}" stroke="#1f2937" stroke-width="1" stroke-linejoin="round"/>
-        <path d="M14 24 Q11 30 9.6 34 Q12.6 33.6 14.6 31.6 Q15 34.6 16.6 35.4 Q16.6 30.6 17 27" fill="${c}" stroke="#1f2937" stroke-width=".8" stroke-linejoin="round"/>
-        <path d="M17.6 8.6 Q24 6.8 31.4 9" stroke="${dunkler(c)}" stroke-width=".8" fill="none"/>${hutUndAura(a)}`; })()
-        : `<g class="f-hut-seite" transform="translate(25.6 0) scale(0.84 1) translate(-24 0)">${kopfTeile}</g>`}
+      <path d="M13 18 C13 11.6 17.3 7 24 7 C30.1 7 34.2 10.9 34.9 17.5 Q35 19 36.3 20.8 Q36.7 21.7 34.8 22 Q34 27 28.7 28.9 Q19.8 31.1 15.9 26.5 Q13 23.4 13 18Z" fill="${haut}" stroke="#1f2937" stroke-width="1.15" stroke-linejoin="round"/>
+      ${profil}
+      ${a.kopf !== "kopftuch" ? `<path d="M22.4 19.4 C20.1 16.1 17.8 19.8 19.9 22.4 Q21 23.6 22 22" fill="${dunkler(haut, .91)}" stroke="#1f2937" stroke-width=".65"/>${a.ohrringe ? `<circle cx="20.7" cy="23" r="1.13" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}` : ""}
+      ${bartProfil(a, haarFarbe)}${kopfbedeckungProfil(a)}
       <g class="f-augen"><circle cx="30.5" cy="18.5" r="1.7" fill="#1f2937"/></g>
-      ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="30.5" cy="18.5" r="3.2"/><path d="M27.3 18.3 L21.5 17.5"/></g>` : ""}
-      <path d="M34.6 18.5 Q36.2 20.5 34.4 21.4" fill="${haut}" stroke="#1f2937" stroke-width=".9"/>
+      ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="30.5" cy="18.5" r="3.2"/><path d="M27.3 18.3 L21 19"/></g>` : ""}
       <path d="M30.5 24 Q32.5 25.3 34 23.6" class="f-mund"/>
     </g>
+    ${rucksack ? antenne([8.1, 18.9], [15.35, 34.25], stufe) : ""}
   </g>`);
   }
 
   if (ansicht === "hinten") {
     // Rücken: Haare decken den Kopf, Umhang und Rucksack vollständig sichtbar
-    const kahl = a.frisur === "glatze" && a.kopf === "keins";
+    const kahl = a.frisur === "glatze";
     const hinterkopf = a.kopf === "kopftuch" ? `<circle cx="24" cy="18" r="11.6" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width="1.2"/><path d="M17 9 Q24 6.5 31 9" stroke="${dunkler(farbe(a, "kopf"))}" stroke-width=".8" fill="none"/>
       <path d="M20 27.5 Q24 30.5 28 27.5 L27 33 Q25.4 31.6 24 34.6 Q22.6 31.6 21 33 Z" fill="${farbe(a, "kopf")}" stroke="#1f2937" stroke-width=".9" stroke-linejoin="round"/>`
       : kahl ? "" : `<path d="M12.6 18 Q12.6 6.5 24 6.5 Q35.4 6.5 35.4 18 Q35.4 26 31 28 Q24 30 17 28 Q12.6 26 12.6 18 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`;
-    const lang = a.kopf !== "kopftuch" && (a.frisur === "lang" || spezialLang) ? `<path d="M13.5 22 Q12.5 33 15 37 Q24 40 33 37 Q35.5 33 34.5 22 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/>`
-      : a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M22 27 Q20 36 24 42 Q28 36 26 27 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/><path d="M21.6 31 h4.8 M22 35 h4" stroke="${dunkler(haarFarbe)}" stroke-width=".8"/>`
-      : a.frisur === "dutt" && a.kopf === "keins" ? `<circle cx="24" cy="6.5" r="4.2" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const lang = a.kopf !== "kopftuch" && a.frisur === "zopf" ? `<path d="M22 27 Q20 36 24 42 Q28 36 26 27 Z" fill="${haar}" stroke="#1f2937" stroke-width="1"/><path d="M21.6 31 h4.8 M22 35 h4" stroke="${dunkler(haarFarbe)}" stroke-width=".8"/>`
+      : a.frisur === "dutt" && a.kopf === "keins" && (!a.hut || hutOffen(a.hut)) ? `<circle cx="24" cy="6.5" r="4.2" fill="${haar}" stroke="#1f2937" stroke-width="1"/>` : "";
+    const offen = a.hut ? hutOffen(a.hut) : a.kopf === "keins";
+    const frisiert = a.kopf === "kopftuch" ? "" : rueckenHaar(!offen && a.frisur === "afro" ? "locken" : a.frisur, haar);
+    const neueKurzfrisur = offen ? freieFrisur(a.frisur, "ruecken", haar) : "";
     const koerper = a.unten === "kleid" ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>` : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
     const umhang = umhangSvg ? `<g class="f-umhang f-umhang-ruecken">${umhangSvg}</g>` : "";
-    const sack = rucksack ? `<g class="f-rucksack"><rect x="17.5" y="31.5" width="13" height="14" rx="3.5" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="19" y="38.5" width="10" height="5" rx="1.5" fill="#92400e" stroke="#1f2937" stroke-width=".6"/><path d="M20 31.5 V29.5 M28 31.5 V29.5" stroke="#78350f" stroke-width="1.6"/></g>${antenne([33, 20], [28.5, 32], stufe)}` : "";
+    const sack = rucksack ? `<g class="f-rucksack"><rect x="17.5" y="31.5" width="13" height="14" rx="3.5" fill="#b45309" stroke="#1f2937" stroke-width="1"/><rect x="19" y="38.5" width="10" height="5" rx="1.5" fill="#92400e" stroke="#1f2937" stroke-width=".6"/><path d="M20 31.5 V29.5 M28 31.5 V29.5" stroke="#78350f" stroke-width="1.6"/></g>` : "";
     return rahmen(`<g class="f-koerper">
     <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
     ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}
-    <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
-    <g class="f-arm f-arm-r"><path d="M32 33 L38 44" stroke="${armFarbe}"/><circle cx="38" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
-    ${a.schal ? `<path d="M15.5 30 Q24 33.5 32.5 30 L32.5 33 Q24 36.5 15.5 33 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}
-    ${umhang}${sack}
+    ${arm([16, 33], [10, 44.5], "f-arm-l", true)}
+    ${arm([32, 33], [38, 44.5], "f-arm-r", false)}
+    ${umhang}${sack}${hals}
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       <ellipse cx="12.6" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/><ellipse cx="35.4" cy="19.5" rx="1.6" ry="2.4" fill="${haut}" stroke="#1f2937" stroke-width=".7"/>
-      ${hinterkopf}${lang}<g class="f-hut-ruecken" transform="translate(48 0) scale(-1 1)">${a.kopf === "kopftuch" ? hutUndAura(a) : kopfTeile}</g>
+      ${kupfer && a.kopf !== "kopftuch" ? kupferHaar("hinten", kupferOffen, haar) : frisiert || neueKurzfrisur || hinterkopf + lang}<g class="f-hut-ruecken" transform="translate(48 0) scale(-1 1)">${a.kopf === "kopftuch" ? inventarHut : kopfTeile}</g>
     </g>
+    ${rucksack ? antenne([36.8, 18.25], [28.75, 33.8], stufe) : ""}
   </g>`);
   }
 
@@ -345,34 +390,27 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const koerper = a.unten === "kleid"
     ? `<path d="M16 29 Q24 27 32 29 L36 53 L12 53 Z" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`
     : `<rect x="15" y="29" width="18" height="21" rx="8" fill="${ob}" stroke="#1f2937" stroke-width="1.2"/>`;
-  const gurte = rucksack ? `<path d="M17.5 30.5 Q18.5 38 17 44 M30.5 30.5 Q29.5 38 31 44" stroke="#78350f" stroke-width="1.6" fill="none" stroke-linecap="round"/>` : "";
+  const gurte = rucksack ? `<path class="f-rucksack-gurt" d="M17.5 30.5 Q18.5 38 17 44 M31.7 29.55 Q32.65 31.1 32.55 34.2 Q31.0 39.0 31 44" stroke="#78350f" stroke-width="1.6" fill="none" stroke-linecap="round"/>` : "";
   return rahmen(`<g class="f-koerper">
     ${umhangSvg ? `<g class="f-umhang">${umhangSvg}</g>` : ""}
-    ${rucksack ? antenne([37, 13], [31.5, 29], stufe) : ""}
     <g class="f-haar-hinten">${haarHinten(a, haar)}</g>
     <g class="f-beine">${bein(17.8, "f-bein-l")}${bein(24.8, "f-bein-r")}</g>
     <g class="f-beine-sitz">${[17.6, 24.6].map((x) => `<rect x="${x}" y="45.5" width="5.8" height="6" rx="2.6" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><rect x="${x + 0.3}" y="50" width="5.2" height="6.6" rx="2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.1} 55.6 h6.2 v1.2 q0 1.5 -1.5 1.5 h-3.2 q-1.5 0 -1.5 -1.5 Z" fill="#1f2937"/>`).join("")}</g>
     ${koerper}${huefte(15.6, 32.4)}${rock(16, 32)}${gurte}
-    ${a.schal ? `${a.schalMuster === "fan" ? "" : `<g class="f-schal">
-      <path d="M15.4 30.6 Q24 36.4 32.6 30.6 L32.9 34.2 Q24 40.2 15.1 34.2 Z" fill="${schal}" stroke="#1f2937" stroke-width=".7" stroke-linejoin="round"/>
-      <path d="M16 32.6 Q24 37.6 32.2 32.6" stroke="${dunkler(schal)}" stroke-width=".7" fill="none"/>
-      <path d="M26.2 35.6 L25.2 45.2 L29 45.6 L29.8 36 Z" fill="${schal}" stroke="#1f2937" stroke-width=".7" stroke-linejoin="round"/>
-      <path d="M28.6 35.4 L30.6 43.8 L33.6 43 L31.2 34.8 Z" fill="${dunkler(schal, 0.88)}" stroke="#1f2937" stroke-width=".7" stroke-linejoin="round"/>
-      <path d="M25.5 40 L29.4 40.4 M30 39.6 L32.4 39" stroke="${dunkler(schal)}" stroke-width="1"/>
-      <path d="M25.6 45.3 v1.4 M26.8 45.4 v1.4 M28 45.5 v1.4 M31 43.6 l.4 1.3 M32.2 43.3 l.4 1.3" stroke="${dunkler(schal)}" stroke-width=".6"/>
-      <ellipse cx="28.4" cy="35.4" rx="2.6" ry="1.9" fill="${dunkler(schal, 0.92)}" stroke="#1f2937" stroke-width=".7"/></g>`}${a.schalMuster === "fan" ? `<path d="M15.5 31 Q24 36.5 32.5 31 L32.5 34.5 Q24 40 15.5 34.5 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/>` : ""}${a.schalMuster === "fan" ? `<path d="M19 33 l1.4 3.4 M23 34.2 l0.4 3.6 M27 34 l-0.6 3.6 M30.5 32.6 l-1.2 3.3" stroke="#fff" stroke-width="1.6"/><path d="M29 34 l1.5 8 l2.6 -0.6 l-1.6 -7.6 Z" fill="${schal}" stroke="#1f2937" stroke-width=".6"/><path d="M29.6 37 l2.2 -.5 M30.2 39.6 l2.2 -.5" stroke="#fff" stroke-width="1"/>` : ""}` : ""}
     ${anstecker(a)}
-    <g class="f-arm f-arm-l"><path d="M16 33 L10 44" stroke="${armFarbe}"/><circle cx="10" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/><circle cx="11" cy="41.6" r="1.6" class="f-uhr"/></g>
-    <g class="f-arm f-arm-r"><path d="M32 33 L38 44" stroke="${armFarbe}"/><circle cx="38" cy="44.5" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/></g>
+    ${arm([16, 33], [10, 44.5], "f-arm-l", false, true)}
+    ${arm([32, 33], [38, 44.5], "f-arm-r", true)}
+    ${hals}
     <g class="f-kopf">
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
       ${bart(a, haarFarbe)}
-      ${haarVorne(a, haar)}${kopfTeile}
+      ${haarVorne(a.hut && a.kopf !== "kopftuch" ? { ...a, kopf: hutOffen(a.hut) ? "keins" : "muetze" } : a, haar)}${kopfTeile}
       <g class="f-augen"><circle cx="20" cy="19" r="1.7" fill="#1f2937"/><circle cx="28" cy="19" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="20" cy="19" r="3.3"/><circle cx="28" cy="19" r="3.3"/><path d="M23.3 19 L24.7 19"/></g>` : ""}
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
     </g>
+    ${rucksack ? antenne([38, 14.25], [32.55, 34.2], stufe) : ""}
   </g>`);
 }
 
@@ -398,12 +436,6 @@ export function fahrzeugSvg(a: Aussehen = aktuell, breite = 46, stufe = auraStuf
   <rect x="17" y="47.5" width="14" height="3" rx="1.5" fill="#1f2937" opacity=".55"/>
   <circle cx="12" cy="56.5" r="3" fill="#1f2937"/><circle cx="36" cy="56.5" r="3" fill="#1f2937"/>
 </svg>`;
-}
-
-/** Grundfarbe des Umhangs für die Seitenansicht. */
-function umhangFarbe(a: Aussehen): string {
-  const m = /fill="(#[0-9a-f]{6}|url\([^)]*\))"/i.exec(UMHANG_NACH_ID.get(a.umhang ?? "")?.svg ?? "");
-  return m?.[1] ?? "#dc2626";
 }
 
 // ---------- Marker / Animation ----------
@@ -464,11 +496,12 @@ export function figurErzeugen(art: "mensch" | "pin", titel: string, opt: { zuhau
     const warte = opt.zuhause ? 1800 + Math.random() * 2500 : 4000 + Math.random() * 5000;
     timer = setTimeout(() => { if (document.visibilityState === "visible" && !pause && blick === "vorne") tun(auswahl()); naechste(); }, warte);
   };
-  if (!ruhig) { naechste(); setTimeout(() => tun("winken"), 600); }
+  const start = ruhig ? null : setTimeout(() => { if (!pause && blick === "vorne") tun("winken"); }, 600);
+  if (!ruhig) naechste();
   el.addEventListener("click", (e) => { e.stopPropagation(); if (!ruhig) tun("winken"); });
   return {
     el,
-    stoppen: () => { if (timer) clearTimeout(timer); if (aus) clearTimeout(aus); hoerer.delete(zeichnen); },
+    stoppen: () => { if (timer) clearTimeout(timer); if (aus) clearTimeout(aus); if (start) clearTimeout(start); hoerer.delete(zeichnen); },
     zustand: (z, farbe) => {
       zustand = z;
       for (const x of ["laufen", "warten", "fahrt", "ankunft"]) el.classList.remove(`fz-${x}`);

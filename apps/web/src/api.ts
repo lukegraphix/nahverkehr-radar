@@ -137,6 +137,13 @@ export const kontoSpielSpeichern = (daten: unknown, geaendert: number) =>
   hole<{ ok: true }>("/api/konto/spiel", undefined, { method: "PUT", body: JSON.stringify({ daten, geaendert }) });
 export const kontoSpielEntfernen = () => hole<{ entfernt: boolean }>("/api/konto/spiel", undefined, { method: "DELETE" });
 
+// ---- Private Outfits ----
+export interface KontoOutfit { id: string; name: string; aussehen: unknown }
+const OUTFITS = "/api/konto/outfits";
+export const outfitsLesen = (signal?: AbortSignal) => hole<{ outfits: KontoOutfit[]; limit: number }>(OUTFITS, signal);
+export const outfitAnlegen = (outfit: KontoOutfit) => post<KontoOutfit>(OUTFITS, outfit);
+export const outfitEntfernen = (id: string) => hole<{ ok: true }>(`${OUTFITS}/${encodeURIComponent(id)}`, undefined, { method: "DELETE" });
+
 // ---- Kiez-Besuche (0026, Opt-in) ----
 export interface SortimentEintrag { id: string; preis: number; handel?: boolean; bestand?: number }
 export interface OeffentlicherKiez { id: string; haltName: string; lat: number; lon: number; spitzname: string; figur: unknown; teile: string[]; sortiment: SortimentEintrag[]; /** 0061 */ freundId?: string }

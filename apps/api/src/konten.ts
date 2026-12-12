@@ -16,6 +16,8 @@ export const zufall = (bytes = 32) => randomBytes(bytes).toString("base64url");
 export const SITZUNG_TAGE = 30;
 export const LINK_MIN = 15;
 export const CODE_VERSUCHE = 5;
+/** Codes je Adresse und 15 Minuten (zusätzlich zur schnellen Begrenzung im Speicher). */
+export const LINKS_JE_FENSTER = 3;
 const codeHash = (tokenHash: string, code: string) => h(`${tokenHash}:${code}`);
 
 export function emailNormal(e: string): string | null {
@@ -31,7 +33,14 @@ export class Begrenzer {
     const l = (this.m.get(k) ?? []).filter((t) => jetzt - t < this.fensterMs);
     if (l.length >= this.n) { this.m.set(k, l); return false; }
     l.push(jetzt); this.m.set(k, l);
-    if (this.m.size > 10_000) this.m.clear();
+    // Speichergrenze: nur Abgelaufenes entfernen; reicht das nicht, die ältesten Einträge. Früher wurde alles gelöscht –
+    // eine Flut neuer Schlüssel hob damit auch bestehende Sperren auf (Sicherheitsprüfung 2026-12-09).
+    if (this.m.size > 10_000) {
+      for (const [key, ts] of this.m) if (!ts.some((t) => jetzt - t < this.fensterMs)) this.m.delete(key);
+      // Zuerst nicht gesperrte Schlüssel (älteste zuerst), gesperrte nur im Notfall
+      for (const [key, ts] of this.m) { if (this.m.size <= 9_000) break; if (key !== k && ts.length < this.n) this.m.delete(key); }
+      for (const key of this.m.keys()) { if (this.m.size <= 9_000) break; if (key !== k) this.m.delete(key); }
+    }
     return true;
   }
 }
@@ -66,6 +75,9 @@ export class Konten {
   async linkAnfordern(emailRoh: string, einladung: string | null, frei = false): Promise<{ token: string; code: string; email: string } | null> {
     const email = emailNormal(emailRoh);
     if (!email) return null;
+    // Je Adresse höchstens 3 Codes in 15 Minuten – in der Datenbank, also auch nach Neustart und über mehrere Prozesse
+    const juengst = (await this.db.query<{ n: number }>("SELECT count(*)::int n FROM login_token WHERE email = $1 AND erstellt_um > now() - make_interval(mins => $2)", [email, LINK_MIN])).rows[0]!.n;
+    if (juengst >= LINKS_JE_FENSTER) return null;
     const konto = await this.db.query("SELECT 1 FROM konto WHERE email = $1", [email]);
     let einladungHash: string | null = null;
     if (!konto.rowCount) {
@@ -99,9 +111,14 @@ export class Konten {
       "SELECT token_hash, code_hash FROM login_token WHERE email = $1 AND verbraucht_um IS NULL AND ablauf > now() AND versuche < $2 ORDER BY erstellt_um DESC LIMIT 1",
       [email, CODE_VERSUCHE])).rows[0];
     if (!t?.code_hash) return null;
+    // Versuch zuerst atomar verbuchen, dann vergleichen: so prüfen auch gleichzeitige Anfragen höchstens 5 Codes
+    // (vorher wurde erst nach dem Vergleich gezählt – 20 parallele Versuche ergaben 10 Prüfungen, Sicherheitsprüfung 2026-12-09).
+    const v = (await this.db.query<{ versuche: number }>(
+      "UPDATE login_token SET versuche = versuche + 1 WHERE token_hash = $1 AND verbraucht_um IS NULL AND versuche < $2 RETURNING versuche",
+      [t.token_hash, CODE_VERSUCHE])).rows[0];
+    if (!v) return null;
     if (codeHash(t.token_hash, code) !== t.code_hash) {
-      await this.db.query("UPDATE login_token SET versuche = versuche + 1, verbraucht_um = CASE WHEN versuche + 1 >= $2 THEN now() END WHERE token_hash = $1",
-        [t.token_hash, CODE_VERSUCHE]);
+      if (v.versuche >= CODE_VERSUCHE) await this.db.query("UPDATE login_token SET verbraucht_um = now() WHERE token_hash = $1 AND verbraucht_um IS NULL", [t.token_hash]);
       return null;
     }
     return this.abschliessen(t.token_hash, frei);

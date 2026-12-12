@@ -17,7 +17,10 @@ export async function migrieren(db: pg.Pool, verzeichnis = MIGRATIONEN): Promise
   const angewendet: string[] = [];
   try {
     await c.query("SELECT pg_advisory_lock($1)", [LOCK_ID]);
-    await c.query("CREATE TABLE IF NOT EXISTS schema_migration (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
+    // Nur anlegen, wenn sie fehlt: Dienste ohne Schemarechte (API/Worker nach der Rollentrennung) prüfen so nur den Stand
+    // und brauchen keine DDL, solange keine Migration aussteht (Sicherheitsprüfung 2026-12-12).
+    if (!(await c.query<{ t: string | null }>("SELECT to_regclass('schema_migration') AS t")).rows[0]?.t)
+      await c.query("CREATE TABLE IF NOT EXISTS schema_migration (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
     const vorhanden = new Set((await c.query<{ version: string }>("SELECT version FROM schema_migration")).rows.map((r) => r.version));
     const dateien = (await readdir(verzeichnis)).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
     for (const f of dateien) {

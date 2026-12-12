@@ -14,8 +14,9 @@ import { aussehen, aussehenAbonnieren, aussehenUebernehmen, aussehenUm, type Aus
 import { heimatAbonnieren, heimatAnKontoMelden, heimatFuerKonto, heimatUebernehmen, type HeimatSync } from "./heimat.ts";
 
 import { testFlag } from "./testmodus.ts";
+import { sicherungFuerDiesesKonto } from "./kontoBindung.ts";
 /** Nie im Admin-Testmodus (eigener Test-Spielstand). */
-export const spielSyncAktiv = () => einstellungen().spielSync && Boolean(kontoStand()?.angemeldet) && !testFlag();
+export const spielSyncAktiv = () => einstellungen().spielSync && Boolean(kontoStand()?.angemeldet) && sicherungFuerDiesesKonto() && !testFlag();
 let letzterAbgleich: number | null = null;
 let fehler = false;
 

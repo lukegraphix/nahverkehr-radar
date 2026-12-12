@@ -566,7 +566,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .figur { position: relative; width: 46px; height: 59px; cursor: pointer; }
 .figur .f-svg { overflow: visible; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.25)); }
 .f-schatten { fill: rgb(0 0 0 / 0.22); }
-.f-arm path { stroke-width: 4.4; stroke-linecap: round; fill: none; }
+.f-arm > path { stroke-width: 4.4; stroke-linecap: round; fill: none; }
 .f-hand { fill: #fcd9b6; stroke: #1f2937; stroke-width: 1; }
 .f-uhr { fill: #f59e0b; stroke: #1f2937; stroke-width: 0.8; opacity: 0; }
 .f-bein { fill: #1e293b; }
@@ -581,6 +581,9 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .f-augen { transform-origin: 50% 50%; animation: f-blinzeln 4.6s infinite; }
 /* Kopf und Haar hinter dem Körper drehen um denselben Halspunkt (0024) – lange Haare kippen mit */
 .f-kopf, .f-haar-hinten { transform-box: view-box; transform-origin: 24px 29px; transition: transform 0.25s; }
+@property --f-arm-winkel { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --f-arm-weg { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.f-arm { transform: rotate(var(--f-arm-winkel, 0deg)) translateX(var(--f-arm-weg, 0px)); }
 .f-arm-l { transform-origin: 85% 8%; }
 .f-arm-r { transform-origin: 15% 8%; }
 .f-schatten { transform-origin: 50% 50%; }
@@ -602,15 +605,15 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 @keyframes f-puls { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes f-links { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-14deg) translateX(-1px); } }
 @keyframes f-rechts { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(14deg) translateX(1px); } }
-@keyframes f-winken { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-150deg); } 30% { transform: rotate(-125deg); } 45% { transform: rotate(-155deg); } 60% { transform: rotate(-125deg); } 75% { transform: rotate(-150deg); } }
-@keyframes f-uhr-arm { 0%, 100% { transform: rotate(0); } 20%, 80% { transform: rotate(118deg); } }
+@keyframes f-winken { 0%, 100% { --f-arm-winkel: 0deg; } 15% { --f-arm-winkel: -150deg; } 30% { --f-arm-winkel: -125deg; } 45% { --f-arm-winkel: -155deg; } 60% { --f-arm-winkel: -125deg; } 75% { --f-arm-winkel: -150deg; } }
+@keyframes f-uhr-arm { 0%, 100% { --f-arm-winkel: 0deg; } 20%, 80% { --f-arm-winkel: 118deg; } }
 @keyframes f-uhr-blick { 0%, 15%, 85%, 100% { opacity: 0; } 25%, 75% { opacity: 1; } }
 @keyframes f-uhr-kopf { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-10deg) translateY(1px); } }
 @keyframes f-huepfen { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-9px) scaleY(1.04); } 70% { transform: translateY(0) scaleY(0.94); } }
 @keyframes f-schatten { 0%, 100% { transform: scale(1); } 35% { transform: scale(0.6); } }
 @keyframes f-strecken { 0%, 100% { transform: scaleY(1); } 40%, 60% { transform: scaleY(1.07); } }
-@keyframes f-arm-hoch-l { 0%, 100% { transform: rotate(0); } 40%, 60% { transform: rotate(150deg); } }
-@keyframes f-arm-hoch-r { 0%, 100% { transform: rotate(0); } 40%, 60% { transform: rotate(-150deg); } }
+@keyframes f-arm-hoch-l { 0%, 100% { --f-arm-winkel: 0deg; } 40%, 60% { --f-arm-winkel: 150deg; } }
+@keyframes f-arm-hoch-r { 0%, 100% { --f-arm-winkel: 0deg; } 40%, 60% { --f-arm-winkel: -150deg; } }
 @media (prefers-reduced-motion: reduce) { .figur *, .figur .f-puls { animation: none !important; } }
 .figur-pin { width: 30px; height: 41px; pointer-events: none; }
 
@@ -704,29 +707,29 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .figur.fa-joggen .f-koerper { animation: f-wippen 0.35s ease-in-out 8; }
 .figur.fa-seil .f-seil { animation: f-seil 0.6s linear 4; }
 .figur.fa-seil .f-koerper { animation: f-hopp 0.6s ease-in-out 4; }
-.figur.fa-seil .f-arm-l { transform: rotate(-30deg); }
-.figur.fa-seil .f-arm-r { transform: rotate(30deg); }
+.figur.fa-seil .f-arm-l { --f-arm-winkel: -30deg; }
+.figur.fa-seil .f-arm-r { --f-arm-winkel: 30deg; }
 .figur.fa-ball .f-ball { animation: f-ball 0.6s ease-in 4; }
 .figur.fa-ball .f-arm-r { animation: f-dribbeln 0.6s ease-in-out 4; }
 .figur.fa-yoga .f-arm-l { animation: f-yoga-l 3.2s ease-in-out; }
 .figur.fa-yoga .f-arm-r { animation: f-yoga-r 3.2s ease-in-out; }
 .figur.fa-yoga .f-bein-r { transform-origin: 50% 0; animation: f-yoga-bein 3.2s ease-in-out; }
 .figur.fa-yoga .f-augen { animation: f-augen-zu 3.2s ease-in-out; }
-@keyframes f-hm-arm-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(150deg); } }
-@keyframes f-hm-arm-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-150deg); } }
+@keyframes f-hm-arm-l { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: 150deg; } }
+@keyframes f-hm-arm-r { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: -150deg; } }
 @keyframes f-hm-bein-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(16deg); } }
 @keyframes f-hm-bein-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-16deg); } }
 @keyframes f-hopp { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes f-knie { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(5px) scaleY(0.94); } }
-@keyframes f-vor-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(80deg); } }
-@keyframes f-vor-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-80deg); } }
-@keyframes f-pendel { 0%, 100% { transform: rotate(25deg); } 50% { transform: rotate(-25deg); } }
+@keyframes f-vor-l { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: 80deg; } }
+@keyframes f-vor-r { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: -80deg; } }
+@keyframes f-pendel { 0%, 100% { --f-arm-winkel: 25deg; } 50% { --f-arm-winkel: -25deg; } }
 @keyframes f-wippen { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @keyframes f-seil { 0% { opacity: 1; transform: scaleY(1); } 50% { opacity: 1; transform: scaleY(-1); } 100% { opacity: 1; transform: scaleY(1); } }
 @keyframes f-ball { 0%, 100% { opacity: 1; transform: translateY(-10px); } 50% { opacity: 1; transform: translateY(0) scaleY(0.85); } }
-@keyframes f-dribbeln { 0%, 100% { transform: rotate(-15deg); } 50% { transform: rotate(5deg); } }
-@keyframes f-yoga-l { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(165deg) translateX(-2px); } }
-@keyframes f-yoga-r { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-165deg) translateX(2px); } }
+@keyframes f-dribbeln { 0%, 100% { --f-arm-winkel: -15deg; } 50% { --f-arm-winkel: 5deg; } }
+@keyframes f-yoga-l { 0%, 100% { --f-arm-winkel: 0deg; } 25%, 75% { --f-arm-winkel: 165deg; --f-arm-weg: -2px; } }
+@keyframes f-yoga-r { 0%, 100% { --f-arm-winkel: 0deg; } 25%, 75% { --f-arm-winkel: -165deg; --f-arm-weg: 2px; } }
 @keyframes f-yoga-bein { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-70deg) translateY(-2px); } }
 @keyframes f-augen-zu { 0%, 100% { transform: scaleY(1); } 25%, 75% { transform: scaleY(0.15); } }
 @media (prefers-reduced-motion: reduce) { .figur .f-sport * { animation: none !important; opacity: 0 !important; } }
@@ -987,7 +990,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .kiez-akteur.faehrt .f-begleiter { display: none; }
 .kiez-akteur.faehrt .f-bein-l { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; }
 .kiez-akteur.faehrt .f-bein-r { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; animation-delay: -0.275s; }
-.kiez-akteur.faehrt .f-arm-seite { transform: rotate(-55deg); }
+.kiez-akteur.faehrt .f-arm-seite { --f-arm-winkel: -55deg; }
 .kiez-akteur.faehrt .f-schatten { display: none; }
 .kiez-akteur.faehrt .rad-rad { animation: f-strudel 0.6s linear infinite; transform-box: view-box; }
 .kiez-akteur.faehrt .rad-kurbel { animation: f-strudel 0.55s linear infinite; transform-box: view-box; }
@@ -999,7 +1002,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
 .figur.fz-laufen .f-seite .f-arm-seite { animation: f-arm-seite 0.6s ease-in-out infinite; animation-delay: -0.3s; }
 .figur.fz-laufen .f-seite .f-koerper { animation: f-wippen 0.3s ease-in-out infinite; }
 @keyframes f-schritt-seite { 0%, 100% { transform: rotate(28deg); } 50% { transform: rotate(-28deg); } }
-@keyframes f-arm-seite { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-30deg); } }
+@keyframes f-arm-seite { 0%, 100% { --f-arm-winkel: 30deg; } 50% { --f-arm-winkel: -30deg; } }
 @media (prefers-reduced-motion: reduce) { .kiez-akteur.faehrt *, .figur.fz-laufen .f-seite * { animation: none !important; } }
 .kiez-akteur.hinter-stand .f-begleiter, .kiez-akteur.hinter-stand .f-schatten { display: none; }
 
@@ -1267,3 +1270,74 @@ button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #
 .ed-favs { display: grid; gap: 0.3rem; width: 100%; }
 .ed-favzeile { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .ed-fav-bearbeiten { min-height: 34px; margin-left: auto; }
+/* Sicherheitsprüfung 2026-12-09: Kartenfläche ohne WebGL2 – Hinweis statt Absturz der ganzen App */
+.karte-ohne { display: grid; place-items: start center; padding: 10rem 1.25rem 1rem; background: var(--hg2); color: var(--text); text-align: center; }
+.karte-ohne p { max-width: 26rem; margin: 0; padding: 0.9rem 1rem; border-radius: 14px; background: var(--hg); box-shadow: var(--schatten); line-height: 1.45; font-size: 0.95rem; }
+
+/* Figuren-Vorschau und private Outfit-Verwaltung */
+.ed-figur.figur { width: 96px; height: 124px; margin: 20px auto 4px; cursor: default; }
+.ed-drehen { justify-content: center; margin: .4rem 0 .2rem; }
+.ed-drehen button, .outfits-x { min-height: 44px; }
+.ed-drehen + .klein { margin-bottom: .35rem; }
+.f-zopf-bewegt { transform-box: view-box; transform-origin: 15px 21px; }
+.figur.fz-laufen .f-zopf-bewegt { animation: f-zopf-pendeln .6s ease-in-out infinite; }
+@keyframes f-zopf-pendeln {
+  0%, 100% { transform: rotate(4deg); }
+  50% { transform: rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-laufprobe { display: none; }
+  .figur.fz-laufen .f-zopf-bewegt { animation: none; }
+}
+.outfits-dialog {
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: min(42rem, calc(100% - 2rem));
+  margin: auto;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--linie);
+  border-radius: 18px;
+  background: var(--hg);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+.outfits-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.outfits-kopf, .outfits-aktionen, .outfits-liste li { display: flex; align-items: center; gap: .55rem; }
+.outfits-kopf { justify-content: space-between; margin-bottom: 1rem; }
+.outfits-kopf h2 { margin: 0; }
+.outfits-x { flex: 0 0 44px; padding: 0; font-size: 1.3rem; justify-content: center; }
+.outfits-dialog label { display: block; margin: .6rem 0 .3rem; }
+.outfits-dialog input { width: 100%; }
+.outfits-aktionen { flex-wrap: wrap; margin-top: .9rem; }
+.outfits-liste { margin: 1rem 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.outfits-liste .outfit-tragen {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-start;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.outfit-bild.figur { flex: 0 0 36px; width: 36px; height: 42px; margin-top: 6px; cursor: inherit; }
+.outfit-bild .f-koerper, .outfit-bild .f-augen { animation: none; }
+.outfits-dialog .outfits-gefahr { border-color: #b91c1c; }
+
+.figur .f-profil-glanz { animation: f-profil-glanz 5s ease-in-out infinite; }
+@keyframes f-profil-glanz {
+  0%, 64% { transform: translateX(-8px); opacity: 0; }
+  75% { opacity: .9; }
+  88%, 100% { transform: translateX(13px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .f-profil-glanz { display: none; } }
+@media (max-height: 650px) {
+  .ed-vorschau { position: static; }
+}
+
+/* Die Hand führt den Anker. Die Gegenrotation hält die Schnur und das Herz aufrecht. */
+.f-arm.f-arm-mit-ballon { transform-box: view-box; transform-origin: var(--f-schulter-x) var(--f-schulter-y); }
+.f-ballon-aufrecht, .f-ballon-pendelt { transform-box: view-box; transform-origin: 0 0; }
+.f-ballon-aufrecht { transform: rotate(calc(0deg - var(--f-arm-winkel, 0deg))); }
+.figur .f-ballon-pendelt { animation: f-ballon-am-griff 3.2s ease-in-out infinite; }
+@keyframes f-ballon-am-griff { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .figur .f-ballon-pendelt { animation: none; } }

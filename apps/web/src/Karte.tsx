@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LngLatBounds, Map as MlMap, Marker, NavigationControl, Popup, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 lädt seinen Worker als eigenes Modul; Vite bündelt ihn samt Abhängigkeiten in eine Datei.
@@ -21,6 +21,7 @@ export const DE_GEBIET = { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 }
 export const inDeutschland = (lat: number, lon: number) => lat >= DE_GEBIET.latMin && lat <= DE_GEBIET.latMax && lon >= DE_GEBIET.lonMin && lon <= DE_GEBIET.lonMax;
 import { dekodiere } from "./polyline.ts";
 import { kartenbildSvg, VM_FARBE } from "./symbole.tsx";
+import { zaehlen } from "./messung.ts";
 
 setWorkerUrl(workerUrl);
 
@@ -135,6 +136,11 @@ async function bilderLaden(m: MlMap) {
   ]);
 }
 
+/** WebGL2 vorhanden? (MapLibre 5+ braucht es; ohne würde der Kartenaufbau die ganze App abbrechen.) */
+function webgl2Verfuegbar(): boolean {
+  try { return Boolean(document.createElement("canvas").getContext("webgl2")); } catch { return false; }
+}
+
 export function Karte(p: Props) {
   zoomPosition = p.eigenePosition ?? p.punkt ?? null;
   const div = useRef<HTMLDivElement>(null);
@@ -148,11 +154,18 @@ export function Karte(p: Props) {
   rueck.current = p;
   const wennBereit = (f: () => void) => { if (bereit.current) f(); else warteschlange.current.push(f); };
 
+  // Ohne WebGL2 (ältere Geräte, abgeschaltete Grafikbeschleunigung) kann MapLibre keine Karte zeichnen.
+  // Dann bleibt nur die Kartenfläche leer mit Hinweis – Suche, Abfahrten, Routen und Einstellungen laufen weiter.
+  const [ohneKarte, setOhneKarte] = useState<string | null>(null);
   useEffect(() => {
     const dunkel = istDunkel();
-    const m = new MlMap({ container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19, minZoom: 4.6,
-      // Nur Deutschland plus Rand: kein Verschieben in Gebiete ohne Fahrplan/Kartendaten (0021)
-      maxBounds: [[3.2, 45.6], [17.8, 56.6]], attributionControl: { compact: true } });
+    if (!webgl2Verfuegbar()) { setOhneKarte("webgl2"); return; }
+    let m: MlMap;
+    try {
+      m = new MlMap({ container: div.current!, style: kartenstil(dunkel), center: [10.45, 51.16], zoom: 5.3, maxZoom: 19, minZoom: 4.6,
+        // Nur Deutschland plus Rand: kein Verschieben in Gebiete ohne Fahrplan/Kartendaten (0021)
+        maxBounds: [[3.2, 45.6], [17.8, 56.6]], attributionControl: { compact: true } });
+    } catch { setOhneKarte("fehler"); return; }
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __radarKarte: MlMap }).__radarKarte = m;
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     // + / − zoomen um die eigene Position (Figur/GPS) statt um die Bildschirmmitte hinter dem Panel (0024).
@@ -396,7 +409,7 @@ export function Karte(p: Props) {
     const m = karte.current; if (!m) return;
     m.on("moveend", figurenAbgleichen); m.on("resize", figurenAbgleichen);
     // Auch wenn sich nur das Layout um die Karte ändert (Live-Leiste der Begleitung, Panel) – alle 2 s nachsehen, kostet kaum etwas
-    const t = setInterval(figurenAbgleichen, 2000);
+    const t = setInterval(() => { if (document.visibilityState !== "hidden") figurenAbgleichen(); }, 2000);
     return () => { m.off("moveend", figurenAbgleichen); m.off("resize", figurenAbgleichen); clearInterval(t); };
   }, [Boolean(karte.current)]);
   // Gestrichelte Gehlinie vom Standort zum nächsten Einstieg (0039)
@@ -676,47 +689,140 @@ export function Karte(p: Props) {
     m.easeTo({ center: [e.lon, e.lat], padding: kartenRand(), duration: 800 });
   }, [p.eigenePosition?.lat, p.eigenePosition?.lon]);
 
-  // Fahrzeuge: laden bei Bewegung (ab Zoom 12) und jede Minute, Position jede Sekunde neu berechnen
+  // Fahrzeuge (0062, akkuschonend):
+  // - Positionen nur jede Sekunde neu, solange wirklich Fahrzeuge fahren; sonst schläft der Takt bis zum nächsten Abfahrtsbeginn.
+  // - Abruf nur, wenn der sichtbare Ausschnitt nicht mehr von frischen Daten abgedeckt ist (Bereich, Zoomstufe, 60 s).
+  // - Nichts bei ausgeblendeter App oder ausgeschalteter Ebene; Status an React nur bei echter Änderung.
   useEffect(() => {
     const m = karte.current;
     if (!m) return;
+    const an = p.fahrzeugeAn;
     let ac: AbortController | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const laden = () => {
-      if (!rueck.current.fahrzeugeAn || !bereit.current) return;
-      if (m.getZoom() < 11) { fz.current = []; return; }
-      // Großer Bildschirm (iPad quer/Desktop): Ausschnitt auf das Server-Limit um die Mitte kürzen, statt gar nichts zu laden
-      const b = m.getBounds(), c = m.getCenter();
-      const halbLat = Math.min((b.getNorth() - b.getSouth()) / 2, 0.19), halbLon = Math.min((b.getEast() - b.getWest()) / 2, 0.29);
-      ac?.abort();
-      ac = new AbortController();
-      ladeFahrzeuge([c.lat - halbLat, c.lng - halbLon, c.lat + halbLat, c.lng + halbLon], m.getZoom(), ac.signal)
-        .then((d) => { fz.current = d.abschnitte.map(vorbereiten); })
-        .catch((e) => { if ((e as Error).name !== "AbortError") rueck.current.onFahrzeugStatus?.({ anzahl: 0, hinweis: (e as { status?: number }).status === 429 ? (e as Error).message : "Fahrzeuge derzeit nicht verfügbar" }); });
+    let laufNr = 0;                                   // jüngste Anfrage; ältere Antworten werden verworfen
+    let versorgt: { s: number; w: number; n: number; o: number; zoom: number; um: number } | null = null;
+    let laeuft: { s: number; w: number; n: number; o: number; zoom: number } | null = null;
+    let bewegTimer: ReturnType<typeof setTimeout> | null = null;
+    let takt: ReturnType<typeof setTimeout> | null = null;
+    let frische: ReturnType<typeof setInterval> | null = null;
+    let ebeneVoll = true;                             // unbekannt beim Start: einmal leeren
+    let letzterStatus: { anzahl: number; hinweis: string | null } | null = null;
+    let fehlerHinweis: string | null = null;          // bleibt sichtbar bis zum nächsten erfolgreichen Abruf
+    const sichtbar = () => document.visibilityState !== "hidden";
+    const status = (anzahl: number, hinweis: string | null) => {
+      if (letzterStatus && letzterStatus.anzahl === anzahl && letzterStatus.hinweis === hinweis) return;
+      letzterStatus = { anzahl, hinweis };
+      zaehlen("fahrzeugStatus");
+      rueck.current.onFahrzeugStatus?.({ anzahl, hinweis });
     };
-    const verzoegert = () => { if (timer) clearTimeout(timer); timer = setTimeout(laden, 350); };
-    wennBereit(() => { m.on("moveend", verzoegert); laden(); });
-    const minute = setInterval(laden, 60_000);
-    const sekunde = setInterval(() => {
-      if (!bereit.current) return;
-      const src = m.getSource("fahrzeuge") as GeoJSONSource | undefined;
-      if (!src) return;
-      if (!rueck.current.fahrzeugeAn) { src.setData(LEER); return; }
-      const jetzt = aktuellePositionen(fz.current, Date.now());
-      // Blickrichtung je Fahrt merken: Nord/Süd-Abschnitte behalten die letzte Richtung
+    const leeren = () => {
+      if (!ebeneVoll) return;
+      (m.getSource("fahrzeuge") as GeoJSONSource | undefined)?.setData(LEER);
+      ebeneVoll = false;
+    };
+    const stopTakt = () => { if (takt) clearTimeout(takt); takt = null; };
+    /** Benötigter Ausschnitt: sichtbar, auf großen Bildschirmen auf das Server-Limit um die Mitte gekürzt. */
+    const bedarf = () => {
+      const b = m.getBounds(), c = m.getCenter();
+      const hl = Math.min((b.getNorth() - b.getSouth()) / 2, 0.19), ho = Math.min((b.getEast() - b.getWest()) / 2, 0.29);
+      return { c, hl, ho, s: c.lat - hl, n: c.lat + hl, w: c.lng - ho, o: c.lng + ho, zoom: Math.floor(m.getZoom()) };
+    };
+    const deckt = (v: { s: number; w: number; n: number; o: number; zoom: number }, x: ReturnType<typeof bedarf>) =>
+      v.zoom === x.zoom && v.s <= x.s && v.n >= x.n && v.w <= x.w && v.o >= x.o;
+
+    /** Positionen zeichnen; plant den nächsten Schritt nur, wenn es etwas zu bewegen gibt. */
+    const zeichnen = () => {
+      stopTakt();
+      if (!bereit.current || !sichtbar()) return;
+      if (m.getZoom() < 11) { leeren(); status(0, "Zum Anzeigen von Fahrzeugen hineinzoomen"); return; }
+      const t = Date.now();
+      const jetzt = aktuellePositionen(fz.current, t);
+      if (!jetzt.length) {
+        leeren(); status(0, fehlerHinweis);
+        // Schon geladene Abschnitte, die erst gleich beginnen: genau dann wieder aufwachen
+        let naechster = Infinity;
+        for (const v of fz.current) if (v.ab > t && v.ab < naechster) naechster = v.ab;
+        if (naechster !== Infinity) takt = setTimeout(zeichnen, Math.min(naechster - t + 20, 60_000));
+        return;
+      }
       if (richtung.current.size > 5000) richtung.current.clear();
       for (const { v, ost } of jetzt) if (ost !== null) richtung.current.set(v.a.fahrtId, ost);
-      src.setData({
+      (m.getSource("fahrzeuge") as GeoJSONSource | undefined)?.setData({
         type: "FeatureCollection",
         features: jetzt.map(({ v, pos }) => ({
           type: "Feature", properties: { fahrtId: v.a.fahrtId, linie: v.a.linie, vm: v.a.verkehrsmittel, typ: `${fahrzeugTyp(v.a.verkehrsmittel, v.a.linie)}${richtung.current.get(v.a.fahrtId) === false ? "-w" : ""}`, farbe: VM_FARBE[v.a.verkehrsmittel] },
           geometry: { type: "Point", coordinates: pos },
         })),
       });
-      rueck.current.onFahrzeugStatus?.({ anzahl: jetzt.length, hinweis: m.getZoom() < 11 ? "Zum Anzeigen von Fahrzeugen hineinzoomen" : null });
-    }, 1000);
-    return () => { m.off("moveend", verzoegert); clearInterval(minute); clearInterval(sekunde); ac?.abort(); if (timer) clearTimeout(timer); };
+      ebeneVoll = true;
+      status(jetzt.length, fehlerHinweis);
+      takt = setTimeout(zeichnen, 1000);
+    };
+
+    /** Abruf nur bei Bedarf; „erzwingen“ nach Ablauf der Datenfrische (Fenster des Servers: 3 min ab der vollen Minute). */
+    const laden = (erzwingen = false) => {
+      if (!rueck.current.fahrzeugeAn || !bereit.current || !sichtbar()) return;
+      if (m.getZoom() < 11) { fz.current = []; versorgt = null; zeichnen(); return; }
+      const x = bedarf();
+      if (!erzwingen && versorgt && Date.now() - versorgt.um < 60_000 && deckt(versorgt, x)) {
+        // Zurück im versorgten Gebiet: eine noch laufende Anfrage für ein anderes Gebiet wird nicht mehr gebraucht
+        if (laeuft && !deckt(laeuft, x)) { ac?.abort(); laufNr++; laeuft = null; }
+        return;
+      }
+      if (!erzwingen && laeuft && deckt(laeuft, x)) return;  // dieselbe Anfrage läuft schon
+      // Etwas mehr als sichtbar anfordern (im Server-Limit), damit kleine Bewegungen beim Folgen keinen neuen Abruf brauchen
+      const hl = Math.min(x.hl * 1.6, 0.19), ho = Math.min(x.ho * 1.6, 0.29);
+      const ziel = { s: x.c.lat - hl, n: x.c.lat + hl, w: x.c.lng - ho, o: x.c.lng + ho, zoom: x.zoom };
+      ac?.abort();
+      ac = new AbortController();
+      const nr = ++laufNr;
+      laeuft = ziel;
+      ladeFahrzeuge([ziel.s, ziel.w, ziel.n, ziel.o], m.getZoom(), ac.signal)
+        .then((d) => {
+          if (nr !== laufNr || !rueck.current.fahrzeugeAn) return;   // veraltet oder inzwischen ausgeschaltet
+          fz.current = d.abschnitte.map(vorbereiten);
+          versorgt = { ...ziel, um: Date.now() };
+          fehlerHinweis = null;
+          zeichnen();
+        })
+        .catch((e) => {
+          if (nr !== laufNr || (e as Error).name === "AbortError") return;
+          versorgt = null; // nächste Bewegung oder der Frische-Takt versucht es erneut
+          fehlerHinweis = (e as { status?: number }).status === 429 ? (e as Error).message : "Fahrzeuge derzeit nicht verfügbar";
+          status(letzterStatus?.anzahl ?? 0, fehlerHinweis);
+        })
+        .finally(() => { if (nr === laufNr) laeuft = null; });
+    };
+    const frischePlanen = () => { if (frische) clearInterval(frische); frische = setInterval(() => laden(true), 60_000); };
+    const bewegt = () => { if (bewegTimer) clearTimeout(bewegTimer); bewegTimer = setTimeout(() => { laden(); if (m.getZoom() < 11 || (!takt && fz.current.length)) zeichnen(); }, 350); };
+    const sicht = () => {
+      if (!sichtbar()) { stopTakt(); if (frische) clearInterval(frische); frische = null; ac?.abort(); laufNr++; laeuft = null; return; }
+      // Zurück: sofort zur aktuellen Zeit zeichnen, Daten nur nachladen, wenn sie veraltet sind oder nicht passen
+      zeichnen(); laden(); frischePlanen();
+    };
+
+    if (!an) {
+      // Ausgeschaltet: einmal leeren, danach keine Berechnung, kein Schreiben, kein Abruf
+      wennBereit(() => { leeren(); status(0, null); });
+      fz.current = [];
+      return;
+    }
+    wennBereit(() => { m.on("moveend", bewegt); leeren(); laden(true); });
+    frischePlanen();
+    document.addEventListener("visibilitychange", sicht);
+    return () => {
+      m.off("moveend", bewegt);
+      document.removeEventListener("visibilitychange", sicht);
+      stopTakt(); if (frische) clearInterval(frische); if (bewegTimer) clearTimeout(bewegTimer);
+      laufNr++; ac?.abort();
+    };
   }, [p.fahrzeugeAn]);
 
+  if (ohneKarte) return (
+    <div className="karte karte-ohne" role="region" aria-label="Karte nicht verfügbar">
+      <p><strong>Die Karte kann auf diesem Gerät nicht angezeigt werden.</strong><br />
+        {ohneKarte === "webgl2" ? "Der Browser unterstützt kein WebGL2 oder die Grafikbeschleunigung ist ausgeschaltet." : "Beim Start der Karte ist ein Fehler aufgetreten."}
+        {" "}Suche, Abfahrten, Routen und Einstellungen funktionieren trotzdem.</p>
+    </div>
+  );
   return <div ref={div} className="karte" role="region" aria-label="Karte. Tippen setzt den Suchpunkt; Haltestellen und Fahrzeuge sind antippbar." />;
 }

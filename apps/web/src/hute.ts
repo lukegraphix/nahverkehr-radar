@@ -24,6 +24,7 @@ export interface Hut {
   /** Meilenstein, der den Hut freischaltet */
   meilenstein?: string;
   svg: string;
+  svgHinten?: string;
 }
 
 const K = `stroke="#1f2937" stroke-width="1.2" stroke-linejoin="round"`;
@@ -37,6 +38,8 @@ const schirm = (krone: string, band: string, schirmF: string, abzeichen: string)
   `<path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="${krone}" ${K}/><path d="M27 3.5 Q34 4 34.5 12 L29 12 Z" fill="${d(krone)}"/><path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="none" ${K}/>
    <rect x="13.2" y="9.5" width="21.6" height="3.4" fill="${band}" ${K}/><path d="M12 12.6 Q24 17 36 12.6 Q30 15.5 24 15.6 Q18 15.5 12 12.6 Z" fill="${schirmF}" ${K}/><g class="hv">${abzeichen}</g>`;
 
+const COWBOY_RUECKEN = `<path d="M17 9 Q16.5 -2 21 -1 Q24 1 27 -1 Q31.5 -2 31 9 Z" fill="#a16207" ${K}/><path d="M17.5 6.5 H30.5" stroke="#451a03" stroke-width="2"/><path d="M7 7 Q12 12 24 11.5 Q36 12 41 7 Q38 13.5 24 13.6 Q10 13.5 7 7 Z" fill="#854d0e" ${K}/>`;
+
 export const HUETE: Hut[] = [
   // ---- Laden ----
   { id: "hut.partyhut", name: "Partyhut", seltenheit: "normal", preis: 80,
@@ -48,7 +51,8 @@ export const HUETE: Hut[] = [
   { id: "hut.zylinder", name: "Zylinder", seltenheit: "selten", preis: 180,
     svg: `<rect x="16" y="-8" width="16" height="17" rx="1.5" fill="#1f2937" ${K}/><rect x="26.5" y="-8" width="5.5" height="17" fill="#374151"/><rect x="16" y="4" width="16" height="3" fill="#dc2626"/><ellipse cx="24" cy="9.5" rx="13" ry="2.6" fill="#111827" ${K}/>` },
   { id: "hut.cowboy", name: "Cowboyhut", seltenheit: "selten", preis: 200,
-    svg: `<path d="M17 9 Q16.5 -2 21 -1 Q24 1 27 -1 Q31.5 -2 31 9 Z" fill="#a16207" ${K}/><path d="M17.5 6.5 H30.5" stroke="#451a03" stroke-width="2"/><path d="M7 7 Q12 12 24 11.5 Q36 12 41 7 Q38 13.5 24 13.6 Q10 13.5 7 7 Z" fill="#854d0e" ${K}/>` },
+    svg: `<path d="M7 7 Q13 10.1 17 8.8 Q24 7.65 31 8.8 Q35 10.1 41 7 Q36 12.35 24 12.55 Q12 12.35 7 7Z" fill="#94601d"/>${COWBOY_RUECKEN}`,
+    svgHinten: COWBOY_RUECKEN },
   { id: "hut.schaffner", name: "Schaffnermütze", seltenheit: "episch", preis: 280,
     svg: schirm("#1e3a8a", "#dc2626", "#111827", `<circle cx="24" cy="7" r="2.3" fill="#fbbf24" ${K}/>`) },
   { id: "hut.kapitaen", name: "Kapitänsmütze", seltenheit: "episch", preis: 300,

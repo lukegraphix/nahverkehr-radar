@@ -41,6 +41,17 @@ export async function statischRegistrieren(app: FastifyInstance, opts: { routerB
     return reply;
   });
 
+  // Notausgang (0063): löscht für diese Seite Zwischenspeicher, Service Worker und lokale Daten im Browser
+  // (Clear-Site-Data, von Firefox, Chromium und Safari unterstützt). Für Fälle, in denen ein alter Service Worker
+  // die App nicht mehr starten lässt. Mit dem Konto gesicherte Daten bleiben im Konto.
+  app.get("/zuruecksetzen", async (_req, reply) => {
+    reply.header("clear-site-data", '"cache", "storage"').header("cache-control", "no-store").type("text/html; charset=utf-8");
+    return `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nahverkehr-Radar zurückgesetzt</title>
+<body style="font:16px system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#0f172a"><h1 style="font-size:1.3rem">Nahverkehr-Radar zurückgesetzt</h1>
+<p>Zwischenspeicher und App-Daten dieses Browsers für diese Seite sind gelöscht. Mit dem Konto gesicherte Fahrten und Fortschritte bleiben im Konto.</p>
+<p><a href="/" style="display:inline-block;padding:.6rem 1rem;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none">App neu öffnen</a></p></body></html>`;
+  });
+
   if (opts.webDist) {
     const root = path.resolve(opts.webDist);
     // Versionierte Bundles: ein Jahr; alles andere (index.html, sw.js, manifest): immer neu prüfen.

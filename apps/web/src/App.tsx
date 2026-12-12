@@ -3,7 +3,7 @@ import { KontoUebernehmen } from "./KontoUebernehmen.tsx";
 import { beidseitig, useFreunde } from "./freunde.ts";
 import type { KartenPosition } from "./Begleitung.tsx";
 import { positionMerken } from "./standort.ts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { simulation, simUhrzeit, testFlag, useTestmodus } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
@@ -30,6 +30,7 @@ import { KopfBild, ProfilAnsicht } from "./ProfilAnsicht.tsx";
 import type { Zustand } from "./figur.ts";
 import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
 import { Einfuehrung, einfuehrungGesehen } from "./Einfuehrung.tsx";
+import { zaehlen } from "./messung.ts";
 
 type Tab = "radar" | "route" | "fahrten" | "meinradar" | "einstellungen";
 /** Panel: zu (nur Kopf) · auf (~60 %) · gross (~88 %). Wechsel nur per Knopf (Bedienkonzept v2). */
@@ -44,6 +45,9 @@ const TABS: { id: Tab; name: string; symbol: string }[] = [
   { id: "meinradar", name: "Mein Radar", symbol: "figur" },
   { id: "einstellungen", name: "Einstellungen", symbol: "zahnrad" },
 ];
+
+/** Stabile leere Liste: ein neues [] je Render ließ die Karte Halte- und Steigebene bei jedem Render neu schreiben (0062). */
+const KEINE_HALTE: ComponentProps<typeof Karte>["halte"] = [];
 
 function useJetzt(intervall = 15_000): number {
   const [t, setT] = useState(Date.now());
@@ -85,7 +89,12 @@ function LiveLeiste({ live, jetzt, onOeffnen }: { live: LiveStatus; jetzt: numbe
 /** Testmodus: simulierte Uhrzeit der Begleit-Simulation (nur Admins sehen den Testmodus, 0041). */
 function SimUhr() {
   const [, neu] = useState(0);
-  useEffect(() => { const i = setInterval(() => neu((n) => n + 1), 500); return () => clearInterval(i); }, []);
+  // Nur ticken, solange wirklich simuliert wird (sonst 2 Renderings je Sekunde ohne Inhalt, 0062)
+  const aktiv = Boolean(simUhrzeit() || simulation());
+  useEffect(() => {
+    if (!aktiv) { const i = setInterval(() => { if (simUhrzeit() || simulation()) neu((n) => n + 1); }, 5000); return () => clearInterval(i); }
+    const i = setInterval(() => neu((n) => n + 1), 500); return () => clearInterval(i);
+  }, [aktiv]);
   const u = simUhrzeit();
   if (!u && !simulation()) return null;
   const t = new Date(u ? u.ms : Date.now());
@@ -112,6 +121,7 @@ function StartBildschirm({ fehler }: { fehler: boolean }) {
 }
 
 export function App() {
+  zaehlen("appRender");
   const breit = useBreit();
   const [nachUpd] = useState(() => nachUpdate<{ tab: Tab }>());
   const [tab, setTab] = useState<Tab>(() => nachUpd?.tab ?? "radar");
@@ -384,7 +394,7 @@ export function App() {
       {test && <div className="test-banner" role="status">🧪 Testmodus – eigener Spielstand{saisonSimuliert() ? ` · Saison: ${saisonSimuliert()!.map((x) => SAISONS[x].name).join(" + ")}` : ""}<SimUhr /></div>}
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
-        halte={tab === "radar" ? daten?.halte ?? [] : []} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}
+        halte={tab === "radar" ? daten?.halte ?? KEINE_HALTE : KEINE_HALTE} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}
         gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} freunde={freundeAufKarte} fokus={fokus} onFolgen={setFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
           if (tab !== "radar" || zeigeBegleitung) {

@@ -148,6 +148,8 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     // Kontobezogene Antworten nie zwischenspeichern (Proxy, geteilte Geräte) – 0039
     if (req.url.startsWith("/api/") && !reply.hasHeader("cache-control") && (req.headers.cookie?.includes("radar_sitzung=") || req.method !== "GET")) reply.header("cache-control", "private, no-store");
     reply.header("x-content-type-options", "nosniff");
+    // HTTPS erzwingen, sobald die Anfrage per HTTPS kam (hinter dem Proxy über X-Forwarded-Proto); nur dieser Host
+    if (req.protocol === "https") reply.header("strict-transport-security", "max-age=15552000");
     reply.header("referrer-policy", "no-referrer");
     reply.header("permissions-policy", "geolocation=(self), camera=(), microphone=()");
     reply.header("content-security-policy",
