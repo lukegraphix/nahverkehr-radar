@@ -352,12 +352,12 @@ function Editor({ onFertig }: { onFertig: () => void }) {
         </div>
         <div className="ed-buehne">
           <button type="button" className="ed-dreh" aria-label="Figur nach links drehen" onClick={() => setBlickIndex((i) => (i + BLICKE.length - 1) % BLICKE.length)}>
-            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 7 A8 8 0 1 1 4.6 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><path d="M7 2.5 V7.5 H2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M19 15 A7 7 0 0 0 5 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><path d="M1.8 11.6 L5 16 L8.4 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
           <div className={`figur ed-figur${blick === "links" ? " f-blick-links" : ""}${laufVorschau ? " fz-laufen" : ""}`}
             role="img" aria-label={`Deine Figur · ${BLICK_NAME[blick]}`} dangerouslySetInnerHTML={vorschau} />
           <button type="button" className="ed-dreh" aria-label="Figur nach rechts drehen" onClick={() => setBlickIndex((i) => (i + 1) % BLICKE.length)}>
-            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M17 7 A8 8 0 1 0 19.4 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><path d="M17 2.5 V7.5 H22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 15 A7 7 0 0 1 19 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/><path d="M22.2 11.6 L19 16 L15.6 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
         </div>
         <span className="klein ed-blick" aria-live="polite">360° · {BLICK_NAME[blick]}</span>
