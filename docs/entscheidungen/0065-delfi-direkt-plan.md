@@ -54,3 +54,31 @@ DELFI stellt GTFS und zHV in der Regel montags bereit, bei einem Feiertag in Hes
 
 - Zugangsart für den automatischen Download klären, nach Registrierung des Betreibers.
 - Erster Neubau auf dev mit Messung von Importzeit, RAM und Plattenbedarf gegenüber gtfs.de.
+
+## Erster Import auf dev (12.12.2026, Stand 20261207)
+
+| Messwert | gtfs.de (07.12.) | DELFI |
+|---|---|---|
+| Router-Import | 3200 s | **713 s** |
+| Haltestellenindex | 3509 s gesamt | 420 s |
+| Stand auf der Platte | 28 GB | 29 GB |
+| höchster RAM-Bedarf beim Import | – | 8,7 GB |
+
+**Automatischer Abruf:** Die Anmeldung mit dem Betreiberkonto funktioniert. Die Dateien liegen unter `/fileadmin/datasets/delfi/<Datum>_fahrplaene_gesamtdeutschland_gtfs.zip`. Umgesetzt in `infra/delfi/abruf.py` und `auto-update.sh` (`GTFS_ORDNER`, `OEPNVDE_EMAIL`, `OEPNVDE_PASS`).
+
+**Umschalten abgelehnt (richtig so).** Dabei sind drei Befunde aufgefallen:
+
+1. **Haltestellen-Hierarchie fehlt:**
+   - Nur 3.870 Stationen.
+   - 493.769 Steige haben keine `parent_station` (gtfs.de bildet die Hierarchie selbst).
+   - Ohne sie zeigt „In der Nähe“ jeden Steig als eigene Haltestelle, und die Steig-Korrektur (0054) greift nur bei 787 statt rund 89.000 Steigen.
+   - **Lösung:** Hierarchie beim Import aus dem zHV (DHID: Haltestelle → Bereich → Steig) ergänzen.
+2. **Fernverkehrslinien heißen nur „21“** (Typ 101/102, DB Fernverkehr), ohne Gattung. **Lösung:** beim Import „ICE 21“ bzw. „IC …“ bilden.
+3. **Bahnverläufe in DELFI sind grob** (Median 22 Punkte je Verlauf).
+   - **Lösung:** `route_shapes: mode: all` mit `clasz: { BUS: false, COACH: false }`.
+   - Bahn folgt damit weiter den OSM-Gleisen.
+   - Busse nutzen die DELFI-Verläufe, das spart den teuersten Teil.
+
+**Nebenbefund behoben:** Die Prüfung nach dem Umschalten (`smoke.py`) fragte ein festes Datum (07.12.2026) ab. Nach diesem Tag wäre jedes Update gescheitert. Jetzt wird der nächste Montag um 08:00 abgefragt, und jeder Fehlfall wird einzeln protokolliert.
+
+**Stand:** dev und live bleiben bis zur Umsetzung von 1 bis 3 auf gtfs.de.

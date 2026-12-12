@@ -11,6 +11,7 @@ import { textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
 import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, geschenkText, type MailSender } from "./mail.ts";
 import { GESCHENK_GRENZEN, type Geschenke } from "./geschenke.ts";
+import { EXTRAS, STUFEN, stufeAus, tokenGleich, type Extras, type Stufe } from "./extras.ts";
 import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
 import { FEHLER_GRENZEN, type Fehlerberichte } from "./fehlerberichte.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
@@ -32,6 +33,9 @@ export interface KontoDeps {
   kiezBesuche?: KiezBesuche;
   freunde?: Freunde;
   geschenke?: Geschenke;
+  extras?: Extras;
+  /** Ko-fi Verification Token (KOFI_VERIFICATION_TOKEN); leer = Webhook aus */
+  kofiToken?: string | null;
   heimatOrte?: HeimatOrte;
   zugangsAnfragen?: ZugangsAnfragen;
   fehlerberichte?: Fehlerberichte;
@@ -45,7 +49,7 @@ export interface KontoDeps {
 }
 
 const COOKIE = "radar_sitzung";
-const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel", "/api/zugang/anfrage", "/api/fehler/melden", "/api/fehler/sperre"];
+const OFFEN = ["/api/status", "/api/instanz", "/api/auth/", "/api/push/schluessel", "/api/zugang/anfrage", "/api/fehler/melden", "/api/fehler/sperre", "/api/kofi/webhook"];
 
 declare module "fastify" { interface FastifyRequest { konto: Konto | null } }
 
@@ -646,7 +650,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       if (!g) return reply.code(400).send(seite("Link ungültig", "<p>Der Link ist ungültig oder abgelaufen.</p>"));
       return seite("Sperren bestätigen", `<h1>${g.art === "konto" ? "Konto" : "IP-Adresse"} sperren?</h1><p>Weitere Fehlerberichte von ${g.art === "konto" ? "diesem Konto" : "dieser IP-Adresse"} werden 30 Tage lang verworfen (die Person merkt davon nichts).</p><form method="post" action="/api/fehler/sperre"><input type="hidden" name="t" value="${t}"><button>Ja, 30 Tage sperren</button></form>`);
     });
-    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string", bodyLimit: 2048 }, (_req, body, done) => { done(null, Object.fromEntries(new URLSearchParams(String(body)))); });
+    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string", bodyLimit: 16_384 }, (_req, body, done) => { done(null, Object.fromEntries(new URLSearchParams(String(body)))); });
     app.post("/api/fehler/sperre", async (req, reply) => {
       const t = tokenAus((req.body as Record<string, unknown> | null)?.t);
       const g = t ? await fb.tokenPruefen(t) : null;
@@ -719,6 +723,43 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
         await d.mail(an.email, m.betreff, m.text).then(() => { gesendet = true; }).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mail Geschenk fehlgeschlagen"));
       }
       return { id, gesendet };
+    });
+  }
+
+  // ---- Extras (0066): Ko-fi-Willkommenspakete und Vergabe durch die Verwaltung – reine Optik ----
+  if (d.extras) {
+    const ex = d.extras;
+    app.get("/api/extras", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { gegenstaende: await ex.liste(k.id, k.email) };
+    });
+    // Ko-fi ruft das ohne Sitzung auf (Formular mit Feld „data“ = JSON). Nur mit passendem Verification Token.
+    app.post("/api/kofi/webhook", { logLevel: "warn" }, async (req, reply) => {
+      if (!d.kofiToken) return reply.code(503).send(fehler("quelle_ausgefallen", "Ko-fi ist nicht eingerichtet"));
+      let x: Record<string, unknown> | null = null;
+      try { const roh = (req.body as Record<string, unknown> | null)?.data; x = typeof roh === "string" ? JSON.parse(roh) as Record<string, unknown> : null; } catch { x = null; }
+      if (!x || typeof x.verification_token !== "string" || !tokenGleich(x.verification_token, d.kofiToken)) return reply.code(401).send(fehler("ungueltige_anfrage", "Token ungültig"));
+      const stufe = stufeAus(x.tier_name);
+      if (x.type === "Subscription" && stufe && typeof x.email === "string" && typeof x.message_id === "string" && x.message_id.length <= 100) {
+        const r = await ex.kofiEingang(x.message_id, x.email, stufe);
+        app.log.info({ kofi: r, stufe }, "Ko-fi-Mitgliedschaft"); // keine Adresse im Protokoll
+      }
+      return { ok: true };
+    });
+    app.post("/api/admin/extras", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Admins"));
+      const p = z.object({
+        freund: z.uuid().optional(), email: z.string().trim().email().max(200).optional(),
+        stufe: z.enum(Object.keys(STUFEN) as [Stufe, ...Stufe[]]).optional(),
+        gegenstaende: z.array(z.enum(EXTRAS)).max(EXTRAS.length).optional(),
+      }).strict().refine((v) => Boolean(v.freund) !== Boolean(v.email) && Boolean(v.stufe || v.gegenstaende?.length), "Empfänger und Stufe/Teile").safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund oder E-Mail-Adresse und eine Stufe oder Teile angeben"));
+      const an = d.geschenke ? await d.geschenke.empfaenger(k.id, p.data) : null;
+      if (!an) return reply.code(404).send(fehler("ungueltige_anfrage", "Kein passendes Konto gefunden"));
+      const teile = [...new Set([...(p.data.stufe ? STUFEN[p.data.stufe] : []), ...(p.data.gegenstaende ?? [])])];
+      return { neu: await ex.vergeben(an.id, teile, "verwaltung"), teile };
     });
   }
 

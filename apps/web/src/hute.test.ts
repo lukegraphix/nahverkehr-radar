@@ -12,6 +12,7 @@ describe("Hüte (Punkt 7)", () => {
     const ids = new Set(MEILENSTEINE.map((m) => m.id));
     for (const h of HUETE) {
       if (h.meilenstein) { expect(h.preis).toBeNull(); expect(ids.has(h.meilenstein)).toBe(true); }
+      else if (h.kofi) expect(h.preis).toBeNull(); // Ko-fi-Dankeschön (0066): nie im Laden
       else expect(h.preis).toBeGreaterThan(0);
     }
     expect(HUETE.filter((h) => h.preis === null).length).toBeGreaterThanOrEqual(6);
@@ -104,7 +105,7 @@ describe("Warenwirtschaft, Dailys, Ausstattung (0027)", () => {
     expect(TAGESBONUS).toBeGreaterThan(0);
   });
   it("Umhänge/Begleiter: Auszeichnungsstücke nie kaufbar", () => {
-    for (const h of [...UMHAENGE, ...BEGLEITER]) expect(h.meilenstein ? h.preis === null : (h.preis ?? 0) > 0).toBe(true);
+    for (const h of [...UMHAENGE, ...BEGLEITER]) expect(h.meilenstein || h.kofi ? h.preis === null : (h.preis ?? 0) > 0).toBe(true);
     expect(figurSvg(bereinigen({ umhang: "umhang.rot", begleiter: "begleiter.hund" }))).toContain("f-begleiter");
   });
 });

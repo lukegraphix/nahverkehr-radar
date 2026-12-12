@@ -3,7 +3,7 @@
  * Messung alle 5 Minuten auf dem Server; bei Auffälligkeiten geht ein Bericht per Mail raus.
  */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { adminGeschenke, adminSchenken, betriebBerichtSenden, betriebLaden, betriebZugangSetzen, type BetriebAntwort, type GeschenkGesendet, type Messwerte } from "./api.ts";
+import { adminExtras, adminGeschenke, adminSchenken, betriebBerichtSenden, betriebLaden, betriebZugangSetzen, type BetriebAntwort, type GeschenkGesendet, type Messwerte } from "./api.ts";
 import { useFreunde } from "./freunde.ts";
 import { kontoAktualisieren, useKonto } from "./konto.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
@@ -141,6 +141,50 @@ function FunkenSchenken() {
   );
 }
 
+const EXTRA_NAMEN: Record<string, string> = {
+  "hut.linienmuetze": "Linienmütze", "oberteil.weichenjacke": "Weichenjacke", "umhang.linienumhang": "Linienumhang",
+  "begleiter.fiete": "Fiete (Bahnsteigfuchs)", "frisur-kupferstraehne": "Frisur Kupfersträhne", "kulisse.kanallichter": "Kulisse Kanallichter",
+};
+/** 0066: Ko-fi-Extras vergeben – ganze Stufe oder einzelne Teile, an einen Freund oder per E-Mail-Adresse. */
+function ExtrasVergeben() {
+  const fr = useFreunde();
+  const [an, setAn] = useState<"freund" | "email">("freund");
+  const [freund, setFreund] = useState("");
+  const [email, setEmail] = useState("");
+  const [stufe, setStufe] = useState<"" | "fruehschicht" | "liniencrew" | "kiezatelier">("");
+  const [teile, setTeile] = useState<string[]>([]);
+  const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
+  const [sendet, setSendet] = useState(false);
+  const ok = (stufe || teile.length) && (an === "freund" ? Boolean(freund) : /^\S+@\S+\.\S+$/.test(email.trim()));
+  return (
+    <div className="einst-karte bt-geschenk">
+      <div className="bt-zeitraum" role="group" aria-label="Empfänger">
+        <button className={`knopf${an === "freund" ? " aktiv" : ""}`} aria-pressed={an === "freund"} onClick={() => setAn("freund")}>An einen Freund</button>
+        <button className={`knopf${an === "email" ? " aktiv" : ""}`} aria-pressed={an === "email"} onClick={() => setAn("email")}>Per E-Mail-Adresse</button>
+      </div>
+      {an === "freund"
+        ? <label className="feld">Freund<select value={freund} onChange={(e) => setFreund(e.target.value)}><option value="">– auswählen –</option>{fr.freunde.map((f) => <option key={f.id} value={f.id}>{f.spitzname}</option>)}</select></label>
+        : <label className="feld">E-Mail-Adresse eines bestehenden Kontos<input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+      <label className="feld">Ganze Stufe<select value={stufe} onChange={(e) => setStufe(e.target.value as typeof stufe)}>
+        <option value="">– keine –</option><option value="fruehschicht">Frühschicht (2 Teile)</option><option value="liniencrew">Liniencrew (4 Teile)</option><option value="kiezatelier">Kiezatelier (alle 6)</option>
+      </select></label>
+      <fieldset className="feld"><legend>oder einzelne Teile</legend>
+        {Object.entries(EXTRA_NAMEN).map(([id, n]) => <label key={id} className="einst-zeile"><input type="checkbox" checked={teile.includes(id)} onChange={(e) => setTeile(e.target.checked ? [...teile, id] : teile.filter((x) => x !== id))} /> {n}</label>)}
+      </fieldset>
+      <button className="primaer" disabled={!ok || sendet} onClick={async () => {
+        setSendet(true); setMeldung(null);
+        try {
+          const r = await adminExtras({ ...(an === "freund" ? { freund } : { email: email.trim() }), ...(stufe ? { stufe } : {}), ...(teile.length ? { gegenstaende: teile } : {}) });
+          setMeldung({ text: r.neu ? `${r.neu} ${r.neu === 1 ? "Teil" : "Teile"} freigeschaltet. Erscheint beim nächsten Öffnen der App.` : "War schon alles freigeschaltet.", gut: true });
+          setTeile([]); setStufe("");
+        } catch (e) { setMeldung({ text: (e as Error).message, gut: false }); } finally { setSendet(false); }
+      }}>{sendet ? "Vergebe …" : "Freischalten"}</button>
+      {meldung && <p className={`klein${meldung.gut ? "" : " fehler"}`} role="status">{meldung.text}</p>}
+      <p className="klein">Ko-fi-Mitgliedschaften werden automatisch über die E-Mail-Adresse zugeordnet. Hier vergibst du Extras von Hand, z. B. wenn bei Ko-fi eine andere Adresse verwendet wurde.</p>
+    </div>
+  );
+}
+
 export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
   const [d, setD] = useState<BetriebAntwort | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -229,6 +273,9 @@ export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
 
           <h3>Funken schenken</h3>
           <FunkenSchenken />
+
+          <h3>Ko-fi-Extras vergeben</h3>
+          <ExtrasVergeben />
 
           <h3>Bericht per E-Mail</h3>
           <div className="einst-karte">

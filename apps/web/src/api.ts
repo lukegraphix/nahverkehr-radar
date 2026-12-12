@@ -201,6 +201,10 @@ export interface GeschenkGesendet { an: string; anzahl: number; grund: string | 
 export const adminGeschenke = () => hole<{ geschenke: GeschenkGesendet[]; grenzen: { maxJeGeschenk: number; maxJeTag: number } }>("/api/admin/geschenke");
 export const adminSchenken = (b: { freund?: string; email?: string; anzahl: number; grund?: string; mail?: boolean }) => post<{ id: string; gesendet: boolean }>("/api/admin/geschenk", b);
 
+// ---- Extras (0066) ----
+export const extrasLaden = () => hole<{ gegenstaende: string[] }>("/api/extras");
+export const adminExtras = (b: { freund?: string; email?: string; stufe?: "fruehschicht" | "liniencrew" | "kiezatelier"; gegenstaende?: string[] }) => post<{ neu: number; teile: string[] }>("/api/admin/extras", b);
+
 // ---- Zugang anfragen (0049) ----
 export interface ZugangsAnfrage { id: string; email: string; name: string | null; zweck: string; text: string | null; erstelltUm: string; status: "offen" | "angenommen" | "abgelehnt"; entschiedenUm: string | null; grund: string | null }
 export const zugangAnfragen = (b: { email: string; name?: string; zweck: string; text?: string; einverstanden: true; webseite?: string }) => post<{ ok: true; hinweis: string }>("/api/zugang/anfrage", b);

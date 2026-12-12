@@ -7,6 +7,7 @@
  * - Erweiterbar: neuer Eintrag in HUETE (+ ggf. Meilenstein in MEILENSTEINE). Umhänge/Haustiere folgen derselben Struktur.
  */
 import type { SaisonId } from "./wirtschaft.ts";
+import { FIETE_SVG, LINIENMUETZE_SVG, LINIENUMHANG_SVG, type KofiStufe } from "./kofi-extras.ts";
 
 export type Seltenheit = "normal" | "selten" | "episch" | "legendaer";
 export const SELTENHEIT: Record<Seltenheit, { name: string; farbe: string }> = {
@@ -23,6 +24,8 @@ export interface Hut {
   saison?: SaisonId;
   /** Meilenstein, der den Hut freischaltet */
   meilenstein?: string;
+  /** 0066: Ko-fi-Dankeschön ab dieser Stufe (Freischaltung über das Konto) */
+  kofi?: KofiStufe;
   svg: string;
   svgHinten?: string;
 }
@@ -156,6 +159,10 @@ export const BEGLEITER: Hut[] = [
     svg: `<path d="M40 58 Q42.5 48 41.5 40.5" stroke="#6b7280" stroke-width=".7" fill="none"/><g class="f-ballon"><path d="M41.5 40.5 C35 35.5 34.5 29 38.4 27.8 C40.2 27.3 41.2 28.6 41.5 29.6 C41.8 28.6 42.8 27.3 44.6 27.8 C48.5 29 48 35.5 41.5 40.5 Z" fill="#f43f5e" ${K}/><path d="M38.2 30.4 Q38.8 29 40 29.2" stroke="#fff" stroke-width=".9" fill="none" stroke-linecap="round" opacity=".8"/><path d="M40.8 40.6 l.7 1.2 l.7 -1.2 Z" fill="#be123c"/></g>` },
 ];
 export const AUSSTATTUNG: Record<AusstattungsArt, Hut[]> = { hut: HUETE, umhang: UMHAENGE, begleiter: BEGLEITER };
+// 0066: Ko-fi-Extras der Kiezkollektion (nur Freischaltung über das Konto)
+HUETE.push({ id: "hut.linienmuetze", name: "Linienmütze", seltenheit: "episch", preis: null, kofi: "fruehschicht", svg: LINIENMUETZE_SVG });
+UMHAENGE.push({ id: "umhang.linienumhang", name: "Linienumhang", seltenheit: "episch", preis: null, kofi: "liniencrew", svg: LINIENUMHANG_SVG });
+BEGLEITER.push({ id: "begleiter.fiete", name: "Fiete, der Bahnsteigfuchs", seltenheit: "legendaer", preis: null, kofi: "liniencrew", svg: FIETE_SVG });
 export const HUT_NACH_ID = new Map(HUETE.map((h) => [h.id, h]));
 export const UMHANG_NACH_ID = new Map(UMHAENGE.map((h) => [h.id, h]));
 export const BEGLEITER_NACH_ID = new Map(BEGLEITER.map((h) => [h.id, h]));

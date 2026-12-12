@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automatisches Fahrplan-Update (0019): prüft gtfs.de, baut bei neuem Stand Router + Haltindex,
+# Automatisches Fahrplan-Update (0019, 0065): holt DELFI (GTFS_ORDNER + OEPNVDE_EMAIL/OEPNVDE_PASS) bzw. prüft gtfs.de, baut bei neuem Stand Router + Haltindex,
 # schaltet geprüft um (automatischer Rücksprung bei Fehler) und räumt alte Stände auf.
 # Gestartet täglich per systemd-Timer (radar-fahrplan-update.timer); läuft nur durch, wenn gtfs.de neuer ist.
 #
@@ -29,21 +29,39 @@ wartung_an() { psql_db "INSERT INTO betrieb (schluessel, wert, um) VALUES ('wart
 wartung_aus() { psql_db "DELETE FROM betrieb WHERE schluessel = 'wartung'" >/dev/null || true; }
 ergebnis() { psql_db "INSERT INTO betrieb (schluessel, wert, um) VALUES ('letztes_update', jsonb_build_object('ergebnis', '$1', 'stand', '$2', 'text', '$3'), now()) ON CONFLICT (schluessel) DO UPDATE SET wert = EXCLUDED.wert, um = now()" >/dev/null || true; }
 
-# 1) Ist gtfs.de neuer als der aktive Stand?
+# 1) Ist die Quelle neuer als der aktive Stand?
+#    GTFS_ORDNER gesetzt: DELFI-Datei aus einem Ordner (0065, z. B. von Hand abgelegt oder vom DELFI-Abruf geladen),
+#    sonst Download von GTFS_QUELLE (bisher gtfs.de).
 aktiv=$(basename "$(readlink "$RADAR_DATA/aktiv")")
 aktiv_zip=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/gtfs.zip")
-lm=$(curl -sSfIL --max-time 60 "$QUELLE" | tr -d '\r' | awk -F': ' 'tolower($1)=="last-modified"{v=$2} END{print v}')
-[[ -n $lm ]] || { log "gtfs.de: kein Last-Modified – Abbruch"; exit 1; }
+if [[ -n ${GTFS_ORDNER:-} && -n ${OEPNVDE_EMAIL:-} && -n ${OEPNVDE_PASS:-} ]]; then
+  # Neueste DELFI-Datei mit dem Betreiberkonto holen (0065); ältere Dateien im Ordner entfernen
+  mkdir -p "$GTFS_ORDNER"
+  python3 -I infra/delfi/abruf.py gtfs "$GTFS_ORDNER" | sed "s/^/$(date '+%F %T') DELFI-Abruf: /" || log "DELFI-Abruf fehlgeschlagen – nehme die vorhandene Datei"
+  ls -1t "$GTFS_ORDNER"/*fahrplaene_gesamtdeutschland_gtfs*.zip 2>/dev/null | tail -n +2 | xargs -r rm -f
+fi
+if [[ -n ${GTFS_ORDNER:-} ]]; then
+  ordner_zip=$(ls -1t "$GTFS_ORDNER"/*fahrplaene_gesamtdeutschland_gtfs*.zip 2>/dev/null | head -1 || true)
+  [[ -n $ordner_zip ]] || { log "DELFI: keine GTFS-ZIP in $GTFS_ORDNER – Abbruch"; exit 1; }
+  # Datum aus dem Dateinamen (JJJJMMTT_…), sonst Änderungszeit der Datei
+  name_datum=$(basename "$ordner_zip" | grep -oE '^[0-9]{8}' || true)
+  lm=$( [[ -n $name_datum ]] && date -d "$name_datum" -R || date -r "$ordner_zip" -R )
+  quelle_name=DELFI; suffix=delfi; zip_name=delfi-gtfs
+else
+  lm=$(curl -sSfIL --max-time 60 "$QUELLE" | tr -d '\r' | awk -F': ' 'tolower($1)=="last-modified"{v=$2} END{print v}')
+  [[ -n $lm ]] || { log "gtfs.de: kein Last-Modified – Abbruch"; exit 1; }
+  quelle_name=gtfs.de; suffix=gtfsde; zip_name=gtfs-de-full
+fi
 neu_ts=$(date -d "$lm" +%s)
 alt_ts=$(stat -c %Y "$aktiv_zip")
-log "gtfs.de Stand $(date -d "$lm" '+%F %T'), aktiv $aktiv (Feed $(date -d "@$alt_ts" '+%F %T'))"
+log "$quelle_name Stand $(date -d "$lm" '+%F %T'), aktiv $aktiv (Feed $(date -d "@$alt_ts" '+%F %T'))"
 if (( neu_ts <= alt_ts )) && [[ -z ${ERZWINGEN:-} ]]; then log "kein neuer Fahrplan"; exit 0; fi
 [[ ${1:-} == --pruefen ]] && { log "neuer Fahrplan verfügbar"; exit 0; }
 
 datum=$(date -d "$lm" +%Y%m%d)
-stand="${datum}-gtfsde"
-for x in b c d e f; do [[ $stand == "$aktiv" || -e $RADAR_DATA/snapshots/$stand ]] || break; stand="${datum}${x}-gtfsde"; done
-zip="$RADAR_DATA/downloads/gtfs-de-full-$datum.zip"
+stand="${datum}-${suffix}"
+for x in b c d e f; do [[ $stand == "$aktiv" || -e $RADAR_DATA/snapshots/$stand ]] || break; stand="${datum}${x}-${suffix}"; done
+zip="$RADAR_DATA/downloads/$zip_name-$datum.zip"
 osm=$(readlink -f "$RADAR_DATA/snapshots/$aktiv/germany.osm.pbf")
 t_start=$SECONDS
 
@@ -64,9 +82,14 @@ if (( frei_gb < ${MIN_FREI_GB:-35} )); then
   ergebnis fehler "$stand" "Zu wenig Speicherplatz für den neuen Stand"; exit 1
 fi
 
-# 2) Download (geprüft)
-log "Download -> $zip"
-curl -sS --fail -L -R --max-time 1800 -o "$zip.teil" "$QUELLE"
+# 2) Download bzw. Übernahme aus dem Ordner (geprüft)
+if [[ -n ${GTFS_ORDNER:-} ]]; then
+  log "Übernahme $(basename "$ordner_zip") -> $zip"
+  cp --reflink=auto "$ordner_zip" "$zip.teil"; touch -d "$lm" "$zip.teil"
+else
+  log "Download -> $zip"
+  curl -sS --fail -L -R --max-time 1800 -o "$zip.teil" "$QUELLE"
+fi
 unzip -tq "$zip.teil" >/dev/null || { rm -f "$zip.teil"; log "ZIP defekt – Abbruch"; ergebnis fehler "$stand" "Download defekt"; exit 1; }
 mv "$zip.teil" "$zip"
 
@@ -86,7 +109,7 @@ log "Router-Import fertig nach $(( SECONDS - t_start )) s"
 S=$RADAR_DATA/snapshots/$stand
 # im Worker-Image und Compose-Netz: braucht weder Host-Node noch einen DB-Port auf dem Host
 dc run --rm -T -v "$S:$S:ro" -v "$RADAR_DATA/downloads:$RADAR_DATA/downloads:ro" worker \
-  node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import "$stand" "$S/gtfs.zip" --profil "$S/gtfs-profil.json" \
+  node --max-old-space-size=6144 node_modules/.bin/tsx apps/worker/src/cli.ts halte-import "$stand" "$S/gtfs.zip" --profil "$S/gtfs-profil.json" --quelle "$( [[ $suffix == delfi ]] && echo "DELFI e.V. (opendata-oepnv.de)" || echo "gtfs.de de_full")" \
   > "$log_dir/halte-$stand.log" 2>&1
 psql_db "INSERT INTO bahnsteig (snapshot, osm_id, ref, name, geom) SELECT '$stand', osm_id, ref, name, geom FROM bahnsteig WHERE snapshot = '$aktiv' ON CONFLICT DO NOTHING" >/dev/null
 log "Haltindex fertig nach $(( SECONDS - t_start )) s"
@@ -110,7 +133,8 @@ for d in "$RADAR_DATA"/snapshots/*/; do
   n="snapshots/$(basename "$d")"
   [[ " ${behalten[*]} " == *" $n "* ]] || { log "entferne $n"; rm -rf "$d"; }
 done
-for z in "$RADAR_DATA"/downloads/gtfs-de-full-*.zip; do
+for z in "$RADAR_DATA"/downloads/gtfs-de-full-*.zip "$RADAR_DATA"/downloads/delfi-gtfs-*.zip; do
+  [[ -e $z ]] || continue
   benutzt=0
   for b in "${behalten[@]}"; do [[ $(readlink -f "$RADAR_DATA/$b/gtfs.zip") == "$z" ]] && benutzt=1; done
   (( benutzt )) || { log "entferne $(basename "$z")"; rm -f "$z"; }

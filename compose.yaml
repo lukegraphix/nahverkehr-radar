@@ -57,6 +57,8 @@ services:
       QUELLCODE_URL: ${QUELLCODE_URL:-}
       # Optional: Spendenseite für die Serverkosten (https, z. B. Ko-fi); leer = kein Spendenhinweis
       SPENDEN_URL: ${SPENDEN_URL:-}
+      # Ko-fi-Mitgliedschaft (0066): Verification Token aus Ko-fi → Settings → API; leer = Webhook aus
+      KOFI_VERIFICATION_TOKEN: ${KOFI_VERIFICATION_TOKEN:-}
       # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

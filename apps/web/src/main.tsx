@@ -13,6 +13,7 @@ import { fundStufe } from "./kiez.ts";
 import { auraSetzen } from "./figur.ts";
 import { kiezBesuchStarten } from "./kiezBesuch.ts";
 import { kontoBindungStarten } from "./kontoBindung.ts";
+import { extrasStarten } from "./extras.ts";
 
 /** Jeden Startschritt einzeln absichern (0063): ein defekter lokaler Datensatz darf den Start nicht verhindern. */
 const sicher = (name: string, f: () => void) => { try { f(); } catch (e) { console.error(`Start: ${name} fehlgeschlagen`, e); } };
@@ -26,6 +27,7 @@ sicher("geo", geoUmhuellen);
 // Lichtschein um den Hut = Stufe der Funkenantenne
 sicher("aura", () => { auraSetzen(fundStufe(spielstand().gekauft)); spielAbonnieren(() => auraSetzen(fundStufe(spielstand().gekauft))); });
 sicher("kiezBesuch", kiezBesuchStarten);
+sicher("extras", extrasStarten);
 
 /** Letzte Sicherung (0050): ein Fehler beim Zeichnen zeigt eine verständliche Seite statt einer leeren Fläche. */
 class Fehlerfaenger extends Component<{ children: ReactNode }, { fehler: Error | null }> {

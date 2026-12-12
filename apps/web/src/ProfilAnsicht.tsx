@@ -20,6 +20,8 @@ import { LinienMarke } from "./RadarAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { KiezAnsicht } from "./KiezAnsicht.tsx";
 import { MehrListe } from "./MehrAnzeigen.tsx";
+import { useExtras } from "./extras.ts";
+import { KOFI_STUFE_NAME } from "./kofi-extras.ts";
 
 /** Lebendige Figur (gleiche Animationen wie auf der Karte). */
 export function LebendeFigur({ groesse = 1.8, zuhause }: { groesse?: number; zuhause?: () => readonly Sport[] }) {
@@ -88,7 +90,8 @@ function Inventar() {
   const [reiter, setReiter] = useState<AusstattungsArt>("hut");
   const [meldung, setMeldung] = useState<string | null>(null);
   const saisons = saisonsAm(new Date());
-  const besitzt = (h: Hut) => Boolean(sp.gekauft[h.id] || (h.meilenstein && sp.auszeichnungen[h.meilenstein]));
+  const extras = useExtras();
+  const besitzt = (h: Hut) => Boolean(sp.gekauft[h.id] || (h.meilenstein && sp.auszeichnungen[h.meilenstein]) || extras.has(h.id));
   const test = testmodusAktiv();
   // Normale Nutzer sehen nur, was es gerade gibt (Saison) oder was sie besitzen; im Testmodus alles
   const sortiert = [...AUSSTATTUNG[reiter]].filter((h) => test || besitzt(h) || !h.saison || saisons.includes(h.saison)).sort((x, y) => Number(besitzt(y)) - Number(besitzt(x)));
@@ -116,6 +119,7 @@ function Inventar() {
                 <strong>{h.name}</strong>
                 <span className="klein" style={{ color: SELTENHEIT[h.seltenheit].farbe }}>{SELTENHEIT[h.seltenheit].name}{h.saison ? ` · ${SAISONS[h.saison].name}` : ""}</span>
                 {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ [feld]: auf ? null : h.id })}>{auf ? (reiter === "begleiter" ? "Nach Hause" : "Abnehmen") : (reiter === "hut" ? "Aufsetzen" : reiter === "umhang" ? "Anziehen" : "Mitnehmen")}</button>
+                  : h.kofi ? <span className="klein hut-ziel">💛 Ko-fi-Dankeschön<br />ab „{KOFI_STUFE_NAME[h.kofi]}“</span>
                   : m ? <span className="klein hut-ziel">🏅 {m.text}<br />{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
                   : saisonZu ? <span className="klein hut-ziel">{NUR_IN[h.saison!]}</span>
                   : <button className="knopf kl-kaufen" disabled={fehlt > 0} onClick={() => { const f = spielKaufen(h.id, h.preis!); setMeldung(f); if (!f) aussehenSetzen({ [feld]: h.id }); }}>{fehlt > 0 ? `noch ${fehlt} ✦` : `${h.preis} ✦`}</button>}
@@ -274,7 +278,8 @@ function Editor({ onFertig }: { onFertig: () => void }) {
     ...(a.unten !== "kleid" ? [teil("unten", "Unten", STOFF, a.untenfarbe, "untenfarbe")] : []),
     ...(a.schal ? [teil("schal", "Schal", AKZENT, a.schalfarbe, "schalfarbe")] : []),
   ];
-  const eigeneFrisuren = (Object.keys(SPEZIAL_FRISUREN) as SpezialFrisur[]).filter((id) => sp.gekauft[id] || sp.andenken[id]);
+  const extras = useExtras();
+  const eigeneFrisuren = (Object.keys(SPEZIAL_FRISUREN) as SpezialFrisur[]).filter((id) => sp.gekauft[id] || sp.andenken[id] || extras.has(id));
   const aussehen = (
     <>
       <Chips label="Frisur" werte={FRISUREN} wert={a.frisur as (typeof FRISUREN)[number]} onWahl={(v) => s({ frisur: v })} />

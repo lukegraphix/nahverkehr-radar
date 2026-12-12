@@ -11,6 +11,7 @@ import argparse
 import json
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -43,6 +44,17 @@ def hole(base, pfad, **params):
     return daten, round(dauer * 1000)
 
 
+def naechster_montag():
+    """Nächster Montag 08:00 Europe/Berlin als UTC – liegt immer im geladenen Fahrplanfenster (ab heute, 31 Tage).
+    Vorher fest 2026-12-07: nach dem Ende dieses Tages schlug jede Prüfung mit HTTP 400 fehl."""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    berlin = ZoneInfo("Europe/Berlin")
+    jetzt = datetime.now(berlin)
+    tag = jetzt + timedelta(days=(7 - jetzt.weekday()) % 7 or 7)
+    return tag.replace(hour=8, minute=0, second=0, microsecond=0).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def iso_sek(s):
     from datetime import datetime
     return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
@@ -51,7 +63,7 @@ def iso_sek(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8091")
-    ap.add_argument("--zeit", default="2026-12-07T07:00:00Z", help="Abfragezeitpunkt UTC (Standard: Montag 08:00 MEZ)")
+    ap.add_argument("--zeit", default=naechster_montag(), help="Abfragezeitpunkt UTC (Standard: nächster Montag 08:00 Ortszeit)")
     ap.add_argument("--json")
     a = ap.parse_args()
     erg = {"zeit": a.zeit, "halte": {}, "abfahrten": {}, "routen": {}, "fehler": []}
@@ -69,7 +81,11 @@ def main():
     for key, (_, _, modus) in HALTE.items():
         if key not in ids:
             continue
-        d, ms = hole(a.base, "/api/v6/stoptimes", stopId=ids[key], time=a.zeit, n=40)
+        try:
+            d, ms = hole(a.base, "/api/v6/stoptimes", stopId=ids[key], time=a.zeit, n=40)
+        except urllib.error.HTTPError as e:
+            erg["fehler"].append(f"{key}: Abfahrten HTTP {e.code}")
+            continue
         st = d.get("stopTimes", [])
         modes = sorted({s["mode"] for s in st})
         linien = sorted({s.get("routeShortName", "") for s in st})[:12]
@@ -81,7 +97,11 @@ def main():
     for von, nach, name, max_dauer in ROUTEN:
         if von not in ids or nach not in ids:
             continue
-        d, ms = hole(a.base, "/api/v6/plan", fromPlace=ids[von], toPlace=ids[nach], time=a.zeit)
+        try:
+            d, ms = hole(a.base, "/api/v6/plan", fromPlace=ids[von], toPlace=ids[nach], time=a.zeit)
+        except urllib.error.HTTPError as e:
+            erg["fehler"].append(f"{name}: Router antwortet HTTP {e.code}")
+            continue
         its = d.get("itineraries", [])
         if not its:
             erg["fehler"].append(f"{name}: keine Verbindung")
