@@ -15,6 +15,8 @@ cd "$repo"
 #   RADAR_COMPOSE="docker compose -f /data/coolify/applications/<id>/docker-compose.yaml -p <id>"
 # (Einstellungen für den Host: infra/betrieb/host.env.example, geladen aus RADAR_HOST_ENV)
 [[ -f ${RADAR_HOST_ENV:-$HOME/.config/nahverkehr-radar/host.env} ]] && . "${RADAR_HOST_ENV:-$HOME/.config/nahverkehr-radar/host.env}"
+# Für Kindprozesse (DELFI-Abruf) sichtbar machen, auch wenn host.env sie ohne „export“ setzt
+export OEPNVDE_EMAIL="${OEPNVDE_EMAIL:-}" OEPNVDE_PASS="${OEPNVDE_PASS:-}"
 dc() { ${RADAR_COMPOSE:-docker compose} "$@"; }
 RADAR_DATA=${RADAR_DATA:-$HOME/radar-data}
 QUELLE=${GTFS_QUELLE:-https://download.gtfs.de/germany/free/latest.zip}
