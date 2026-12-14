@@ -16,6 +16,22 @@ export function zeitwert(geplant: string, erwartet: string | undefined, echtzeit
   return { geplant, erwartet: null, typ: "soll", quelle: "fahrplan", beobachtetUm: null, gueltigBis: null };
 }
 
+/**
+ * Kennung der Station hinter einer Halt-ID: Steig (`::01`), Ersatzhalt (`_G`) und Klammer (`~H`) fallen weg.
+ * Der Router liefert für einen Halt auch die Abfahrten benachbarter, verknüpfter Stationen (z. B. Leipzig Hbf,
+ * Leipzig Hbf tief und Hauptbahnhof Tram/Bus gemeinsam); die Bahnhofstafel zeigt nur die eigene Station.
+ */
+export function stationsKern(id: string): string {
+  return id.replace(/~H$/, "").replace(/_G$/, "").replace(/::.*$/, "");
+}
+
+/** Nur Ereignisse der angefragten Station; bleibt dabei nichts übrig, alle (Halt ohne DHID-Struktur). */
+export function nurEigeneStation<T extends { halt: { id: string } }>(haltId: string, ereignisse: T[]): T[] {
+  const kern = stationsKern(haltId);
+  const eigene = ereignisse.filter((e) => stationsKern(e.halt.id) === kern);
+  return eigene.length ? eigene : ereignisse;
+}
+
 export function ereignisAus(st: MotisStopTime, art: "abfahrt" | "ankunft", steig: SteigLookup, jetzt: Date): Ereignis | null {
   const p = st.place;
   const geplant = art === "abfahrt" ? p.scheduledDeparture : p.scheduledArrival;

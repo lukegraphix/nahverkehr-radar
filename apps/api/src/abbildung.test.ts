@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
+import { ereignisAus, fahrtAus, jeRichtungBegrenzen, nurEigeneStation, stationsKern, zusammenfuehren } from "./abbildung.ts";
 import { FAHRT, stopTime } from "./testdaten.ts";
 
 const jetzt = new Date("2026-12-07T06:55:00Z");
@@ -76,5 +76,19 @@ describe("jeRichtungBegrenzen", () => {
     const selten = ereignisAus(stopTime({ zeit: "2026-12-07T07:25:00Z", linie: "RE10" }), "abfahrt", steig, jetzt)!;
     const erg = jeRichtungBegrenzen(zusammenfuehren([...takt, selten]), 3);
     expect(erg.map((e) => `${e.linie} ${e.zeit.geplant.slice(11, 16)}`)).toEqual(["M2 07:00", "M2 07:05", "M2 07:10", "RE10 07:25"]);
+  });
+});
+
+describe("nurEigeneStation", () => {
+  const e = (id: string) => ({ halt: { id } });
+  const alle = ["de_de:14713:13000~H", "de_de:14713:8010205", "de_de:14713:8098205", "de_de:14713:10811~H", "de_de:14713:10811_G", "de_de:14713:8010205_G"].map(e);
+  it("Bahnhofstafel zeigt nur die eigene Station samt Steigen und Ersatzhalt", () => {
+    expect(nurEigeneStation("de_de:14713:13000~H", alle).map((x) => x.halt.id)).toEqual(["de_de:14713:13000~H"]);
+    expect(nurEigeneStation("de_de:14713:8010205", alle).map((x) => x.halt.id)).toEqual(["de_de:14713:8010205", "de_de:14713:8010205_G"]);
+    expect(nurEigeneStation("de_de:14713:8098205", alle).map((x) => x.halt.id)).toEqual(["de_de:14713:8098205"]);
+    expect(stationsKern("de_de:14713:10811::05_G")).toBe("de_de:14713:10811");
+  });
+  it("ohne Treffer bleibt die Liste vollständig", () => {
+    expect(nurEigeneStation("de_000001045001", alle)).toHaveLength(alle.length);
   });
 });

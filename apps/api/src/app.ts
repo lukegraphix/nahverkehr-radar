@@ -6,7 +6,7 @@ import {
   type BoardAntwort, type Ereignis, type FahrtDetail, type FahrzeugeAntwort, type Fehlerantwort, type NearbyAntwort,
   type OffiziellerHinweis, type OrteAntwort, type Quellenstatus, type Reise, type ReiseAntwort, type StatusAntwort, type Verkehrsmittel,
 } from "@radar/contracts";
-import { ereignisAus, fahrtAus, jeRichtungBegrenzen, zusammenfuehren } from "./abbildung.ts";
+import { ereignisAus, fahrtAus, jeRichtungBegrenzen, nurEigeneStation, zusammenfuehren } from "./abbildung.ts";
 import { dekodieren, meter } from "./geometrie.ts";
 import { steigHinweis } from "./steigseite.ts";
 import { fahrzeugeMitHalt } from "./fahrzeughalt.ts";
@@ -358,6 +358,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     const bahnhof = halt.verkehrsmittel.some((v) => v === "fernzug" || v === "regionalzug" || v === "s_bahn");
     const rueck = bahnhof && !q.zeit ? RUECKBLICK_BAHNHOF_MS : 0;
     let { ereignisse, routerOk } = await ereignisseFuer(stand, [halt.id], new Date(von.getTime() - rueck), q.minuten + rueck / 60_000);
+    ereignisse = nurEigeneStation(halt.id, ereignisse);
     let stationsHinweise: OffiziellerHinweis[] = [];
     if (bahnhof && d.dbf.konfiguriert && !q.zeit) {
       const r = await d.dbf.abfahrten(dbfStationsName(halt.name));
