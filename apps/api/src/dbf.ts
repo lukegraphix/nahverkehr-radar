@@ -212,6 +212,8 @@ export class DbfClient {
   private gesperrtBis = 0;
   private letzterFehler: { um: number; text: string } | null = null;
   private letzterErfolg = 0;
+  /** Fehlschläge in Folge (verschiedene Stationen); ein einzelner Fehlschlag betrifft meist nur eine Station. */
+  private folgeFehler = 0;
 
   constructor(
     private readonly basis: string | null,
@@ -254,7 +256,7 @@ export class DbfClient {
       // Antwortet DBF, kennt aber den Namen nicht eindeutig (HTTP 300 „Ambiguous station name“) oder gar nicht, ist das
       // ein Problem dieser einen Station, kein Ausfall: Planzeiten für sie, Status bleibt „ok“.
       if (r.status === 300 || (body?.error && /ambiguous|unknown station|no station|not found/i.test(body.error))) {
-        this.letzterErfolg = Date.now();
+        this.letzterErfolg = Date.now(); this.folgeFehler = 0;
         eintrag = { abgerufenUm: Date.now(), abfahrten: null, fehler: "Station bei DBF nicht eindeutig" };
         this.cache.set(station, eintrag);
         return eintrag;
@@ -263,10 +265,10 @@ export class DbfClient {
         throw new Error(body?.error ? "DBF meldet Fehler" : `DBF HTTP ${r.status}`);
       }
       eintrag = { abgerufenUm: Date.now(), abfahrten: body.departures, fehler: null };
-      this.letzterErfolg = eintrag.abgerufenUm;
+      this.letzterErfolg = eintrag.abgerufenUm; this.folgeFehler = 0;
     } catch (e) {
       const text = (e as Error).name === "TimeoutError" ? "DBF antwortet nicht" : (e as Error).message;
-      this.letzterFehler = { um: Date.now(), text };
+      this.letzterFehler = { um: Date.now(), text }; this.folgeFehler++;
       // Letzten guten Stand behalten (mit Alter), sonst Fehler cachen, damit keine Wiederholungsschleife entsteht.
       const alt = this.cache.get(station);
       eintrag = alt?.abfahrten ? { ...alt, fehler: text } : { abgerufenUm: Date.now(), abfahrten: null, fehler: text };
@@ -281,7 +283,9 @@ export class DbfClient {
   status(jetzt = new Date()): Quellenstatus {
     const basis = { id: "dbf" as const, datenstand: null, gueltigBis: null, geprueftUm: jetzt.toISOString() };
     if (!this.basis) return { ...basis, zustand: "nicht_konfiguriert", hinweis: "Bahnhofstafel (DBF) ist nicht eingerichtet" };
-    const fehlerAktuell = this.letzterFehler && this.letzterFehler.um > this.letzterErfolg && jetzt.getTime() - this.letzterFehler.um < 5 * 60_000;
+    // Ausfall erst ab zwei Fehlschlägen in Folge: Einzelne Stationen (z. B. Bushalt mit Bahnhofsnamen) liefern dauerhaft
+    // Fehler, ohne dass die Bahnhofstafel insgesamt ausgefallen ist.
+    const fehlerAktuell = this.letzterFehler && this.folgeFehler >= 2 && this.letzterFehler.um > this.letzterErfolg && jetzt.getTime() - this.letzterFehler.um < 5 * 60_000;
     if (fehlerAktuell) return { ...basis, zustand: "ausgefallen", hinweis: `Bahnhofstafel nicht erreichbar (${this.letzterFehler!.text}); Planzeiten werden angezeigt` };
     if (jetzt.getTime() < this.gesperrtBis) return { ...basis, zustand: "eingeschraenkt", hinweis: "Bahnhofstafel drosselt Anfragen" };
     return { ...basis, zustand: "ok", hinweis: null };

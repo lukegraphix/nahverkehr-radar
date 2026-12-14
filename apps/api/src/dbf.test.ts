@@ -174,6 +174,8 @@ describe("DbfClient", () => {
     expect((await c.abfahrten("B")).abfahrten).toBeNull();
     await c.abfahrten("B");
     expect(f).toHaveBeenCalledTimes(1);
+    expect(c.status().zustand).toBe("ok"); // ein Fehlschlag kann an der Station liegen
+    await c.abfahrten("B2");
     expect(c.status().zustand).toBe("ausgefallen");
   });
 
