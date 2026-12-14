@@ -177,6 +177,16 @@ describe("DbfClient", () => {
     expect(c.status().zustand).toBe("ausgefallen");
   });
 
+  it("mehrdeutiger Stationsname ist kein Ausfall", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ api_version: "2.04", error: "Ambiguous station name" }), { status: 300, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", f);
+    const c = new DbfClient("https://dbf.example.invalid");
+    expect((await c.abfahrten("Mehrdeutig")).abfahrten).toBeNull();
+    await c.abfahrten("Mehrdeutig");
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(c.status().zustand).toBe("ok");
+  });
+
   it("Budget je Minute und Retry-After", async () => {
     const f = vi.fn(async () => new Response("", { status: 429, headers: { "retry-after": "300" } }));
     vi.stubGlobal("fetch", f);

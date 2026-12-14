@@ -251,6 +251,14 @@ export class DbfClient {
       }
       const typ = r.headers.get("content-type") ?? "";
       const body = typ.includes("json") ? ((await r.json()) as { departures?: DbfAbfahrt[]; error?: string }) : null;
+      // Antwortet DBF, kennt aber den Namen nicht eindeutig (HTTP 300 „Ambiguous station name“) oder gar nicht, ist das
+      // ein Problem dieser einen Station, kein Ausfall: Planzeiten für sie, Status bleibt „ok“.
+      if (r.status === 300 || (body?.error && /ambiguous|unknown station|no station|not found/i.test(body.error))) {
+        this.letzterErfolg = Date.now();
+        eintrag = { abgerufenUm: Date.now(), abfahrten: null, fehler: "Station bei DBF nicht eindeutig" };
+        this.cache.set(station, eintrag);
+        return eintrag;
+      }
       if (!r.ok || !body || body.error || !Array.isArray(body.departures)) {
         throw new Error(body?.error ? "DBF meldet Fehler" : `DBF HTTP ${r.status}`);
       }
