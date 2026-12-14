@@ -4,6 +4,24 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.1.1] – 2026-12-14
+
+### Neu
+- **Einstellung „Tipp auf ein Fahrzeug“** (Einstellungen → Karte): kein Zoom, Fahrzeug folgen oder ganze Linie (Standard, wie bisher). Aus Listen geöffnete Fahrten zeigen weiterhin die ganze Linie.
+- **Bahnhofsansicht folgt der Karte:** Ist sie offen, wechselt sie beim Tipp auf einen anderen Halt oder Bahnhof auf der Karte direkt zu dessen Tafel.
+
+### Behoben
+- **Bahnhofsansicht:** zeigt nur noch Abfahrten der gewählten Station. Liegen mehrere Stationen dicht beieinander (z. B. Fernbahnhof, S-Bahn-Tiefbahnhof und Tram-Haltestelle), lieferte der Router für jede dieselbe gemischte Liste; Trams standen dann auch auf der Tafel des Bahnhofs.
+- **Bahnhofstafel-Status:** Ein mehrdeutiger oder unbekannter Stationsname bei der db-infoscreen-Instanz gilt nur für diese Station (Planzeiten). Als ausgefallen gilt die Bahnhofstafel erst nach zwei Fehlschlägen in Folge; vorher reichte ein einzelner, und die Meldung erschien oft kurz nach dem Start.
+- **Karte:** Tipp auf einen Halt, der Standort-Knopf und ein Tipp auf die Karte schwenken zur neuen Stelle und behalten den Zoom (zwischen 15 und 17,5), statt auf den ganzen Umkreis herauszuzoomen. Namen und Symbole bleiben lesbar, benachbarte Halte sind schnell erreichbar.
+
+### Geändert
+- `scripts/repo-pruefen.sh` läuft auch ohne lokal installiertes Node (Linktest dann im Container); der Linktest lässt versteckte Ordner außer `.github` aus.
+
+### Aktualisierung
+- Sicherung anlegen, neuen Stand holen, `docker compose up -d --build` (docs/betrieb.md).
+- Datenbankmigrationen: keine. Umgebungsvariablen: keine Änderung.
+
 ## [0.1.0] – erste öffentliche Version
 
 ### Funktionen
