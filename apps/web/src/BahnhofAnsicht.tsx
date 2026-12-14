@@ -62,7 +62,9 @@ function verspaetung(e: Ereignis): number | null {
 
 export function BahnhofAnsicht({ haltId, onZu, onFahrt }: { haltId: string; onZu: () => void; onFahrt: (fahrtId: string, haltId: string) => void }) {
   const [groesse, setGroesse] = useState<Groesse>("normal");
-  const [t, setT] = useState<BoardAntwort | null>(null);
+  // Tafel samt Halt-ID: wechselt der Halt (Tipp auf der Karte), zeigt das Fenster bis zur neuen Antwort „Lädt …“ statt der alten Tafel
+  const [geladen, setGeladen] = useState<{ haltId: string; t: BoardAntwort } | null>(null);
+  const t = geladen?.haltId === haltId ? geladen.t : null;
   const [fehler, setFehler] = useState<string | null>(null);
   const [jetzt, setJetzt] = useState(Date.now());
   useEffect(() => {
@@ -71,7 +73,7 @@ export function BahnhofAnsicht({ haltId, onZu, onFahrt }: { haltId: string; onZu
     const laden = () => {
       if (document.visibilityState === "hidden") return;
       ac.abort(); ac = new AbortController();
-      board(haltId, ac.signal).then((d) => { setT(d); setFehler(null); setJetzt(Date.now()); })
+      board(haltId, ac.signal).then((d) => { setGeladen({ haltId, t: d }); setFehler(null); setJetzt(Date.now()); })
         .catch((e) => { if ((e as Error).name !== "AbortError") setFehler((e as Error).message); });
     };
     laden();

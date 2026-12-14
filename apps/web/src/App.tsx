@@ -457,7 +457,7 @@ export function App() {
           if (!inDeutschland(lat, lon)) { setGpsHinweis("Das Radar funktioniert nur innerhalb Deutschlands – tippe auf einen Ort in Deutschland."); if (panel === "zu") setPanel("auf"); return; }
           setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null);
         }}
-        onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); oeffnen(); }}
+        onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); setBahnhof((b) => (b ? id : b)); oeffnen(); }}
         onFahrt={(id) => { setFahrtEinstieg(null); setFahrtId(id); oeffnen(); }}
       />
 
