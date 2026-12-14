@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 
 export type Thema = "system" | "hell" | "dunkel";
+/** Kamera nach Tipp auf ein Fahrzeug: stehen bleiben, dem Fahrzeug folgen oder die ganze Linie zeigen. */
+export type FahrzeugKamera = "kein_zoom" | "folgen" | "linie";
 export interface Einstellungen {
   thema: Thema;
   fahrzeuge: boolean;
@@ -14,8 +16,9 @@ export interface Einstellungen {
   fahrtenSync: boolean;
   /** Spielstand (Funken, Stempel, Kiez) und Figur mit dem Konto sichern (Opt-in). */
   spielSync: boolean;
+  fahrzeugKamera: FahrzeugKamera;
 }
-const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false, spielSync: false };
+const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false, spielSync: false, fahrzeugKamera: "linie" };
 const KEY = "radar.einstellungen";
 const hoerer = new Set<() => void>();
 

@@ -9,7 +9,7 @@ import { fahrzeuge as ladeFahrzeuge } from "./api.ts";
 import { abschnitteFortschreiben, vorbereiten, type VorbereiteterAbschnitt } from "./fahrzeuge.ts";
 import { FahrzeugEbene } from "./fahrzeugEbene.ts";
 import { kartenstil } from "./kartenstil.ts";
-import { istDunkel } from "./einstellungen.ts";
+import { einstellungen, istDunkel } from "./einstellungen.ts";
 import type { Fokus } from "./kartenfokus.ts";
 import { ueberwegSvg } from "./fahrzeugbilder.ts";
 import { bereinigen, figurErzeugen, type FigurSteuerung, type Zustand } from "./figur.ts";
@@ -176,6 +176,8 @@ export function Karte(p: Props) {
   const fz = useRef<VorbereiteterAbschnitt[]>([]);
   const rueck = useRef(p);
   const folgen = useRef(false);
+  /** Fahrt, die per Tipp auf ein Fahrzeug geöffnet wurde (Kamera nach Einstellung). */
+  const fahrzeugTipp = useRef<string | null>(null);
   const ebene = useRef<FahrzeugEbene | null>(null);
   const haltOben = useRef<HaltOberEbene | null>(null);
   rueck.current = p;
@@ -344,7 +346,7 @@ export function Karte(p: Props) {
           .some((f) => f.geometry.type === "Point" && (() => { const q = m.project(f.geometry.coordinates as [number, number]); return Math.hypot(q.x - e.point.x, q.y - e.point.y) <= 14; })());
         if (nahHalt) return;
         const fahrt = ebene.current?.trifft(e.point.x, e.point.y);
-        if (fahrt) { rueck.current.onFahrt(fahrt); return; }
+        if (fahrt) { fahrzeugTipp.current = fahrt; rueck.current.onFahrt(fahrt); return; }
         rueck.current.onPunkt(e.lngLat.lat, e.lngLat.lng);
       });
       for (const l of ["halte"]) {
@@ -362,31 +364,38 @@ export function Karte(p: Props) {
     return () => { haltOben.current?.entfernen(); haltOben.current = null; ebene.current?.entfernen(); ebene.current = null; m.remove(); karte.current = null; bereit.current = false; };
   }, []);
 
-  // Suchpunkt und Radius
+  // Suchpunkt und Radius. Erster Punkt oder neuer Radius: Umkreis einpassen. Neuer Punkt (Tipp auf die Karte, GPS):
+  // nur dorthin schwenken und den Zoom behalten (begrenzt wie beim Halt), damit man nicht jedes Mal herausspringt.
+  const letzterRadius = useRef<number | null>(null);
   useEffect(() => {
     const m = karte.current;
     if (!m) return;
     wennBereit(() => {
       const { punkt, radiusM } = rueck.current;
       (m.getSource("radius") as GeoJSONSource).setData(punkt && radiusM ? { type: "FeatureCollection", features: [kreis(punkt.lat, punkt.lon, radiusM)] } : LEER);
+      const neuerRadius = letzterRadius.current !== (radiusM ?? null);
+      letzterRadius.current = radiusM ?? null;
       if (punkt && radiusM && !rueck.current.reise && !rueck.current.fahrt) {
-        const d = radiusM / 111_000;
-        einpassen(m, [[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
+        if (neuerRadius) {
+          const d = radiusM / 111_000;
+          einpassen(m, [[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
+        } else {
+          m.easeTo({ center: [punkt.lon, punkt.lat], zoom: haltZoom(m.getZoom()), padding: kartenRand(), duration: 500 });
+        }
       }
     });
   }, [p.punkt?.lat, p.punkt?.lon, p.radiusM]);
 
-  // „Standort“ getippt: immer auf den Punkt mit Umkreis zoomen (auch wenn vorher Fahrt/Reise gezeigt wurde)
+  // „Standort“ getippt: auf die eigene Position schwenken, Zoom behalten (begrenzt wie beim Halt), auch nach Fahrt/Reise
   useEffect(() => {
     const m = karte.current;
     if (!m || !p.zentrieren) return;
     wennBereit(() => {
-      const { punkt, radiusM } = rueck.current;
+      const { punkt } = rueck.current;
       if (!punkt) return;
-      const d = (radiusM ?? 1000) / 111_000;
       folgen.current = false;
       fahrzeugFolgenStop();
-      einpassen(m, [[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), duration: 700 });
+      m.easeTo({ center: [punkt.lon, punkt.lat], zoom: haltZoom(m.getZoom()), bearing: 0, padding: kartenRand(), duration: 700 });
     });
   }, [p.zentrieren]);
 
@@ -632,6 +641,12 @@ export function Karte(p: Props) {
       (m.getSource("fahrthalte") as GeoJSONSource).setData({
         type: "FeatureCollection", features: f.halte.map((h) => ({ type: "Feature", properties: { farbe }, geometry: { type: "Point", coordinates: h.halt.mitte ? [h.halt.mitte.lon, h.halt.mitte.lat] : [h.halt.lon, h.halt.lat] } })),
       });
+      // Tipp auf ein Fahrzeug: Kamera nach Einstellung; aus Listen geöffnete Fahrten zeigen immer die ganze Linie
+      const vomFahrzeug = fahrzeugTipp.current === f.fahrtId;
+      fahrzeugTipp.current = null;
+      const modus = vomFahrzeug ? einstellungen().fahrzeugKamera : "linie";
+      if (modus === "kein_zoom") return;
+      if (modus === "folgen") { folgen.current = false; fahrzeugFolgenStart(f); return; }
       const b = new LngLatBounds();
       linie.forEach((pt) => b.extend(pt));
       if (!b.isEmpty()) einpassen(m, b, { padding: kartenRand(), duration: 500, maxZoom: 15 });

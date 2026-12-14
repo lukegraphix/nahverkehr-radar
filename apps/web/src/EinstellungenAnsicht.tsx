@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { VM_NAME } from "./format.ts";
 import { fahrten, loeschen } from "./fahrten.ts";
-import { setzen, useEinstellungen, type Thema } from "./einstellungen.ts";
+import { setzen, useEinstellungen, type FahrzeugKamera, type Thema } from "./einstellungen.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { kartenbildSvg, UiSymbol } from "./symbole.tsx";
 import { Logo } from "./Logo.tsx";
@@ -55,6 +55,13 @@ export function EinstellungenAnsicht({ konto, onAnleitung, onInstallieren }: { k
       <Gruppe titel="Karte">
         <Zeile titel="Fahrzeuge anzeigen" info="Position nach Fahrplan, keine Live-Ortung">
           <Schalter label="Fahrzeuge anzeigen" an={e.fahrzeuge} onChange={(b) => setzen({ fahrzeuge: b })} />
+        </Zeile>
+        <Zeile titel="Tipp auf ein Fahrzeug" info="Was die Kamera danach macht">
+          <select aria-label="Tipp auf ein Fahrzeug" value={e.fahrzeugKamera} onChange={(x) => setzen({ fahrzeugKamera: x.target.value as FahrzeugKamera })}>
+            <option value="kein_zoom">Kein Zoom</option>
+            <option value="folgen">Fahrzeug folgen</option>
+            <option value="linie">Ganze Linie</option>
+          </select>
         </Zeile>
       </Gruppe>
 
