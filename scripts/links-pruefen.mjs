@@ -7,8 +7,10 @@ const wurzel = new URL("..", import.meta.url).pathname;
 const md = [];
 (function suchen(ordner) {
   for (const n of readdirSync(ordner)) {
-    if (n === "node_modules" || n === ".git" || n === "dist") continue;
+    // Versteckte Ordner (lokale Werkzeug- und Betreiberdateien) außer .github nicht prüfen; tote Verknüpfungen überspringen.
+    if (n === "node_modules" || n === ".git" || n === "dist" || (n.startsWith(".") && n !== ".github")) continue;
     const p = join(ordner, n);
+    if (!existsSync(p)) continue;
     if (statSync(p).isDirectory()) suchen(p); else if (n.endsWith(".md")) md.push(p);
   }
 })(wurzel);
