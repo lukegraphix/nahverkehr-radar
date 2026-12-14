@@ -109,6 +109,12 @@ function einpassen(m: MlMap, b: Parameters<MlMap["fitBounds"]>[0], o: Parameters
   m.fitBounds(b, { bearing: 0, ...o }); // Standard ist die eingenordete Ansicht
 }
 
+/** Zoom nach Tipp auf einen Halt: aktueller Zoom, begrenzt auf [15, 17.5] (ab 15 Haltnamen, Symbole gut erkennbar). */
+export const HALT_ZOOM_MIN = 15, HALT_ZOOM_MAX = 17.5;
+export function haltZoom(aktuell: number): number {
+  return Math.min(Math.max(aktuell, HALT_ZOOM_MIN), HALT_ZOOM_MAX);
+}
+
 function kreis(lat: number, lon: number, r: number): Feature {
   const pts: [number, number][] = [];
   for (let i = 0; i <= 64; i++) {
@@ -763,7 +769,8 @@ export function Karte(p: Props) {
   useEffect(() => { if (fzFolgen.current && fzFolgen.current.id !== p.fahrt?.fahrtId) fahrzeugFolgenStop(); }, [p.fahrt?.fahrtId]);
   useEffect(() => () => fahrzeugFolgenStop(), []);
 
-  // Tipp auf einen Halt – wie bei GPS auf den Halt mit Umkreis zoomen
+  // Tipp auf einen Halt: auf den Halt zentrieren, ohne weit herauszuzoomen. Der aktuelle Zoom bleibt, liegt aber zwischen
+  // HALT_ZOOM_MIN (Namen und Symbole lesbar) und HALT_ZOOM_MAX – so wechselt man bequem zwischen benachbarten Halten.
   const letzterHalt = useRef<string | null>(null);
   useEffect(() => {
     const m = karte.current, id = p.gewaehlterHalt;
@@ -773,8 +780,7 @@ export function Karte(p: Props) {
     if (!h) return;
     wennBereit(() => {
       folgen.current = false; fahrzeugFolgenStop();
-      const d = (rueck.current.radiusM ?? 1000) / 111_000;
-      einpassen(m, [[h.lon - d * 1.6, h.lat - d], [h.lon + d * 1.6, h.lat + d]], { padding: kartenRand(), duration: 700 });
+      m.easeTo({ center: [h.lon, h.lat], zoom: haltZoom(m.getZoom()), bearing: 0, padding: kartenRand(), duration: 600 });
     });
   }, [p.gewaehlterHalt]);
 
