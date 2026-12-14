@@ -1,0 +1,49 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet.
+labels: ["fehler"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Meldung! Bitte keine persönlichen Daten (genaue Wohnadresse, E-Mail, Zugangsdaten) eintragen.
+        Sicherheitslücken bitte **nicht** hier, sondern wie in [SECURITY.md](../blob/main/SECURITY.md) beschrieben melden.
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert?
+      description: Kurz beschreiben, was du beobachtet hast und was du stattdessen erwartet hättest.
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. „In der Nähe“ öffnen
+        2. Haltestelle … antippen
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht in der App unter Einstellungen → Über / Selbst hosten (z. B. „0.1.0 · abc1234“).
+  - type: dropdown
+    id: instanz
+    attributes:
+      label: Wo tritt der Fehler auf?
+      options:
+        - Öffentliche Demo
+        - Eigene Instanz (selbst gehostet)
+        - Lokale Entwicklungsumgebung
+  - type: input
+    id: geraet
+    attributes:
+      label: Gerät und Browser
+      placeholder: z. B. iPhone 15, iOS 19, als App installiert
+  - type: textarea
+    id: zusatz
+    attributes:
+      label: Screenshots oder Protokollausgaben
+      description: Optional. Bitte vorher Namen, Adressen und Schlüssel unkenntlich machen.

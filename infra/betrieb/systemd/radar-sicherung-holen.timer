@@ -1,0 +1,10 @@
+[Unit]
+Description=Nahverkehr-Radar: Sicherungen täglich nach der Sicherung auf dem Server holen
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 Europe/Berlin
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

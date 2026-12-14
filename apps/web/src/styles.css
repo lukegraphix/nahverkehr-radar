@@ -1,0 +1,1644 @@
+:root {
+  --hg: #ffffff; --hg2: #f1f5f9; --text: #0f172a; --leise: #64748b; --linie: #e2e8f0; --akzent: #2563eb; --akzent-tief: #1e3a8a;
+  --warn: #dc2626; --warn-hg: #fee2e2; --info-hg: #e0f2fe; --gelb-hg: #fef3c7; --ok: #15803d; --ok-hg: #dcfce7;
+  --schatten: 0 6px 24px rgb(15 23 42 / 0.16); --rund: 18px; --nav-h: 66px;
+  color-scheme: light;
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+/* Farbschema: Einstellung (data-thema) vor System */
+:root[data-thema="hell"] { color-scheme: light; }
+:root[data-thema="dunkel"] { --hg: #111827; --hg2: #1f2937; --text: #f1f5f9; --leise: #94a3b8; --linie: #334155; --akzent: #60a5fa; --akzent-tief: #93c5fd;
+    --warn: #f87171; --warn-hg: #3f1d1d; --info-hg: #0c2a3f; --gelb-hg: #3a2e0b; --ok: #4ade80; --ok-hg: #14301f; --schatten: 0 6px 24px rgb(0 0 0 / 0.5); color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-thema="hell"]) { --hg: #111827; --hg2: #1f2937; --text: #f1f5f9; --leise: #94a3b8; --linie: #334155; --akzent: #60a5fa; --akzent-tief: #93c5fd;
+    --warn: #f87171; --warn-hg: #3f1d1d; --info-hg: #0c2a3f; --gelb-hg: #3a2e0b; --ok: #4ade80; --ok-hg: #14301f; --schatten: 0 6px 24px rgb(0 0 0 / 0.5); color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: var(--hg); color: var(--text); overscroll-behavior: none; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.klein { font-size: 0.82rem; color: var(--leise); }
+.vm-symbol, .ui-symbol { flex: none; display: inline-block; vertical-align: middle; }
+
+.app { position: fixed; inset: 0; overflow: hidden; }
+.karte { position: absolute; inset: 0; }
+
+/* ---------- Navigation ---------- */
+.navigation { position: absolute; z-index: 5; display: flex; background: var(--hg); box-shadow: var(--schatten); }
+.nav-tab { display: flex; align-items: center; gap: 0.6rem; border: 0; background: none; color: var(--leise); font-weight: 600; border-radius: 14px; }
+.nav-tab.aktiv, .nav-tab[aria-current="page"] { color: var(--akzent); background: color-mix(in srgb, var(--akzent) 12%, transparent); }
+.fz-schalter { color: var(--leise); }
+.fz-schalter.aktiv-an { color: #9333ea; }
+.marke { display: flex; align-items: center; gap: 0.6rem; font-weight: 800; font-size: 1.02rem; padding: 0.3rem 0.2rem 0.8rem; white-space: nowrap; }
+.marke-logo { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #2563eb, #9333ea); }
+
+/* Handy: Tab-Leiste unten */
+.schmal .navigation { left: 0; right: 0; bottom: 0; height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding: 6px 8px env(safe-area-inset-bottom);
+  justify-content: space-around; border-radius: 20px 20px 0 0; }
+.schmal .nav-tab { flex-direction: column; gap: 2px; font-size: 0.72rem; padding: 6px 12px; min-width: 64px; justify-content: center; }
+
+/* Tablet/PC: Leiste links, ein- und ausklappbar */
+.breit .navigation { top: 0; bottom: 0; left: 0; flex-direction: column; gap: 4px; padding: calc(10px + env(safe-area-inset-top)) 10px 10px; width: 76px; transition: width 0.2s ease; }
+.breit.nav-offen .navigation { width: 228px; }
+.breit .nav-tab { padding: 10px 14px; min-height: 48px; width: 100%; }
+.breit.nav-zu .nav-text { display: none; }
+
+.nav-schalter { border: 0; background: var(--hg2); border-radius: 12px; height: 40px; margin-bottom: 6px; color: var(--leise); }
+
+/* ---------- Kopfbereich: Suche, Status-Chips, Live-Leiste ---------- */
+.oben { position: absolute; z-index: 6; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 66px; display: grid; gap: 8px; pointer-events: none; }
+.oben > * { pointer-events: auto; }
+.suchzeile { display: flex; gap: 8px; align-items: center; }
+.suche-logo { display: grid; place-items: center; filter: drop-shadow(0 3px 8px rgb(15 23 42 / 0.3)); }
+.logo { flex: none; border-radius: 24%; }
+.suchfeld { flex: 1; display: flex; align-items: center; gap: 0.6rem; border: 0; border-radius: 16px; padding: 0.75rem 1rem; min-height: 48px;
+  background: var(--hg); box-shadow: var(--schatten); color: var(--leise); font-size: 1rem; font-weight: 600; text-align: left; }
+.chips-oben { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips-oben::-webkit-scrollbar { display: none; }
+.status-chip { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; border: 0; border-radius: 999px; padding: 0.35rem 0.75rem; min-height: 34px;
+  background: var(--hg); color: var(--leise); font-size: 0.82rem; font-weight: 700; box-shadow: 0 2px 10px rgb(15 23 42 / 0.16); }
+.status-chip.aktiv { color: var(--akzent); }
+.status-chip.lila { color: #9333ea; }
+.status-chip.gruen-voll { background: #16a34a; color: #fff; }
+.chip-punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--leise); }
+.status-chip.gruen .chip-punkt { background: #16a34a; } .status-chip.rot { color: var(--warn); } .status-chip.rot .chip-punkt { background: var(--warn); }
+.status-chip.neutral .chip-punkt { background: #f59e0b; }
+.live-leiste { display: grid; grid-template-columns: auto 1fr auto; gap: 0.7rem; align-items: center; border: 0; border-radius: 18px; padding: 0.65rem 0.85rem;
+  background: #0f172a; color: #fff; box-shadow: 0 8px 26px rgb(15 23 42 / 0.35); text-align: left; }
+/* Live-Punkt: Ring als eigenes Element über transform/opacity statt animiertem box-shadow (der jedes Bild neu malt).
+   Gleiches Bild: Ring wächst von 10 auf 28 px (Spread 9 px), Deckkraft 0,6 → 0 bis 70 %, dann aus; 1,8 s, gleiche Kurve. */
+.live-punkt { position: relative; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; isolation: isolate; }
+.live-punkt::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: rgb(34 197 94 / 0.6); animation: puls 1.8s infinite; }
+@keyframes puls { 0% { transform: scale(1); opacity: 1; } 70% { transform: scale(2.8); opacity: 0; } 100% { transform: scale(1); opacity: 0; } }
+.live-inhalt { display: grid; min-width: 0; }
+.live-titel { display: flex; align-items: center; gap: 0.4rem; font-weight: 800; }
+.live-text { font-size: 0.82rem; color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-zeit { display: grid; justify-items: center; line-height: 1; font-variant-numeric: tabular-nums; }
+.live-zeit strong { font-size: 1.5rem; } .live-zeit span { font-size: 0.7rem; color: #cbd5e1; }
+
+/* ---------- Panel: Kopf mit Knöpfen, drei feste Zustände ---------- */
+.panel { position: absolute; z-index: 4; background: var(--hg); box-shadow: var(--schatten); display: flex; flex-direction: column; }
+.panel-kopf { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--linie); }
+.panel-zu .panel-kopf { border-bottom: 0; }
+.panel-kopf-text { flex: 1; min-width: 0; display: grid; text-align: left; border: 0; background: none; padding: 4px 0; }
+.panel-titel { font-weight: 800; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-info { font-size: 0.8rem; color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-knopf { flex: none; width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--hg2); color: var(--text); display: grid; place-items: center; }
+.panel-knopf.haupt { background: var(--akzent); color: var(--hg); }
+.panel-inhalt { overflow-y: auto; overscroll-behavior: contain; padding: 0.6rem 1rem 1.2rem; flex: 1 1 auto; min-height: 0; }
+.panel-inhalt[hidden] { display: none; }
+
+/* Smartphone: Panel über der Tab-Leiste */
+.schmal .panel { left: 0; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; transition: max-height 0.22s ease; }
+.schmal.panel-zu .panel { height: auto; }
+/* Panel nur so hoch wie sein Inhalt – die bisherige Höhe ist die Obergrenze, darüber scrollt der Inhalt */
+.schmal.panel-auf .panel { height: auto; max-height: 56dvh; }
+.schmal.panel-gross .panel { height: auto; max-height: calc(100dvh - var(--nav-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 70px); }
+.schmal.panel-gross .oben .chips-oben, .schmal.panel-gross .oben .live-leiste { display: none; }
+
+/* Tablet/PC: Seitenpanel neben der Navigation */
+.breit .oben { left: 512px; right: 60px; max-width: 760px; }
+.breit.nav-offen .oben { left: 664px; }
+.breit.panel-zu .oben { left: calc(88px + 300px + 24px); }
+.breit.nav-offen.panel-zu .oben { left: calc(240px + 300px + 24px); }
+.breit .panel { top: 12px; bottom: auto; max-height: calc(100% - 24px); left: 88px; width: 410px; border-radius: var(--rund); transition: left 0.2s ease, width 0.2s ease; }
+.breit.nav-offen .panel { left: 240px; }
+.breit.panel-zu .panel { bottom: auto; width: 300px; }
+.breit.panel-gross .panel { width: 560px; }
+.breit.panel-gross .oben { left: 664px; }
+.breit.nav-offen.panel-gross .oben { left: 816px; }
+
+/* ---------- Bausteine ---------- */
+h2 { font-size: 1.05rem; margin: 0.6rem 0 0.4rem; }
+.aktionen { display: flex; gap: 0.5rem; }
+.primaer { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; padding: 0.75rem; border: 0; border-radius: 14px;
+  background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-weight: 700; box-shadow: 0 4px 12px rgb(37 99 235 / 0.35); }
+.primaer:disabled { opacity: 0.5; box-shadow: none; }
+.link { border: 0; background: none; color: var(--akzent); padding: 0 0.25rem; text-decoration: underline; }
+.erkl { margin: 0.4rem 0 0.6rem; }
+.hinweis { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; padding: 0.55rem 0.75rem; border-radius: 12px; margin: 0.4rem 0; font-size: 0.9rem; }
+.hinweis.info { background: var(--info-hg); }
+.hinweis.warnung { background: var(--gelb-hg); }
+.hinweis.fehler { background: var(--warn-hg); color: var(--warn); font-weight: 600; }
+.leer { color: var(--leise); padding: 1rem 0; }
+
+.filter { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; margin: 0.5rem 0; }
+.filter label { font-size: 0.85rem; color: var(--leise); display: flex; gap: 0.35rem; align-items: center; }
+select, input[type="datetime-local"], .ortfeld input { padding: 0.45rem 0.6rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { display: inline-flex; align-items: center; gap: 0.3rem; border: 1.5px solid var(--linie); border-radius: 999px; padding: 0.25rem 0.65rem 0.25rem 0.4rem;
+  background: var(--hg); font-size: 0.82rem; min-height: 36px; color: var(--leise); }
+.chip[aria-pressed="true"] { color: #fff; border-color: transparent; }
+.chip.vm-fernzug[aria-pressed="true"] { background: #e11d48; } .chip.vm-regionalzug[aria-pressed="true"] { background: #64748b; }
+.chip.vm-s_bahn[aria-pressed="true"] { background: #16a34a; } .chip.vm-u_bahn[aria-pressed="true"] { background: #2563eb; }
+.chip.vm-tram[aria-pressed="true"] { background: #ea580c; } .chip.vm-bus[aria-pressed="true"] { background: #9333ea; } .chip.vm-faehre[aria-pressed="true"] { background: #0891b2; }
+.chip.vm-fernzug { color: #e11d48; } .chip.vm-regionalzug { color: #64748b; } .chip.vm-s_bahn { color: #16a34a; } .chip.vm-u_bahn { color: #2563eb; }
+.chip.vm-tram { color: #ea580c; } .chip.vm-bus { color: #9333ea; } .chip.vm-faehre { color: #0891b2; }
+.chip[aria-pressed="true"] { color: #fff; }
+.segment { display: inline-flex; background: var(--hg2); border-radius: 12px; padding: 3px; }
+.segment button { border: 0; background: none; padding: 0.35rem 0.8rem; border-radius: 9px; font-size: 0.88rem; }
+.segment button[aria-checked="true"] { background: var(--hg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.15); font-weight: 700; }
+
+/* Linienmarke: farbige Pille mit Fahrzeugsymbol */
+.linie { --symbol-loch: currentColor; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.22em 0.55em 0.22em 0.4em; border-radius: 10px;
+  color: #fff; font-weight: 800; font-size: 0.85rem; background: #64748b; white-space: nowrap; box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18); }
+.linie .vm-symbol { --symbol-loch: var(--pille, #64748b); color: #fff; }
+.linie.vm-fernzug { background: #e11d48; --pille: #e11d48; } .linie.vm-regionalzug { background: #64748b; --pille: #64748b; }
+.linie.vm-s_bahn { background: #16a34a; --pille: #16a34a; } .linie.vm-u_bahn { background: #2563eb; --pille: #2563eb; }
+.linie.vm-tram { background: #ea580c; --pille: #ea580c; } .linie.vm-bus { background: #9333ea; --pille: #9333ea; }
+.linie.vm-faehre { background: #0891b2; --pille: #0891b2; } .linie.vm-seilbahn { background: #a16207; --pille: #a16207; }
+
+.kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.zurueck { display: inline-flex; align-items: center; gap: 0.2rem; border: 0; background: none; color: var(--akzent); padding: 0.4rem 0; font-weight: 600; }
+.liste { list-style: none; margin: 0; padding: 0; }
+.zeile { display: grid; grid-template-columns: auto 1fr auto; gap: 0.65rem; align-items: center; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--linie); background: none; padding: 0.6rem 0.2rem; min-height: 56px; border-radius: 10px; }
+.zeile:hover { background: var(--hg2); }
+.zeile:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--akzent); outline-offset: 2px; }
+.zeile.ausfall .richtung { text-decoration: line-through; }
+.mitte { display: flex; flex-direction: column; min-width: 0; }
+.richtung { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.ort, .quelle { font-size: 0.8rem; color: var(--leise); overflow: hidden; text-overflow: ellipsis; }
+.steig { font-weight: 700; color: var(--text); }
+.warn { color: var(--warn); }
+.zeit { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.geplant { font-weight: 800; }
+.gestrichen { text-decoration: line-through; color: var(--warn); }
+.abw { font-size: 0.8rem; font-weight: 800; }
+.abw.spaet { color: var(--warn); } .abw.puenktlich { color: var(--ok); }
+.bis { font-size: 0.78rem; color: var(--leise); }
+
+/* Fahrtverlauf */
+.fahrt-titel { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.verlauf { list-style: none; margin: 0.6rem 0; padding: 0 0 0 4px; border-left: 4px solid var(--rand, #64748b); }
+.vm-rand-fernzug { --rand: #e11d48; } .vm-rand-regionalzug { --rand: #64748b; } .vm-rand-s_bahn { --rand: #16a34a; } .vm-rand-u_bahn { --rand: #2563eb; }
+.vm-rand-tram { --rand: #ea580c; } .vm-rand-bus { --rand: #9333ea; } .vm-rand-faehre { --rand: #0891b2; }
+.verlauf li { display: grid; grid-template-columns: 16px 1fr auto; gap: 0.5rem; align-items: start; padding: 0.35rem 0; margin-left: -12px; }
+.verlauf .punkt { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--rand, #64748b); background: var(--hg); margin-top: 3px; }
+.verlauf li.vorbei { opacity: 0.5; }
+.verlauf li.naechster .punkt { background: var(--rand, #64748b); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rand) 25%, transparent); }
+.verlauf li.naechster .hname { font-weight: 800; }
+.verlauf li.entfaellt .hname { text-decoration: line-through; }
+.hzeit { font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Route */
+.route-felder { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "von tausch" "nach tausch"; gap: 0.4rem 0.5rem; align-items: center; margin-top: 0.4rem; }
+.route-felder .ortfeld:first-child { grid-area: von; } .route-felder .ortfeld:last-child { grid-area: nach; }
+.tauschen { grid-area: tausch; border: 0; background: var(--hg2); border-radius: 12px; width: 44px; height: 44px; display: grid; place-items: center; }
+.ortfeld { position: relative; display: grid; grid-template-columns: 3.2rem 1fr; align-items: center; }
+.ortfeld label { font-size: 0.85rem; color: var(--leise); font-weight: 600; }
+.ortfeld input { width: 100%; }
+.vorschlaege { position: absolute; z-index: 10; top: 100%; left: 3.2rem; right: 0; list-style: none; margin: 4px 0 0; padding: 4px; background: var(--hg);
+  border-radius: 12px; box-shadow: var(--schatten); max-height: 300px; overflow-y: auto; }
+.vorschlaege button { display: flex; gap: 0.5rem; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 0.55rem; border-radius: 9px; }
+.vorschlaege button:hover, .vorschlaege button:focus { background: var(--hg2); }
+.vs-symbole { display: inline-flex; gap: 2px; color: var(--leise); }
+.reisen { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; }
+.reise-karte { width: 100%; text-align: left; border: 2px solid var(--linie); background: var(--hg); border-radius: 16px; padding: 0.7rem; display: grid; gap: 0.45rem; }
+.reise-karte.aktiv { border-color: var(--akzent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 20%, transparent); }
+.reise-zeit { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; align-items: baseline; }
+.reise-kette { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.kette-fuss { display: inline-flex; align-items: center; color: var(--leise); font-size: 0.8rem; font-weight: 700; }
+.bewertung { font-size: 0.8rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 8px; justify-self: start; }
+.bewertung.ok { background: var(--ok-hg); color: var(--ok); } .bewertung.knapp { background: var(--gelb-hg); color: #a16207; } .bewertung.gefahr { background: var(--warn-hg); color: var(--warn); }
+.reise-detail { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; }
+.abschnitt { padding: 0.6rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.abschnitt.fuss { display: flex; gap: 0.5rem; align-items: center; color: var(--leise); background: none; padding: 0.2rem 0.7rem; }
+.abschnitt.fahrt { border-left: 5px solid var(--rand); }
+.ab-kopf { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.3rem; }
+.ab-kopf .link { margin-left: auto; }
+.ab-zeile { font-variant-numeric: tabular-nums; }
+.umstieg { margin-top: 0.5rem; font-size: 0.85rem; font-weight: 600; padding: 0.35rem 0.5rem; border-radius: 9px; }
+.umstieg.ok { background: var(--ok-hg); color: var(--ok); } .umstieg.knapp { background: var(--gelb-hg); color: #a16207; } .umstieg.gefahr { background: var(--warn-hg); color: var(--warn); }
+
+/* Info */
+.legende { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.legende li { display: flex; align-items: center; gap: 0.5rem; }
+.legende-symbol { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); }
+.legende-symbol .vm-symbol { --symbol-loch: transparent; }
+.schalter { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
+a { color: var(--akzent); }
+
+@media (prefers-reduced-motion: reduce) { .panel, .navigation { transition: none !important; } }
+
+/* Begleitung */
+.begleiten { margin: 0.4rem 0 0.2rem; background: linear-gradient(135deg, #16a34a, #0d9488); box-shadow: 0 4px 12px rgb(22 163 74 / 0.35); }
+.begleitung .kopf { align-items: center; }
+.phase-karte { display: grid; gap: 0.35rem; padding: 0.8rem; border-radius: 16px; background: var(--hg2); border-left: 6px solid var(--akzent); margin: 0.4rem 0; }
+.phase-fahrt { border-left-color: #16a34a; } .phase-umstieg { border-left-color: #ea580c; } .phase-warten { border-left-color: #9333ea; } .phase-beendet { border-left-color: var(--leise); }
+.phase-name { font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--leise); }
+.losgehen { font-size: 1.25rem; }
+.naechste { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.gps-zeile { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin: 0.3rem 0; }
+.frage { padding: 0.8rem; border-radius: 14px; background: var(--gelb-hg); margin: 0.5rem 0; display: grid; gap: 0.4rem; }
+.frage-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.frage-knoepfe button { border: 0; border-radius: 10px; padding: 0.5rem 0.8rem; background: var(--hg); font-weight: 700; }
+.frage-knoepfe button:disabled { opacity: 0.5; }
+.push-karte { display: grid; gap: 0.4rem; padding: 0.8rem; border-radius: 16px; border: 2px dashed var(--linie); margin: 0.6rem 0; }
+.push-karte strong { display: flex; align-items: center; gap: 0.3rem; }
+
+.live-schalter { align-items: flex-start; font-weight: 400; margin-top: 0.3rem; }
+.live-schalter input { margin-top: 0.25rem; width: 20px; height: 20px; flex: none; }
+
+.filter-klappe { border: 1.5px solid var(--linie); border-radius: 14px; padding: 0.2rem 0.7rem; margin: 0.2rem 0 0.5rem; }
+.filter-klappe summary { display: flex; align-items: center; gap: 0.45rem; min-height: 40px; cursor: pointer; font-weight: 700; list-style: none; }
+.filter-klappe summary::-webkit-details-marker { display: none; }
+.filter-klappe summary::after { content: "▾"; margin-left: auto; color: var(--leise); }
+.filter-klappe[open] summary::after { content: "▴"; }
+.filter-zusammenfassung { font-weight: 500; color: var(--leise); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kopf-rechts { justify-content: flex-end; }
+
+/* Diese Fahrt nehmen */
+.nehmen { margin: 0.4rem 0; background: linear-gradient(135deg, #0f172a, #334155); box-shadow: 0 4px 12px rgb(15 23 42 / 0.3); }
+.nehmen-karte { display: grid; gap: 0.4rem; padding: 0.8rem; border-radius: 16px; background: var(--hg2); margin: 0.4rem 0; }
+.nehmen-plan { margin: 0.4rem 0 0.8rem; }
+.aussteigen { display: block; margin-top: 0.25rem; border: 0; border-radius: 9px; padding: 0.3rem 0.55rem; background: var(--akzent); color: var(--hg); font-weight: 700; font-size: 0.78rem; }
+.anweisungen { margin: 0.3rem 0 0.2rem 1.6rem; padding: 0; display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--text); }
+.anweisungen li { display: flex; justify-content: space-between; gap: 0.6rem; }
+.abschnitt.fuss details summary { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; list-style: none; }
+.abschnitt.fuss details summary::-webkit-details-marker { display: none; }
+.abschnitt.fuss details summary::after { content: "▾"; margin-left: auto; }
+.abschnitt.fuss details[open] summary::after { content: "▴"; }
+
+.legende-tabelle { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.legende-tabelle th { text-align: left; font-size: 0.75rem; color: var(--leise); font-weight: 700; padding: 0.2rem 0.3rem; }
+.legende-tabelle td { padding: 0.3rem; border-top: 1px solid var(--linie); vertical-align: middle; }
+.legende-tabelle img { display: block; }
+.legende-weiteres { list-style: none; padding: 0; display: grid; gap: 0.45rem; font-size: 0.88rem; }
+.legende-weiteres li { display: flex; align-items: center; gap: 0.6rem; }
+.leg-linie { width: 34px; height: 6px; border-radius: 3px; flex: none; }
+.leg-linie.fahrt { background: linear-gradient(90deg, #16a34a 50%, #ea580c 50%); }
+.leg-linie.fuss { background: radial-gradient(circle, #2563eb 2.4px, transparent 2.6px) 0 50% / 9px 6px repeat-x; }
+.leg-gleis { flex: none; font-weight: 800; font-size: 0.75rem; color: #fff; background: #1e3a8a; padding: 0.05rem 0.35rem; border-radius: 4px; }
+.leg-ich { flex: none; width: 16px; height: 16px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 0.15); margin: 0 9px; }
+.hinweis.ok-hinweis { background: var(--ok-hg); color: var(--ok); font-weight: 700; }
+.tafel-info { display: block; padding: 0.35rem 0.55rem; border-radius: 10px; background: var(--hg); font-size: 0.95rem; }
+
+/* Kartenknöpfe: gesamte Strecke / eigene Position */
+.karten-knoepfe { position: absolute; z-index: 5; right: 10px; top: calc(96px + env(safe-area-inset-top)); display: grid; gap: 8px; }
+.schmal .karten-knoepfe { top: auto; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 76px); }
+.schmal.panel-auf .karten-knoepfe { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--panel-h, 56dvh) + 12px); }
+.schmal.panel-gross .karten-knoepfe { display: none; }
+.karten-knoepfe button { width: 48px; height: 48px; border: 0; border-radius: 16px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); display: grid; place-items: center; }
+.karten-knoepfe button.aktiv { background: var(--akzent); color: var(--hg); }
+
+/* Meine Fahrten */
+.fahrten { list-style: none; padding: 0; margin: 0.4rem 0 0.8rem; display: grid; gap: 0.6rem; }
+.fahrt-karte { border: 2px solid var(--linie); border-radius: 18px; padding: 0.75rem; display: grid; gap: 0.45rem; background: var(--hg); }
+.fahrt-karte.aktiv { border-color: #16a34a; box-shadow: 0 0 0 3px rgb(22 163 74 / 0.18); }
+.fahrt-karte.vorbei { opacity: 0.65; }
+.fk-kopf { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.fk-strecke { font-weight: 700; }
+.fk-status { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.fk-badge { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--hg2); color: var(--leise); }
+.fk-badge.gruen { background: var(--ok-hg); color: var(--ok); } .fk-badge.blau { background: var(--info-hg); color: var(--akzent); } .fk-badge.lila { background: #f3e8ff; color: #7e22ce; }
+.fk-aktionen { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.knopf { border: 0; border-radius: 11px; padding: 0.5rem 0.8rem; background: var(--hg2); font-weight: 700; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 0.3rem; }
+.knopf.haupt { background: var(--akzent); color: var(--hg); } .knopf.warn { color: var(--warn); }
+.knopf:disabled { opacity: 0.6; }
+.fk-frage { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.85rem; }
+.leer-karte { display: grid; gap: 0.6rem; padding: 1rem; border-radius: 18px; background: var(--hg2); }
+.detail-aktionen { display: flex; gap: 0.5rem; align-items: stretch; }
+.detail-aktionen .primaer { flex: 1; }
+
+/* Feste Aktionsleiste unten im Panel */
+.panel-aktionen { flex: none; }
+.panel-aktionen:empty { display: none; }
+.panel-aktionen[hidden] { display: none; }
+.aktionsleiste { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem calc(0.6rem + 2px); border-top: 1px solid var(--linie);
+  background: color-mix(in srgb, var(--hg) 92%, transparent); backdrop-filter: blur(10px); }
+.aktionsleiste .primaer { width: auto; flex: 1 1 auto; min-height: 48px; padding: 0.6rem 1rem; }
+.aktionsleiste .knopf { min-height: 48px; }
+.al-info { display: grid; min-width: 0; flex: 0 1 auto; gap: 0.1rem; }
+.al-info strong { white-space: nowrap; }
+.al-info .klein { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Zeitleiste der Verbindung */
+.zeitleiste { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.zeitleiste > span { min-width: 4px; border-radius: 3px; }
+.zl-fuss { background: repeating-linear-gradient(90deg, #94a3b8 0 3px, transparent 3px 6px); }
+.vm-zl-fernzug { background: #e11d48; } .vm-zl-regionalzug { background: #64748b; } .vm-zl-s_bahn { background: #16a34a; } .vm-zl-u_bahn { background: #2563eb; }
+.vm-zl-tram { background: #ea580c; } .vm-zl-bus { background: #9333ea; } .vm-zl-faehre { background: #0891b2; } .vm-zl-seilbahn, .vm-zl-sonstiges { background: #a16207; }
+
+/* Einstellungen */
+.einstellungen { display: grid; gap: 0.4rem; }
+.einst-gruppe h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--leise); margin: 0.8rem 0.2rem 0.4rem; }
+.einst-karte { background: var(--hg2); border-radius: 18px; padding: 0.3rem 0.9rem; display: grid; }
+.einst-zeile { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 56px; padding: 0.5rem 0; border-bottom: 1px solid var(--linie); }
+.einst-zeile:last-child { border-bottom: 0; }
+.einst-text { display: grid; gap: 0.1rem; }
+.einst-wert select { min-height: 40px; }
+.einst-hinweis { margin: 0.4rem 0 0.6rem; }
+.schalter-knopf { flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; background: var(--linie); position: relative; transition: background 0.2s; padding: 0; }
+.schalter-knopf span { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); transition: transform 0.2s; }
+.schalter-knopf.an { background: #16a34a; } .schalter-knopf.an span { transform: translateX(20px); }
+.thema-wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; padding: 0.7rem 0; }
+.thema-knopf { display: grid; justify-items: center; gap: 0.4rem; border: 2px solid transparent; border-radius: 16px; padding: 0.6rem 0.3rem; background: var(--hg); font-weight: 700; }
+.thema-knopf[aria-checked="true"] { border-color: var(--akzent); }
+.thema-vorschau { width: 100%; height: 54px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem; border: 1px solid var(--linie); }
+.thema-system .thema-vorschau { background: linear-gradient(135deg, #f8fafc 50%, #111827 50%); color: #64748b; }
+.thema-hell .thema-vorschau { background: #f8fafc; color: #f59e0b; }
+.thema-dunkel .thema-vorschau { background: #111827; color: #93c5fd; }
+.ueber { display: flex; gap: 0.8rem; align-items: center; padding: 0.7rem 0; }
+.einst-link { display: flex; gap: 0.5rem; align-items: center; min-height: 48px; border-top: 1px solid var(--linie); text-decoration: none; font-weight: 600; }
+/* Große Bedienelemente */
+:root.grosse-ziele { font-size: 18px; }
+:root.grosse-ziele .zeile { min-height: 64px; }
+:root.grosse-ziele .status-chip { min-height: 40px; }
+
+/* Tippflächen ≥ 44 px (Geräte-QA 05.12.2026) */
+.maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+.maplibregl-ctrl-group { border-radius: 14px !important; overflow: hidden; box-shadow: var(--schatten) !important; }
+.segment button { min-height: 40px; padding: 0.45rem 0.9rem; }
+.abschnitt.fuss details summary { min-height: 44px; }
+:root[data-thema="dunkel"] .maplibregl-ctrl-group, :root[data-thema="dunkel"] .maplibregl-ctrl-group button { background-color: #1f2937; }
+:root[data-thema="dunkel"] .maplibregl-ctrl-icon { filter: invert(1); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-thema="hell"]) .maplibregl-ctrl-group, :root:not([data-thema="hell"]) .maplibregl-ctrl-group button { background-color: #1f2937; }
+  :root:not([data-thema="hell"]) .maplibregl-ctrl-icon { filter: invert(1); }
+}
+@media (max-width: 400px) { .aktionsleiste .al-info { display: none; } }
+
+/* ---- Fahrgastmeldungen ---- */
+.melden-bereich { display: grid; gap: 0.5rem; margin: 0.6rem 0; }
+.melden-knopf { justify-self: start; min-height: 44px; }
+.meldungen { display: grid; gap: 0.45rem; }
+.meldung-karte { display: grid; gap: 0.2rem; padding: 0.65rem 0.8rem; border-radius: 14px; background: var(--gelb-hg); border-left: 5px solid #f59e0b; }
+.meldung-karte.bew-mehrfach_gemeldet { border-left-color: #ea580c; }
+.meldung-karte.bew-umstritten { background: var(--hg2); border-left-color: var(--leise); }
+.mk-kopf { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.mk-etikett { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--leise); }
+.mk-bewertung { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--hg); }
+.mk-knoepfe { display: flex; gap: 0.4rem; margin-top: 0.2rem; }
+.mk-knoepfe .knopf { min-height: 44px; flex: 1; background: var(--hg); }
+.mk-knoepfe .knopf[aria-pressed="true"] { background: var(--akzent); color: var(--hg); }
+.mk-hinweis { margin: 0; }
+.melden-karte { display: grid; gap: 0.7rem; padding: 0.9rem; border-radius: 18px; background: var(--hg2); border: 2px solid var(--akzent); }
+.melden-karte .mk-kopf .knopf { min-width: 44px; min-height: 44px; justify-content: center; background: var(--hg); }
+.melde-kategorien { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+.melde-kat { display: flex; align-items: center; gap: 0.5rem; min-height: 52px; padding: 0.5rem 0.65rem; border-radius: 14px; border: 2px solid var(--linie);
+  background: var(--hg); color: var(--text); font-weight: 700; text-align: left; font-size: 0.9rem; }
+.melde-kat[aria-checked="true"] { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, var(--hg)); }
+.mk-zeichen { font-size: 1.25rem; width: 1.6rem; text-align: center; }
+.melde-feld { display: grid; gap: 0.3rem; font-weight: 600; }
+.melde-feld select, .melde-feld input { min-height: 44px; }
+.stepper { display: flex; align-items: center; gap: 0.6rem; }
+.stepper .knopf { min-width: 52px; min-height: 48px; justify-content: center; font-size: 1.3rem; background: var(--hg); }
+.stepper strong { min-width: 5.5rem; text-align: center; font-size: 1.15rem; }
+
+/* ---- Konto, Anmeldung, Moderation ---- */
+.anmelde-form { display: grid; gap: 0.7rem; padding: 0.5rem 0 0.8rem; }
+.anmelde-form label, .einladung-neu label { display: grid; gap: 0.3rem; font-weight: 600; }
+.anmelde-form input, .einladung-neu input { min-height: 48px; font-size: 1rem; }
+.anmelde-form .link { justify-self: start; min-height: 44px; }
+.anmelde-ok { display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem 0; color: var(--text); }
+.anmelde-ok .ui-symbol { color: var(--akzent); flex: none; }
+.anmelde-seite { min-height: 100dvh; display: grid; place-items: center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--akzent) 22%, var(--hg)) 0%, var(--hg) 60%); color: var(--text); }
+.anmelde-box { width: min(420px, 100%); display: grid; gap: 0.7rem; justify-items: center; text-align: center; background: var(--hg); border-radius: 24px; padding: 1.6rem 1.2rem; box-shadow: var(--schatten); }
+.anmelde-box h1 { margin: 0; font-size: 1.5rem; }
+.anmelde-unter { margin: 0; color: var(--leise); }
+.anmelde-box .anmelde-form, .anmelde-box .anmelde-ok { width: 100%; text-align: left; }
+.recht-links { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; justify-content: center; }
+.konto-mail { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; word-break: break-all; }
+.einladung-neu { display: grid; gap: 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid var(--linie); }
+.einladung-link { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: center; }
+.einladung-link code { font-size: 0.75rem; word-break: break-all; background: var(--hg); padding: 0.4rem; border-radius: 8px; }
+.einladung-link .klein { grid-column: 1 / -1; }
+button.einst-link { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: var(--text); font-size: 1rem; padding: 0; text-align: left; }
+button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise); }
+.mod-liste { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; }
+.mod-liste li { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; padding: 0.7rem; background: var(--hg2); border-radius: 14px; }
+.mod-liste li > div { display: grid; gap: 0.15rem; min-width: 0; }
+.mod-liste li.ausgeblendet { opacity: 0.55; }
+.mod-liste .knopf { min-height: 44px; flex: none; background: var(--hg); }
+.mod-grund { font-style: italic; overflow-wrap: anywhere; }
+.einst-karte .knopf { background: var(--hg); min-height: 44px; }
+.anmelde-form input, .einladung-neu input, .melde-feld input, .melde-feld select { background: var(--hg2); color: var(--text); border: 1.5px solid var(--linie);
+  border-radius: 12px; padding: 0 0.8rem; font: inherit; }
+.anmelde-form input:focus, .einladung-neu input:focus, .melde-feld input:focus { border-color: var(--akzent); }
+.anmelde-box h1 { font-weight: 800; letter-spacing: -0.01em; }
+
+/* Tippflächen ≥ 44 px (Apple HIG) – auch für MapLibre-Bedienelemente */
+.maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon { background-size: 30px; }
+.segment button { min-height: 40px; }
+.filter-klappe summary, .abschnitt.fuss details summary { min-height: 44px; }
+.anmelde-schritte { margin: 0; }
+.code-feld { font-size: 1.6rem !important; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; min-height: 56px !important; }
+.ortfeld-eingabe { position: relative; display: block; min-width: 0; }
+.ortfeld.mit-gps input { padding-right: 3rem; }
+.gps-knopf { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; background: none; color: var(--akzent);
+  display: grid; place-items: center; border-radius: 10px; }
+.gps-knopf.aktiv { color: #fff; background: var(--akzent); width: 38px; height: 38px; right: 5px; }
+.gps-knopf:disabled { opacity: 0.5; }
+.ortfeld-hinweis { grid-column: 2; margin: 0.2rem 0 0; }
+.ortfeld-hinweis.warn { color: var(--warn); }
+
+/* ---- Störungen und Hinweise: Bahn (blau) getrennt von Fahrgästen (gelb) ---- */
+.hinweis-marken { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.15rem; }
+.hm { display: inline-flex; align-items: center; gap: 0.2rem; max-width: 100%; font-size: 0.74rem; font-weight: 700; line-height: 1.2;
+  padding: 0.12rem 0.45rem; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-bahn { background: var(--info-hg); color: var(--akzent-tief); }
+.hm-fahrgast { background: var(--gelb-hg); color: #92400e; }
+.hm-fahrgast.bew-mehrfach_gemeldet { background: #fed7aa; color: #9a3412; }
+:root[data-thema="dunkel"] .hm-fahrgast, :root[data-thema="dunkel"] .hm-fahrgast.bew-mehrfach_gemeldet { color: #fcd34d; background: var(--gelb-hg); }
+@media (prefers-color-scheme: dark) { :root:not([data-thema="hell"]) .hm-fahrgast, :root:not([data-thema="hell"]) .hm-fahrgast.bew-mehrfach_gemeldet { color: #fcd34d; background: var(--gelb-hg); } }
+.hinweis-box { display: grid; gap: 0.4rem; margin: 0.4rem 0; }
+.hb-bahn, .hb-fahrgast { display: grid; gap: 0.15rem; padding: 0.55rem 0.75rem; border-radius: 12px; font-size: 0.9rem; }
+.hb-bahn { background: var(--info-hg); border-left: 5px solid var(--akzent); }
+.hb-bahn ul { margin: 0; padding-left: 1.1rem; }
+.hb-fahrgast { background: var(--gelb-hg); border-left: 5px solid #f59e0b; }
+.hb-fahrgast.bew-mehrfach_gemeldet { border-left-color: #ea580c; }
+.hb-etikett { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--leise); }
+.stations-hinweise { margin-bottom: 0.5rem; }
+.mk-antwort { display: grid; gap: 0.1rem; margin-top: 0.3rem; padding: 0.5rem 0.65rem; border-radius: 10px; background: var(--hg); border-left: 4px solid var(--akzent); }
+.mod-liste li { flex-wrap: wrap; }
+.mod-knoepfe { display: flex; gap: 0.4rem; flex: none; }
+.antwort-feld { flex-basis: 100%; display: grid; gap: 0.35rem; }
+.antwort-feld textarea { font: inherit; padding: 0.6rem; border-radius: 12px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); resize: vertical; }
+
+/* „Auf der Karte zeigen“: Ortsnamen als Knöpfe mit Stecknadel */
+.orts-knopf { display: inline-flex; align-items: center; gap: 0.25rem; border: 0; background: none; padding: 0.1rem 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--akzent) 45%, transparent); text-underline-offset: 3px; min-height: 32px; }
+.orts-knopf .ui-symbol { color: var(--akzent); flex: none; }
+.orts-knopf:active { opacity: 0.6; }
+.verlauf .hname.orts-knopf { justify-content: space-between; width: 100%; text-decoration: none; min-height: 40px; padding: 0.15rem 0.3rem; margin: -0.15rem -0.3rem; border-radius: 8px; }
+.verlauf .hname.orts-knopf:hover, .verlauf .hname.orts-knopf:focus-visible { background: var(--hg2); }
+.verlauf .hname.orts-knopf .ui-symbol { opacity: 0.6; }
+.fussweg-karte { margin: 0.4rem 0; min-height: 44px; }
+.legende-titel { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; }
+.legende-fahrzeuge { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.35rem 0.6rem; }
+.legende-fahrzeuge li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
+.legende-fahrzeuge img { flex: none; }
+.ueberweg-info { margin: 0.3rem 0; color: var(--text); }
+.update-leiste { pointer-events: auto; display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 48px; padding: 0.5rem 0.9rem; margin-top: 0.4rem;
+  border: 0; border-radius: 16px; background: var(--akzent); color: var(--hg); text-align: left; box-shadow: var(--schatten); font: inherit; }
+.steig-hinweis { display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.6rem 0.75rem; margin: 0.3rem 0 0.4rem; border-radius: 12px;
+  background: var(--info-hg); border-left: 5px solid var(--akzent); font-size: 0.92rem; line-height: 1.35; }
+.sh-pfeil { font-size: 1.3rem; line-height: 1; color: var(--akzent); flex: none; }
+.phase-karte .steig-hinweis { margin: 0.2rem 0; }
+.update-toast { pointer-events: none; justify-self: center; margin: 0.3rem 0 0; padding: 0.4rem 0.9rem; border-radius: 999px; background: var(--ok-hg); color: var(--ok);
+  font-weight: 700; font-size: 0.85rem; box-shadow: var(--schatten); }
+.status-chip.blau .chip-punkt { background: var(--akzent); }
+
+/* Anmeldeseite: Inhalte nie breiter als die Karte (Grid-Elemente sind sonst min-content breit – lange E-Mail sprengte die Karte auf dem iPad) */
+.anmelde-box { grid-template-columns: minmax(0, 1fr); }
+.anmelde-box > *, .anmelde-form > *, .anmelde-ok > div { min-width: 0; max-width: 100%; }
+.anmelde-ok strong, .konto-mail { overflow-wrap: anywhere; }
+.anmelde-box .anmelde-ok { justify-self: stretch; }
+@media (min-width: 700px) { .anmelde-box { width: min(460px, 100%); padding: 2rem 1.8rem; } }
+.code-feld { width: 100%; box-sizing: border-box; letter-spacing: 0.3em !important; padding-left: 0.3em !important; padding-right: 0 !important; }
+.anmelde-form input { width: 100%; box-sizing: border-box; }
+
+/* ---- Kurzanleitung ---- */
+.ef-hintergrund { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgb(15 23 42 / 0.55); backdrop-filter: blur(3px); animation: ef-ein 0.25s ease-out; }
+.ef-fenster { width: min(420px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 0.6rem; grid-template-columns: minmax(0, 1fr);
+  background: var(--hg); color: var(--text); border-radius: 24px; padding: 0.9rem 1.1rem 1.1rem; box-shadow: var(--schatten); outline: none; }
+.ef-kopf { display: flex; align-items: center; justify-content: space-between; }
+.ef-zaehler { font-size: 0.78rem; font-weight: 700; color: var(--leise); letter-spacing: 0.03em; }
+.ef-zu { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--hg2); color: var(--text); display: grid; place-items: center; }
+.ef-medium { display: grid; place-items: center; background: var(--hg2); border-radius: 18px; overflow: hidden; aspect-ratio: 390 / 560; max-height: 46vh; }
+.ef-medium video { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ef-bild { width: 80%; height: auto; }
+.ef-puls { animation: ef-puls 1.6s ease-in-out infinite; transform-origin: 120px 157px; }
+.ef-fenster h2 { margin: 0.2rem 0 0; font-size: 1.25rem; }
+.ef-text { margin: 0; line-height: 1.45; color: var(--text); }
+.ef-punkte { display: flex; justify-content: center; gap: 0.15rem; }
+.ef-punkte button { width: 28px; height: 28px; border: 0; background: none; padding: 0; display: grid; place-items: center; }
+.ef-punkte button::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--linie); transition: all 0.2s; }
+.ef-punkte button.aktiv::after { width: 22px; border-radius: 4px; background: var(--akzent); }
+.ef-knoepfe { display: grid; grid-template-columns: auto 1fr; gap: 0.6rem; align-items: center; }
+.ef-knoepfe .knopf { min-height: 48px; padding: 0 1rem; }
+.ef-knoepfe .primaer { margin: 0; }
+@keyframes ef-ein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ef-puls { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .ef-hintergrund, .ef-puls { animation: none; } }
+@media (min-width: 700px) and (min-height: 700px) { .ef-fenster { width: min(460px, 100%); } }
+/* Kurzanleitung: ganzer Handy-Bildschirm sichtbar (Aufnahme 390×844), wie ein kleines Telefon */
+/* Safari: mit overflow:hidden hat der Videobereich als Grid-Zeile die Mindesthöhe 0 – im auf Bildschirmhöhe begrenzten
+   Dialog wurde er gestaucht und das Hochformat unten abgeschnitten. Hier unnötig (Video hat eigene Rundung), daher sichtbar. */
+.ef-medium { aspect-ratio: auto; max-height: none; padding: 0.7rem 0; background: var(--hg2); }
+.ef-medium:has(video) { overflow: visible; }
+/* Höhe aus dem freien Platz (Bildschirm minus Kopf, Text, Punkte, Knöpfe ≈ 440 px), damit Hochformat und „Weiter“ zugleich passen */
+.ef-medium video { width: auto; height: min(46vh, 420px, max(110px, calc(100vh - 440px))); height: min(46dvh, 420px, max(110px, calc(100dvh - 440px))); aspect-ratio: 430 / 932; object-fit: contain; border-radius: 16px;
+  box-shadow: 0 0 0 5px var(--hg), 0 6px 18px rgb(0 0 0 / 0.25); background: #fff; }
+@media (max-height: 640px) { .ef-medium video { height: min(36vh, max(110px, calc(100vh - 440px))); height: min(36dvh, max(110px, calc(100dvh - 440px))); } }
+
+/* Schritt 8: animiertes Mini-Telefon (8 s Schleife) */
+.hs-telefon { container-type: inline-size; height: min(46vh, 420px); aspect-ratio: 430 / 932; border-radius: 22px; padding: 6px; background: #0b1220; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3); }
+.hs-bildschirm { position: relative; width: 100%; height: 100%; border-radius: 17px; overflow: hidden; background: #f1f5f9; font-size: 6cqw; color: #0f172a; }
+.hs-browser, .hs-home { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.hs-adresse { margin: 8% 6% 3%; padding: 0.45em 0.7em; border-radius: 999px; background: #e2e8f0; display: flex; gap: 0.4em; align-items: center; justify-content: center; min-width: 0; }
+.hs-adresse span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-schloss { font-size: 0.8em; }
+.hs-seite { flex: 1; display: flex; flex-direction: column; margin: 0 4%; border-radius: 10px; overflow: hidden; background: #fff; }
+.hs-karte { flex: 1; background: linear-gradient(135deg, #dbeafe 0%, #e2e8f0 40%, #dcfce7 100%); position: relative; }
+.hs-karte::after { content: ""; position: absolute; left: 20%; top: 30%; width: 55%; height: 4px; border-radius: 2px; background: #ea580c; transform: rotate(-18deg); }
+.hs-panel { height: 34%; padding: 8%; display: grid; gap: 7%; align-content: start; }
+.hs-panel span { height: 0.9em; border-radius: 4px; background: #e2e8f0; }
+.hs-panel span:first-child { width: 60%; background: #cbd5e1; }
+.hs-leiste { display: flex; justify-content: space-around; align-items: center; padding: 3% 4% 6%; color: #2563eb; font-size: 1.3em; }
+.hs-teilen { position: relative; display: grid; place-items: center; width: 2.2em; height: 2.2em; border-radius: 50%; animation: hs-teilen 8s infinite; }
+.hs-menue { position: absolute; left: 3%; right: 3%; bottom: 2%; padding: 3%; border-radius: 14px; background: #fff; box-shadow: 0 -4px 20px rgb(0 0 0 / 0.18);
+  display: grid; gap: 0.4em; transform: translateY(110%); animation: hs-menue 8s infinite; }
+.hs-zeile { position: relative; padding: 0.75em 0.8em; border-radius: 9px; background: #f1f5f9; display: flex; gap: 0.5em; align-items: center; min-width: 0; white-space: nowrap; }
+.hs-text { overflow: hidden; text-overflow: ellipsis; }
+.hs-ziel { font-weight: 800; animation: hs-ziel 8s infinite; }
+.hs-plus { display: grid; place-items: center; width: 1.6em; height: 1.6em; flex: none; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 800; }
+.hs-home { padding: 14% 8%; display: grid; grid-template-columns: repeat(4, 1fr); align-content: start; gap: 14% 10%;
+  background: linear-gradient(160deg, #1e3a8a, #0f172a); opacity: 0; animation: hs-home 8s infinite; }
+.hs-app { aspect-ratio: 1; border-radius: 22%; background: rgb(255 255 255 / 0.18); position: relative; }
+.hs-radar { background: none; animation: hs-radar 8s infinite; }
+.hs-radar img { width: 100%; height: 100%; border-radius: 22%; display: block; }
+.hs-radar em { position: absolute; left: 50%; top: 104%; transform: translateX(-50%); font-style: normal; color: #fff; font-size: 0.85em; white-space: nowrap; }
+.hs-tipp { position: absolute; left: 50%; top: 50%; width: 2.4em; height: 2.4em; margin: -1.2em 0 0 -1.2em; border-radius: 50%; background: rgb(245 158 11 / 0.45);
+  border: 3px solid rgb(245 158 11 / 0.95); opacity: 0; pointer-events: none; }
+.hs-tipp1 { animation: hs-tipp1 8s infinite; }
+.hs-tipp2 { left: 1.3em; animation: hs-tipp2 8s infinite; }
+@keyframes hs-tipp1 { 0%, 8% { opacity: 0; transform: scale(0.6); } 12% { opacity: 1; transform: scale(1); } 16%, 100% { opacity: 0; transform: scale(1.4); } }
+@keyframes hs-tipp2 { 0%, 34% { opacity: 0; transform: scale(0.6); } 38% { opacity: 1; transform: scale(1); } 42%, 100% { opacity: 0; transform: scale(1.4); } }
+@keyframes hs-teilen { 0%, 10% { background: transparent; } 12%, 18% { background: #dbeafe; } 20%, 100% { background: transparent; } }
+@keyframes hs-menue { 0%, 14% { transform: translateY(110%); } 22%, 46% { transform: translateY(0); } 52%, 100% { transform: translateY(110%); } }
+@keyframes hs-ziel { 0%, 36% { background: #f1f5f9; } 38%, 46% { background: #dbeafe; } 50%, 100% { background: #f1f5f9; } }
+@keyframes hs-home { 0%, 50% { opacity: 0; } 56%, 94% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hs-radar { 0%, 58% { transform: scale(0); } 66% { transform: scale(1.15); } 70%, 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .hs-teilen, .hs-menue, .hs-ziel, .hs-home, .hs-radar, .hs-tipp1, .hs-tipp2 { animation: none; }
+  .hs-menue { transform: none; } .hs-ziel { background: #dbeafe; }
+}
+@media (max-height: 640px) { .hs-telefon { height: 36vh; } }
+.hs-teilen svg { width: 1.15em; height: 1.15em; }
+
+/* ---- Positionsfigur ---- */
+.figur { position: relative; width: 46px; height: 59px; cursor: pointer; }
+.figur .f-svg { overflow: visible; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.25)); }
+.f-schatten { fill: rgb(0 0 0 / 0.22); }
+.f-arm > path { stroke-width: 4.4; stroke-linecap: round; fill: none; }
+.f-hand { fill: #fcd9b6; stroke: #1f2937; stroke-width: 1; }
+.f-uhr { fill: #f59e0b; stroke: #1f2937; stroke-width: 0.8; opacity: 0; }
+.f-bein { fill: #1e293b; }
+.f-jacke { fill: #2563eb; stroke: #1f2937; stroke-width: 1.2; }
+.f-schal { fill: #f59e0b; }
+.f-gesicht { fill: #fcd9b6; stroke: #1f2937; stroke-width: 1.3; }
+.f-muetze, .f-bommel { fill: #ea580c; stroke: #1f2937; stroke-width: 1; }
+.f-augen circle { fill: #1f2937; }
+.f-mund { fill: none; stroke: #1f2937; stroke-width: 1.4; stroke-linecap: round; }
+.f-koerper, .f-arm, .f-augen, .f-schatten { transform-box: fill-box; }
+.f-koerper { transform-origin: 50% 100%; animation: f-atmen 3.2s ease-in-out infinite; }
+.f-augen { transform-origin: 50% 50%; animation: f-blinzeln 4.6s infinite; }
+/* Kopf und Haar hinter dem Körper drehen um denselben Halspunkt – lange Haare kippen mit */
+.f-kopf, .f-haar-hinten { transform-box: view-box; transform-origin: 24px 29px; transition: transform 0.25s; }
+@property --f-arm-winkel { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --f-arm-weg { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.f-arm { transform: rotate(var(--f-arm-winkel, 0deg)) translateX(var(--f-arm-weg, 0px)); }
+.f-arm-l { transform-origin: 85% 8%; }
+.f-arm-r { transform-origin: 15% 8%; }
+.f-schatten { transform-origin: 50% 50%; }
+.f-puls { position: absolute; left: 50%; bottom: -6px; width: 36px; height: 12px; margin-left: -18px; border-radius: 50%; border: 2px solid rgb(37 99 235 / 0.7);
+  animation: f-puls 2.4s ease-out infinite; pointer-events: none; }
+.figur.fa-links :is(.f-kopf, .f-haar-hinten) { animation: f-links 1.4s ease-in-out; }
+.figur.fa-rechts :is(.f-kopf, .f-haar-hinten) { animation: f-rechts 1.4s ease-in-out; }
+.figur.fa-winken .f-arm-r { animation: f-winken 1.8s ease-in-out; }
+.figur.fa-uhr .f-arm-l { animation: f-uhr-arm 2s ease-in-out; }
+.figur.fa-uhr .f-uhr { animation: f-uhr-blick 2s ease-in-out; }
+.figur.fa-uhr :is(.f-kopf, .f-haar-hinten) { animation: f-uhr-kopf 2s ease-in-out; }
+.figur.fa-huepfen .f-koerper { animation: f-huepfen 0.9s ease-in-out; }
+.figur.fa-huepfen .f-schatten { animation: f-schatten 0.9s ease-in-out; }
+.figur.fa-strecken .f-koerper { animation: f-strecken 1.5s ease-in-out; }
+.figur.fa-strecken .f-arm-l { animation: f-arm-hoch-l 1.5s ease-in-out; }
+.figur.fa-strecken .f-arm-r { animation: f-arm-hoch-r 1.5s ease-in-out; }
+@keyframes f-atmen { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.025); } }
+@keyframes f-blinzeln { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+/*
+ * Akku: Auf der Karte zeichnet jede laufende Dauer-Animation die ganze Figur 60× pro Sekunde neu (gemessen:
+ * ~1.000 statt 144 Neuzeichnungen je 20 s). Deshalb in Kartenfiguren keine Endlos-Animationen in der Grafik; Gesten,
+ * Gehen und Ankunft (spezifischere Regeln) laufen weiter, Blinzeln kommt kurz per Takt (.f-blinzelt).
+ */
+.maplibregl-marker :is(.f-koerper, .f-augen, .f-funke, .f-schwanz, .f-glanz, .f-funkeln, .f-ballon, .f-ballon-pendelt, .f-profil-glanz, .f-strudel, .f-jb, .fk-hop, .fk-ring, .fk-head) { animation: none; }
+/* Ständig sichtbare Kopfbilder (Navigation, Kartenknopf, Freundesliste, Outfits, „Alles gut?“) ebenso ruhig */
+:is(.kopf-bild, .fr-kopf, .outfit-bild, .ck-figur) :is(.f-koerper, .f-augen) { animation: none; }
+.figur.f-blinzelt .f-augen { animation: f-blinzeln-kurz 0.24s ease-in-out; }
+@keyframes f-blinzeln-kurz { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } }
+.maplibregl-marker .f-fahrzeug-svg { animation-timing-function: steps(2, jump-none) !important; }
+@keyframes f-puls { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes f-links { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-14deg) translateX(-1px); } }
+@keyframes f-rechts { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(14deg) translateX(1px); } }
+@keyframes f-winken { 0%, 100% { --f-arm-winkel: 0deg; } 15% { --f-arm-winkel: -150deg; } 30% { --f-arm-winkel: -125deg; } 45% { --f-arm-winkel: -155deg; } 60% { --f-arm-winkel: -125deg; } 75% { --f-arm-winkel: -150deg; } }
+@keyframes f-uhr-arm { 0%, 100% { --f-arm-winkel: 0deg; } 20%, 80% { --f-arm-winkel: 118deg; } }
+@keyframes f-uhr-blick { 0%, 15%, 85%, 100% { opacity: 0; } 25%, 75% { opacity: 1; } }
+@keyframes f-uhr-kopf { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-10deg) translateY(1px); } }
+@keyframes f-huepfen { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-9px) scaleY(1.04); } 70% { transform: translateY(0) scaleY(0.94); } }
+@keyframes f-schatten { 0%, 100% { transform: scale(1); } 35% { transform: scale(0.6); } }
+@keyframes f-strecken { 0%, 100% { transform: scaleY(1); } 40%, 60% { transform: scaleY(1.07); } }
+@keyframes f-arm-hoch-l { 0%, 100% { --f-arm-winkel: 0deg; } 40%, 60% { --f-arm-winkel: 150deg; } }
+@keyframes f-arm-hoch-r { 0%, 100% { --f-arm-winkel: 0deg; } 40%, 60% { --f-arm-winkel: -150deg; } }
+@media (prefers-reduced-motion: reduce) { .figur *, .figur .f-puls { animation: none !important; } }
+.figur-pin { width: 30px; height: 41px; pointer-events: none; }
+
+/* Standort-Knopf auf Tablet/Desktop unten rechts */
+.standort-fab { position: absolute; z-index: 5; right: 16px; bottom: calc(46px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: var(--hg); color: var(--akzent); box-shadow: var(--schatten); display: grid; place-items: center; }
+.standort-fab.aktiv { background: var(--akzent); color: var(--hg); }
+.breit .chip-standort { display: none; }
+
+/* Figur-Zustände in der Begleitung */
+.f-bank, .f-fenster { display: none; }
+.figur.fz-warten .f-bank { display: inline; }
+.figur.fz-warten .f-koerper { transform: translateY(5px); animation: none; }
+.figur.fz-warten .f-bein { transform: translateY(-3px) scaleY(0.6); transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-fahrt .f-fenster { display: inline; }
+.figur.fz-fahrt .f-beine, .figur.fz-fahrt .f-bein, .figur.fz-fahrt .f-schatten { visibility: hidden; }
+.figur.fz-laufen .f-bein-l { animation: f-schritt 0.7s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-bein-r { animation: f-schritt 0.7s ease-in-out infinite reverse; transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-ankunft .f-koerper { animation: f-huepfen 0.9s ease-in-out infinite; }
+.figur.fz-ankunft .f-arm-r { animation: f-winken 1.8s ease-in-out infinite; }
+@keyframes f-schritt { 0%, 100% { transform: rotate(14deg); } 50% { transform: rotate(-14deg); } }
+@media (prefers-reduced-motion: reduce) { .figur.fz-laufen .f-bein, .figur.fz-ankunft .f-koerper, .figur.fz-ankunft .f-arm-r { animation: none !important; } }
+.hm-fahrgast.hm-gut { background: var(--ok-hg); color: var(--ok); }
+
+/* ---- Gamification G1 ---- */
+.funken-toasts { position: fixed; z-index: 3000; top: calc(env(safe-area-inset-top) + 64px); left: 0; right: 0; margin: 0; padding: 0; border: 0;
+  width: auto; height: auto; overflow: visible; background: transparent; inset-inline: 0; display: grid; gap: 4px; justify-items: center; pointer-events: none; }
+.funken-toasts:popover-open { inset: auto 0 auto 0; top: calc(env(safe-area-inset-top) + 64px); }
+.funken-toast { max-width: min(92%, 380px); text-align: center; font-weight: 600; padding: 0.3rem 0.8rem; border-radius: 14px;
+  background: linear-gradient(90deg, #f59e0b, #ea580c); color: #fff; font-size: 0.78rem;
+  box-shadow: var(--schatten); animation: funken-ein 0.35s ease-out, funken-aus 0.5s ease-in 5s forwards; }
+@keyframes funken-ein { from { transform: translateY(-8px) scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes funken-aus { to { transform: translateY(-6px); opacity: 0; } }
+.checkin-karte { display: grid; gap: 0.6rem; padding: 0.8rem; margin: 0.5rem 0; border-radius: 18px; background: var(--hg2); border: 2px solid #f59e0b; animation: funken-ein 0.35s ease-out; }
+.ck-kopf { display: flex; gap: 0.6rem; align-items: center; }
+.ck-kopf > div { display: grid; gap: 0.15rem; }
+.ck-figur { flex: none; }
+.ck-knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+.ck-knoepfe .knopf { min-height: 48px; justify-content: center; background: var(--hg); }
+.ck-knoepfe .ck-gut { color: var(--ok); }
+.checkin-karte .link { justify-self: start; min-height: 36px; }
+.meldung-karte.gut { background: var(--ok-hg); border-left-color: var(--ok); }
+@media (prefers-reduced-motion: reduce) { .funken-toast, .checkin-karte { animation: none; } }
+.profil-karte { display: flex; align-items: center; gap: 0.8rem; width: 100%; padding: 0.7rem 0.9rem; margin: 0.4rem 0 0.2rem; border: 0; border-radius: 18px;
+  background: linear-gradient(120deg, color-mix(in srgb, #f59e0b 22%, var(--hg2)), var(--hg2)); color: var(--text); text-align: left; font: inherit; }
+.pk-text { flex: 1; display: grid; gap: 0.15rem; }
+.profil, .editor { display: grid; gap: 0.7rem; }
+.pr-kopf { display: flex; gap: 1rem; align-items: flex-end; padding: 0.6rem; border-radius: 18px; background: var(--hg2); }
+.lebende-figur { display: flex; align-items: flex-end; justify-content: center; min-width: 90px; }
+.lebende-figur .figur { pointer-events: auto; }
+.pr-werte { display: grid; gap: 0.35rem; }
+.pr-funken { font-size: 1.1rem; } .pr-funken strong { font-size: 1.6rem; color: #ea580c; }
+.pr-titel { margin: 0.4rem 0 0; font-size: 1rem; }
+.pr-ziele { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.pr-ziele li { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.6rem; padding: 0.6rem 0.75rem; border-radius: 12px; background: var(--hg2); }
+.pr-ziele li.fertig { background: var(--ok-hg); }
+.pr-balken { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--linie); overflow: hidden; }
+.pr-balken span { display: block; height: 100%; background: linear-gradient(90deg, #f59e0b, #ea580c); border-radius: 3px; }
+.pr-linien { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.pr-halte { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.3rem 0.6rem; font-size: 0.88rem; }
+.pr-halte li { display: flex; gap: 0.4rem; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.pr-stempel { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid; color: #f59e0b; font-size: 0.75rem; transform: rotate(-12deg); }
+.pr-verlauf { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.2rem; font-size: 0.88rem; }
+.pr-verlauf strong { color: #ea580c; }
+.ed-vorschau { display: grid; place-items: center; padding: 0.8rem 0 0.4rem; border-radius: 18px; background: radial-gradient(circle at 50% 80%, color-mix(in srgb, var(--akzent) 18%, var(--hg2)), var(--hg2)); }
+.ed-zeile { display: grid; gap: 0.3rem; }
+.ed-label { font-size: 0.8rem; font-weight: 700; color: var(--leise); text-transform: uppercase; letter-spacing: 0.04em; }
+.ed-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.ed-chip, .ed-schalter { min-height: 40px; padding: 0 0.85rem; border-radius: 999px; border: 2px solid var(--linie); background: var(--hg); color: var(--text); font: inherit; font-weight: 600; }
+.ed-chip[aria-checked="true"], .ed-schalter.an { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, var(--hg)); }
+.ed-farben { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.ed-farbe { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--hg); box-shadow: 0 0 0 1.5px var(--linie); }
+.ed-farbe[aria-checked="true"] { box-shadow: 0 0 0 3px var(--akzent); }
+.ed-vorschlaege .knopf { min-height: 40px; }
+
+/* ---- Sport zu Hause (G2) ---- */
+.f-sport .f-seil, .f-sport .f-ball { opacity: 0; }
+.f-seil, .f-ball, .figur .f-bein { transform-box: fill-box; }
+.f-seil { transform-origin: 50% 50%; }
+.f-ball { transform-origin: 50% 100%; }
+.figur.fa-hampelmann .f-arm-l { animation: f-hm-arm-l 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-arm-r { animation: f-hm-arm-r 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-bein-l { transform-origin: 50% 0; animation: f-hm-bein-l 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-bein-r { transform-origin: 50% 0; animation: f-hm-bein-r 0.6s ease-in-out 4; }
+.figur.fa-hampelmann .f-koerper { animation: f-hopp 0.6s ease-in-out 4; }
+.figur.fa-kniebeuge .f-koerper { animation: f-knie 1.2s ease-in-out 2; }
+.figur.fa-kniebeuge .f-arm-l { animation: f-vor-l 1.2s ease-in-out 2; }
+.figur.fa-kniebeuge .f-arm-r { animation: f-vor-r 1.2s ease-in-out 2; }
+.figur.fa-joggen .f-bein-l { transform-origin: 50% 0; animation: f-schritt 0.35s ease-in-out 8; }
+.figur.fa-joggen .f-bein-r { transform-origin: 50% 0; animation: f-schritt 0.35s ease-in-out 8 reverse; }
+.figur.fa-joggen .f-arm-l { animation: f-pendel 0.35s ease-in-out 8; }
+.figur.fa-joggen .f-arm-r { animation: f-pendel 0.35s ease-in-out 8 reverse; }
+.figur.fa-joggen .f-koerper { animation: f-wippen 0.35s ease-in-out 8; }
+.figur.fa-seil .f-seil { animation: f-seil 0.6s linear 4; }
+.figur.fa-seil .f-koerper { animation: f-hopp 0.6s ease-in-out 4; }
+.figur.fa-seil .f-arm-l { --f-arm-winkel: -30deg; }
+.figur.fa-seil .f-arm-r { --f-arm-winkel: 30deg; }
+.figur.fa-ball .f-ball { animation: f-ball 0.6s ease-in 4; }
+.figur.fa-ball .f-arm-r { animation: f-dribbeln 0.6s ease-in-out 4; }
+.figur.fa-yoga .f-arm-l { animation: f-yoga-l 3.2s ease-in-out; }
+.figur.fa-yoga .f-arm-r { animation: f-yoga-r 3.2s ease-in-out; }
+.figur.fa-yoga .f-bein-r { transform-origin: 50% 0; animation: f-yoga-bein 3.2s ease-in-out; }
+.figur.fa-yoga .f-augen { animation: f-augen-zu 3.2s ease-in-out; }
+@keyframes f-hm-arm-l { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: 150deg; } }
+@keyframes f-hm-arm-r { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: -150deg; } }
+@keyframes f-hm-bein-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(16deg); } }
+@keyframes f-hm-bein-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-16deg); } }
+@keyframes f-hopp { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes f-knie { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(5px) scaleY(0.94); } }
+@keyframes f-vor-l { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: 80deg; } }
+@keyframes f-vor-r { 0%, 100% { --f-arm-winkel: 0deg; } 50% { --f-arm-winkel: -80deg; } }
+@keyframes f-pendel { 0%, 100% { --f-arm-winkel: 25deg; } 50% { --f-arm-winkel: -25deg; } }
+@keyframes f-wippen { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes f-seil { 0% { opacity: 1; transform: scaleY(1); } 50% { opacity: 1; transform: scaleY(-1); } 100% { opacity: 1; transform: scaleY(1); } }
+@keyframes f-ball { 0%, 100% { opacity: 1; transform: translateY(-10px); } 50% { opacity: 1; transform: translateY(0) scaleY(0.85); } }
+@keyframes f-dribbeln { 0%, 100% { --f-arm-winkel: -15deg; } 50% { --f-arm-winkel: 5deg; } }
+@keyframes f-yoga-l { 0%, 100% { --f-arm-winkel: 0deg; } 25%, 75% { --f-arm-winkel: 165deg; --f-arm-weg: -2px; } }
+@keyframes f-yoga-r { 0%, 100% { --f-arm-winkel: 0deg; } 25%, 75% { --f-arm-winkel: -165deg; --f-arm-weg: 2px; } }
+@keyframes f-yoga-bein { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(-70deg) translateY(-2px); } }
+@keyframes f-augen-zu { 0%, 100% { transform: scaleY(1); } 25%, 75% { transform: scaleY(0.15); } }
+@media (prefers-reduced-motion: reduce) { .figur .f-sport * { animation: none !important; opacity: 0 !important; } }
+
+/* ---- Mein Kiez (G2) ---- */
+.pr-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.kiez { display: grid; gap: 0.7rem; }
+.kiez-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.kiez-buehne { position: relative; border-radius: 18px; overflow: hidden; background: var(--hg2); box-shadow: var(--schatten); }
+.kiez-buehne .kiez-szene { display: block; width: 100%; height: auto; }
+/* Schild oben rechts (aktive Stärkungen) – Antippen geht durch auf die Bühne */
+.kiez-ecke { position: absolute; top: 6px; right: 6px; z-index: 5; pointer-events: none; }
+.ecke-takt { display: block; animation: ecke-ein .3s ease-out, ecke-aus .6s ease-in 4.4s forwards; }
+@keyframes ecke-ein { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes ecke-aus { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ecke-takt { animation: none; } }
+.staerkung-schild { display: grid; gap: 1px; padding: 0.25rem 0.55rem; border-radius: 12px; background: rgb(255 255 255 / .88); color: #7c2d12;
+  font-size: 0.68rem; line-height: 1.25; text-align: right; box-shadow: var(--schatten); border: 1.5px solid #f59e0b; }
+.staerkung-schild strong { font-size: 0.78rem; }
+.stand-fenster h3 { margin: .7rem 0 .3rem; font-size: .9rem; }
+.stand-liste { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .35rem; font-size: .88rem; }
+.kiez-szene .kz-teil[data-id="kiez.stand"], .kiez-szene .kz-schild-offen { cursor: pointer; }
+.kiez-figur { position: absolute; left: 44%; bottom: 3%; width: 16%; display: flex; justify-content: center; }
+.kiez-figur .lebende-figur { min-width: 0; }
+.kiez-szene .kz-wasser { animation: kz-wasser 1.6s ease-in-out infinite; }
+.kiez-szene:not(.nacht) .kz-licht { opacity: 0.35; }
+.kiez-szene.nacht .kz-licht { filter: drop-shadow(0 0 6px #fde68a); }
+@keyframes kz-wasser { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene .kz-wasser { animation: none; } }
+.kiez-laden { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.kiez-laden li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.5rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.kiez-laden li.gebaut { background: var(--ok-hg); }
+.kl-vorschau { width: 52px; height: 44px; }
+.kl-text { display: grid; gap: 0.1rem; min-width: 0; }
+.kl-kaufen { min-height: 44px; white-space: nowrap; }
+.kl-kaufen:not(:disabled) { background: linear-gradient(90deg, #f59e0b, #ea580c); color: #fff; }
+.kl-fertig { color: var(--ok); font-weight: 700; font-size: 0.85rem; }
+.hw-plaetze { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.hw-platz { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.3rem 0.6rem; align-items: center; padding: 0.55rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.hw-symbol { font-size: 1.3rem; }
+.hw-text { display: grid; min-width: 0; }
+.hw-name { text-align: left; overflow-wrap: anywhere; min-height: 32px; padding: 0; }
+.hw-knoepfe { display: flex; gap: 0.3rem; }
+.hw-knoepfe .knopf { min-height: 40px; }
+.hw-wahl, .hw-frage { grid-column: 1 / -1; display: grid; gap: 0.4rem; }
+.hw-wahl input { min-height: 44px; font: inherit; padding: 0 0.7rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); }
+.hw-bis { display: grid; gap: 0.2rem; }
+.hw-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.hw-liste .knopf { width: 100%; justify-content: flex-start; min-height: 44px; background: var(--hg); text-align: left; }
+.hw-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; }
+.vs-heimat { font-size: 1rem; }
+.heimat-marker { width: 30px; height: 30px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #f59e0b; box-shadow: var(--schatten); font-size: 15px; line-height: 1; pointer-events: none; }
+.heimat-marker { display: grid; place-items: center; }
+.kiez-figur .f-puls, .lebende-figur .f-puls { display: none; }
+/* Editor: Figur bleibt beim Scrollen sichtbar; Farbrad für jede Farbe */
+.ed-vorschau { position: sticky; top: 0; z-index: 3; box-shadow: 0 6px 12px -8px rgb(0 0 0 / 0.35); background: var(--hg2); }
+.ed-rad { position: relative; display: inline-grid; place-items: center; overflow: hidden; cursor: pointer;
+  background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.ed-rad.an { box-shadow: 0 0 0 3px var(--akzent); }
+.ed-rad input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+
+/* ---- Kiez-Wirtschaft ---- */
+.kiez-kasse { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.6rem 0.8rem; border-radius: 14px;
+  background: linear-gradient(120deg, color-mix(in srgb, #f59e0b 20%, var(--hg2)), var(--hg2)); }
+.kk-text { display: grid; gap: 0.1rem; min-width: 0; }
+.kl-symbol { display: grid; place-items: center; font-size: 1.6rem; }
+.kl-saison { color: #ea580c; font-weight: 600; font-size: 0.8rem; }
+.kiez-szene .kz-hopsen { animation: kz-hopsen 5s ease-in-out infinite; }
+.kiez-szene .kz-picken { transform-box: fill-box; transform-origin: 50% 100%; animation: kz-picken 3.2s ease-in-out infinite; }
+.kiez-szene .kz-flattern { animation: kz-flattern 2.4s ease-in-out infinite; }
+@keyframes kz-hopsen { 0%, 100% { transform: translate(0, 0); } 10% { transform: translate(4px, -5px); } 20% { transform: translate(8px, 0); } 50% { transform: translate(8px, 0); } 60% { transform: translate(4px, -5px); } 70% { transform: translate(0, 0); } }
+@keyframes kz-picken { 0%, 60%, 100% { transform: rotate(0); } 70%, 80% { transform: rotate(18deg); } }
+@keyframes kz-flattern { 50% { transform: translate(6px, -4px); } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene .kz-hopsen, .kiez-szene .kz-picken, .kiez-szene .kz-flattern { animation: none; } }
+.kk-teile { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+/* Admin-Testmodus */
+.test-banner { position: fixed; z-index: 50; top: calc(env(safe-area-inset-top) + 2px); left: 50%; transform: translateX(-50%); padding: 0.15rem 0.7rem; border-radius: 999px;
+  background: #7c3aed; color: #fff; font-size: 0.75rem; font-weight: 700; pointer-events: none; box-shadow: var(--schatten); }
+.test-knopf { background: color-mix(in srgb, #7c3aed 16%, var(--hg2)); color: #7c3aed; min-height: 40px; }
+.admin-knoepfe { display: flex; gap: 0.35rem; }
+/* Hüte + Aura (Punkt 7) */
+.f-funke { transform-box: fill-box; transform-origin: 50% 50%; animation: f-funke 2.2s ease-in-out infinite; }
+@keyframes f-funke { 0%, 100% { opacity: 0.25; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .f-funke { animation: none; opacity: 0.8; } }
+.funken-toast.auszeichnung { background: linear-gradient(90deg, #7c3aed, #d97706); }
+.ed-vorschau { position: sticky; }
+.ed-name { font-weight: 700; font-size: 0.9rem; padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--hg); margin-top: -0.2rem; }
+.ed-text { min-height: 44px; font: inherit; padding: 0 0.7rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); }
+.hut-liste { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 0.5rem; }
+.hut-karte { display: grid; justify-items: center; gap: 0.2rem; padding: 0.5rem 0.4rem 0.6rem; border-radius: 14px; border: 2px solid; background: var(--hg2); text-align: center; }
+.hut-karte strong { font-size: 0.85rem; line-height: 1.15; }
+.hut-karte.auf { background: color-mix(in srgb, var(--akzent) 14%, var(--hg2)); box-shadow: 0 0 0 2px var(--akzent); }
+.hut-karte.zu .hut-bild { filter: grayscale(0.6) opacity(0.7); }
+.hut-karte .knopf { min-height: 40px; width: 100%; justify-content: center; }
+.hut-bild { width: 60px; height: 69px; }
+.hut-ziel { line-height: 1.25; }
+.pr-auszeichnungen { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.pr-auszeichnungen li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.4rem 0.7rem; border-radius: 12px; background: var(--hg2); opacity: 0.75; }
+.pr-auszeichnungen li.da { opacity: 1; background: color-mix(in srgb, #d97706 14%, var(--hg2)); }
+.pr-auszeichnungen li > span:nth-child(2) { display: grid; }
+.pr-auszeichnungen .hut-bild { width: 36px; height: 41px; }
+
+/* ---- Kiez-Besuche ---- */
+.modal-hg { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgb(15 23 42 / 0.55); }
+.modal { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 0.6rem; padding: 0.9rem; border-radius: 20px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); }
+.kb-kopf { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 0.6rem; }
+.kb-kopf .klein { grid-column: 1; }
+.kb-kopf .knopf { grid-row: 1 / span 2; grid-column: 2; min-height: 40px; }
+.kiez-besuch .kiez-figur .figur { width: auto; height: auto; }
+.kiez-besuch .kiez-figur svg { width: 100%; height: auto; }
+.kb-produkte { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
+.kb-produkte li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.45rem 0.7rem; border-radius: 14px; background: var(--hg2); }
+.kb-symbol { font-size: 1.6rem; text-align: center; }
+.kb-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.kb-liste .knopf { width: 100%; justify-content: flex-start; min-height: 44px; }
+.kiez-hinweis { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding: 0.6rem 0.75rem; margin: 0.5rem 0; border-radius: 16px; border: 2px solid #d97706;
+  background: color-mix(in srgb, #f59e0b 12%, var(--hg2)); animation: funken-ein 0.35s ease-out; }
+/* Warenwirtschaft */
+.kb-knoepfe { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: flex-end; }
+.kb-knoepfe .knopf { min-height: 40px; white-space: nowrap; }
+.sammelbuch { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 0.35rem; }
+.sammelbuch li { display: grid; justify-items: center; gap: 0.1rem; padding: 0.45rem 0.3rem; border-radius: 12px; background: var(--hg2); text-align: center; opacity: 0.6; }
+.sammelbuch li > span:first-child { font-size: 1.5rem; }
+.sammelbuch li.da { opacity: 1; background: color-mix(in srgb, #f59e0b 14%, var(--hg2)); }
+.sammelbuch li .klein { font-size: 0.7rem; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; min-width: 0; }
+.sammelbuch li { min-width: 0; }
+.kb-melden { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+/* Umhang + Begleiter */
+.f-umhang { transform-box: view-box; transform-origin: 24px 31px; }
+.figur.fa-joggen .f-umhang, .figur.fa-huepfen .f-umhang { animation: f-wehen 0.7s ease-in-out 3; }
+@keyframes f-wehen { 50% { transform: skewX(-6deg); } }
+.f-schwanz { transform-box: fill-box; transform-origin: 0% 100%; animation: f-wedeln 1.6s ease-in-out infinite; }
+@keyframes f-wedeln { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+.figur.fz-fahrt .f-begleiter { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .f-schwanz, .figur .f-umhang { animation: none !important; } }
+/* Legende: lange Namen umbrechen statt überlaufen */
+.legende-fahrzeuge { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)) !important; }
+.legende-fahrzeuge li { min-width: 0; }
+.legende-fahrzeuge li span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.legende-fahrzeuge img { flex: none; }
+/* Heimathaus neben dem Stationssymbol statt darüber */
+.heimat-marker { width: 24px !important; height: 24px !important; font-size: 12px !important; border-width: 1.5px !important; pointer-events: auto !important; cursor: pointer; }
+.test-sim { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
+/* Kiez-Effekte */
+.kiez-szene .kz-blink { animation: kz-blink 1.6s steps(2) infinite; }
+@keyframes kz-blink { 50% { opacity: 0.25; } }
+.kiez-szene .kz-welle { animation: kz-welle 2.4s ease-out infinite; opacity: 0; }
+@keyframes kz-welle { 0% { opacity: 0; transform: translateY(4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+.kiez-szene .kz-birne { animation: kz-birne 2.2s ease-in-out infinite; }
+@keyframes kz-birne { 50% { opacity: 0.45; } }
+.kiez-szene .kz-gucker { opacity: 0; transition: opacity 0.4s; }
+.kiez-szene .kz-teil { cursor: pointer; }
+.kiez-szene .kz-teil.e-gucken .kz-gucker { opacity: 1; }
+.kiez-szene .kz-teil.e-wackeln { transform-box: fill-box; transform-origin: 50% 100%; animation: e-wackeln 0.6s ease-in-out; }
+.kiez-szene .kz-teil.e-hupf { transform-box: fill-box; transform-origin: 50% 100%; animation: e-hupf 0.9s cubic-bezier(.3,.7,.4,1) 2; }
+/* Antippen der Laterne: nur Lichtschein und Glas flackern */
+.kiez-szene .kz-teil.e-flackern .kz-laternenlicht, .kiez-szene .kz-teil.e-flackern .kz-glas { animation: e-flackern 1.2s steps(6); }
+.kiez-szene .kz-teil.e-licht rect { filter: brightness(1.35); }
+@keyframes e-wackeln { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes e-hupf { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-26px); } 70% { transform: translateY(0) scaleY(0.85); } }
+@keyframes e-flackern { 0%, 40%, 80% { opacity: 1; } 20%, 60% { opacity: 0.4; } }
+.kiez-buehne .kz-katze { position: absolute; bottom: 4%; left: -12%; width: 9%; pointer-events: none; animation: kz-katze 2.6s linear forwards; }
+@keyframes kz-katze { to { left: 108%; } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene *, .kiez-buehne .kz-katze { animation: none !important; } }
+/* Figur-Ansichten und Umhang-Effekte */
+.figur.f-blick-links .f-svg { transform: scaleX(-1); }
+.f-seite .f-arm-seite { transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-seite .f-arm-seite { animation: f-pendel 0.7s ease-in-out infinite; }
+.figur.fz-laufen .f-umhang-ruecken, .figur.fz-laufen .f-seite .f-umhang { animation: f-wehen 0.7s ease-in-out infinite; }
+.f-glanz { animation: f-glanz 3.2s ease-in-out infinite; }
+@keyframes f-glanz { 0% { transform: skewX(-18deg) translateX(0); } 60%, 100% { transform: skewX(-18deg) translateX(60px); } }
+.f-funkeln { transform-box: fill-box; transform-origin: 50% 50%; animation: f-funkeln 2.2s ease-in-out infinite; }
+@keyframes f-funkeln { 0%, 100% { opacity: 0.3; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
+.f-strudel { transform-box: fill-box; transform-origin: 50% 50%; animation: f-strudel 9s linear infinite; }
+.figur.fz-laufen .f-strudel { animation-duration: 2.5s; }
+@keyframes f-strudel { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .f-glanz, .f-funkeln, .f-strudel { animation: none !important; } }
+/* Kiez-Bühne */
+.kiez-akteur { position: absolute; bottom: 3%; width: 0; display: flex; justify-content: center; pointer-events: none; }
+/* Größe über echte Breite/Höhe statt transform: scale – Safari schnitt skalierte Figuren mit Filter ab */
+.kiez-akteur .figur { flex: none; width: calc(46px * var(--s, 1.25)); height: calc(59px * var(--s, 1.25)); pointer-events: auto; }
+.kiez-akteur .figur > svg { width: 100%; height: auto; filter: none; }
+.kiez-akteur .f-puls { display: none; }
+.kiez-akteur.faehrt-alt .figur::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -4px; height: 22px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 24'><g fill='none' stroke='%231f2937' stroke-width='2.4'><circle cx='12' cy='14' r='8'/><circle cx='48' cy='14' r='8'/></g><path d='M12 14 L24 3 L40 3 L48 14 M24 3 L30 14 L12 14' fill='none' stroke='%232563eb' stroke-width='2.6' stroke-linejoin='round'/></svg>") center / contain no-repeat; }
+
+.kb-name { position: absolute; bottom: calc(var(--s, 1.25) * 60px); transform: none; font-size: 0.62rem; font-weight: 700; background: rgb(255 255 255 / 0.85); color: #1f2937; padding: 0 0.3rem; border-radius: 6px; white-space: nowrap; }
+.kiez-blase { position: absolute; bottom: calc(var(--s, 1.25) * 76px); left: 50%; transform: translateX(-50%); background: #fff; color: #1f2937; border: 1.5px solid #1f2937; border-radius: 10px; padding: 0.05rem 0.4rem; font-size: 0.8rem; white-space: nowrap; animation: blase-ein 0.25s ease-out; }
+@keyframes blase-ein { from { transform: translate(-50%, 6px) scale(0.9); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+.kiez-szene .kz-teil { transition: opacity 0.45s; }
+.kiez-szene .kz-teil.kz-weg { opacity: 0; }
+/* Bahnhofsdackel: steht normal, alle 9 s Kunststück auf den Hinterpfoten mit Jonglieren */
+.f-dackel-normal { animation: f-dackel-normal 9s steps(1) infinite; }
+.f-dackel-trick { opacity: 0; animation: f-jongl-sicht 9s steps(1) infinite; }
+@keyframes f-dackel-normal { 0%, 71% { opacity: 1; } 72%, 93% { opacity: 0; } 94%, 100% { opacity: 1; } }
+.f-jongl { opacity: 0; animation: f-jongl-sicht 9s steps(1) infinite; }
+@keyframes f-jongl-sicht { 0%, 71% { opacity: 0; } 72%, 93% { opacity: 1; } 94%, 100% { opacity: 0; } }
+.f-jb { transform-box: view-box; animation: f-jongl 1.2s linear infinite; }
+.f-jb2 { animation-delay: -0.4s; } .f-jb3 { animation-delay: -0.8s; }
+@keyframes f-jongl { 0% { transform: translate(-3px, 4px); } 25% { transform: translate(-2px, -3px); } 50% { transform: translate(2px, -3.5px); } 75% { transform: translate(3px, 3px); } 100% { transform: translate(-3px, 4px); } }
+@media (prefers-reduced-motion: reduce) { .f-jb, .f-dackel-normal, .f-dackel-trick, .f-jongl { animation: none; } }
+/* Figur im Fahrzeug */
+.f-fahrzeug-svg { display: none; overflow: visible; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.25)); }
+.figur.fz-fahrt .f-svg { display: none; }
+.figur.fz-fahrt .f-fahrzeug-svg { display: block; animation: f-ruckeln 1.1s ease-in-out infinite; }
+.f-fahrzeug-svg .f-anzeige { animation: f-anzeige 2.4s steps(2) infinite; }
+@keyframes f-ruckeln { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.8px); } }
+@keyframes f-anzeige { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .figur.fz-fahrt .f-fahrzeug-svg, .f-fahrzeug-svg .f-anzeige { animation: none; } }
+.kiez-szene .kz-barbier { animation: kz-barbier 1.4s linear infinite; } @keyframes kz-barbier { to { transform: translateY(12px); } } @media (prefers-reduced-motion: reduce) { .kiez-szene .kz-barbier { animation: none; } }
+.kiez-platzwahl { display: grid; gap: 0.3rem; padding: 0.6rem 0.75rem; border-radius: 14px; background: var(--hg2); }
+.ed-keine { display: grid; place-items: center; background: var(--hg); color: var(--leise); font-weight: 700; }
+.f-fahrzeug-svg .f-fenster, .f-fahrzeug-svg .f-bank, .f-fahrzeug-svg .f-schatten, .f-fahrzeug-svg .f-sport { display: none !important; }
+/* Einstellungen kurz halten; Menü „Mein Radar“ mit Figurenkopf */
+.einst-klapp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.einst-klapp > summary::-webkit-details-marker { display: none; }
+.einst-klapp > summary::after { content: "▾"; color: var(--leise); margin-right: 0.4rem; transition: transform 0.2s; }
+.einst-klapp[open] > summary::after { transform: rotate(180deg); }
+.kopf-bild-rahmen { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--akzent) 16%, var(--hg2)); overflow: hidden; flex: none; }
+.nav-tab.aktiv .kopf-bild-rahmen { box-shadow: 0 0 0 2px var(--akzent); }
+/* Kiez-Ebenen, Türen, Effekte */
+.kiez-buehne { position: relative; }
+.kiez-buehne > .kiez-schicht-vorne { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.kiez-buehne > .kiez-schicht-vorne .kz-teil { pointer-events: auto; }
+.kiez-buehne > .kiez-schicht-vorne svg { display: block; width: 100%; height: auto; }
+.kiez-akteur.bahn-hinten { z-index: 3 !important; }
+.kiez-akteur.bahn-mitte { z-index: 5 !important; }
+.kiez-akteur.bahn-vorne { z-index: 8 !important; }
+.kiez-akteur .f-bank { display: none !important; }
+.kiez-akteur.drinnen { opacity: 0; transition: opacity 0.5s; }
+.kiez-akteur { transition-property: left, opacity; }
+.kiez-szene .kz-tuer { transition: transform 0.6s ease-in-out; }
+.kiez-szene .kz-teil.e-tuer .kz-tuer { transform: scaleX(0.15); }
+.kiez-szene .kz-meister-arm { animation: kz-meister 6s ease-in-out infinite; }
+@keyframes kz-meister { 0%, 70%, 100% { transform: rotate(0); } 75%, 85%, 95% { transform: rotate(-35deg); } 80%, 90% { transform: rotate(10deg); } }
+.kiez-szene .kz-sw-glow { opacity: 0.25; }
+.kiez-szene.nacht .kz-sw-glow { opacity: 0.8; }
+.kiez-szene .kz-scheinwerfer { animation: kz-lichthupe 9s steps(1) infinite; }
+.kiez-szene .kz-teil.e-licht .kz-scheinwerfer { animation: kz-lichthupe-jetzt 1.2s steps(1); }
+@keyframes kz-lichthupe { 0%, 88%, 92%, 96%, 100% { filter: none; } 90%, 94% { filter: brightness(2.2) drop-shadow(0 0 6px #fde68a); } }
+@keyframes kz-lichthupe-jetzt { 0%, 50% { filter: brightness(2.2) drop-shadow(0 0 6px #fde68a); } 25%, 75% { filter: none; } }
+.kiez-szene .kz-laternenlicht { animation: kz-flacker-auto 11s steps(1) infinite; }
+@keyframes kz-flacker-auto { 0%, 90%, 100% { opacity: 1; } 91%, 93% { opacity: 0.25; } 92%, 94% { opacity: 0.8; } }
+.kiez-szene .kz-welle { animation: kz-welle 2.4s ease-out infinite; opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes kz-welle { 0% { opacity: 0; transform: translateY(5px) scale(0.85); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-9px) scale(1.15); } }
+.kiez-szene .kz-windrad { animation: f-strudel 6s linear infinite; transform-box: view-box; }
+.kiez-szene .kz-welle-meer { animation: kz-meer 4s ease-in-out infinite; }
+@keyframes kz-meer { 50% { transform: translateX(-8px); } }
+.kiez-fenster-kopf { position: absolute; pointer-events: none; z-index: 4; display: grid; place-items: center; transition: opacity 0.5s; }
+.kiez-fenster-kopf .winke { position: absolute; right: -40%; top: 10%; font-size: 70%; animation: f-winken-emoji 0.8s ease-in-out infinite alternate; }
+@keyframes f-winken-emoji { to { transform: rotate(25deg); } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene .kz-scheinwerfer, .kiez-szene .kz-laternenlicht, .kiez-szene .kz-welle, .kiez-szene .kz-windrad, .kiez-szene .kz-welle-meer, .kiez-szene .kz-meister-arm { animation: none !important; } }
+/* Hüte drehen mit: hinten ohne Vorderseiten-Details */
+.f-hut-ruecken .hv { display: none; }
+
+/* Fahrrad am Boden mitskaliert, Namensschilder versetzt, Café-Tasse, Friseurmeister */
+
+.kb-name { font-size: 0.6rem; }
+.kb-name-tief { bottom: calc(var(--s, 1.25) * 50px) !important; }
+.kiez-szene .kz-tasse { opacity: 0; transition: opacity 0.4s; }
+.kiez-szene .kz-teil.e-tasse .kz-tasse { opacity: 1; }
+
+/* Rad fahren: echtes Rad unter der Figur, sitzende Haltung, Treten, Räder drehen */
+.kiez-akteur .kiez-rad { position: absolute; bottom: calc(-5px * var(--s, 1)); width: calc(58px * var(--s, 1)); height: calc(33px * var(--s, 1)); left: calc(-29px * var(--s, 1)); z-index: 0; }
+.kiez-akteur .figur { position: relative; z-index: 1; }
+/* Sitzen auf dem Sattel (nachgemessen): Hüfte auf Sattelhöhe, Figur zum Sattel versetzt, Füße an den Pedalen */
+.kiez-akteur.faehrt .figur { margin-bottom: calc(5px * var(--s, 1)); transform: translateX(calc(-5px * var(--s, 1))) rotate(4deg); transform-origin: 50% 80%; }
+.kiez-akteur.faehrt:has(.f-blick-links) .figur { transform: translateX(calc(5px * var(--s, 1))) rotate(-4deg); }
+.kiez-akteur.faehrt .f-beine { transform: translateY(-1px); }
+.kiez-akteur.faehrt .f-begleiter { display: none; }
+.kiez-akteur.faehrt .f-bein-l { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; }
+.kiez-akteur.faehrt .f-bein-r { transform-box: fill-box; transform-origin: 50% 0; animation: f-pedal 0.55s linear infinite; animation-delay: -0.275s; }
+.kiez-akteur.faehrt .f-arm-seite { --f-arm-winkel: -55deg; }
+.kiez-akteur.faehrt .f-schatten { display: none; }
+.kiez-akteur.faehrt .rad-rad { animation: f-strudel 0.6s linear infinite; transform-box: view-box; }
+.kiez-akteur.faehrt .rad-kurbel { animation: f-strudel 0.55s linear infinite; transform-box: view-box; }
+.figur.f-blick-links ~ .kiez-rad, .kiez-akteur:has(.f-blick-links) .kiez-rad { transform: scaleX(-1); }
+@keyframes f-pedal { 0% { transform: rotate(-38deg) scaleY(0.72); } 50% { transform: rotate(14deg) scaleY(0.88); } 100% { transform: rotate(-38deg) scaleY(0.72); } }
+/* Seitlich laufen: ein Bein vor, eins zurück, Arme gegengleich */
+.figur.fz-laufen .f-seite .f-bein-l { animation: f-schritt-seite 0.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-seite .f-bein-r { animation: f-schritt-seite 0.6s ease-in-out infinite; animation-delay: -0.3s; transform-box: fill-box; transform-origin: 50% 0; }
+.figur.fz-laufen .f-seite .f-arm-seite { animation: f-arm-seite 0.6s ease-in-out infinite; animation-delay: -0.3s; }
+.figur.fz-laufen .f-seite .f-koerper { animation: f-wippen 0.3s ease-in-out infinite; }
+@keyframes f-schritt-seite { 0%, 100% { transform: rotate(28deg); } 50% { transform: rotate(-28deg); } }
+@keyframes f-arm-seite { 0%, 100% { --f-arm-winkel: 30deg; } 50% { --f-arm-winkel: -30deg; } }
+@media (prefers-reduced-motion: reduce) { .kiez-akteur.faehrt *, .figur.fz-laufen .f-seite * { animation: none !important; } }
+.kiez-akteur.hinter-stand .f-begleiter, .kiez-akteur.hinter-stand .f-schatten { display: none; }
+
+/* Wind, Böen, Möwen: Bäume wiegen sich alle 11 s, gleichzeitig zieht eine Böe durch */
+.kiez-szene .kz-wind { transform-box: fill-box; transform-origin: 50% 100%; animation: kz-wind 11s ease-in-out infinite; }
+@keyframes kz-wind { 0%, 58%, 100% { transform: skewX(0); } 64% { transform: skewX(-5deg); } 70% { transform: skewX(2.5deg); } 76% { transform: skewX(-2.5deg); } 84% { transform: skewX(0); } }
+.kiez-szene .kz-boe { animation: kz-boe 11s ease-in-out infinite; }
+@keyframes kz-boe { 0%, 52% { opacity: 0; transform: translateX(-90px); } 58% { opacity: 0.75; } 80% { opacity: 0.5; } 88%, 100% { opacity: 0; transform: translateX(400px); } }
+.kiez-szene .kz-moewe { transform-box: fill-box; transform-origin: 50% 100%; animation: kz-flap 0.45s ease-in-out infinite alternate; }
+@keyframes kz-flap { to { transform: scaleY(0.35); } }
+@media (prefers-reduced-motion: reduce) { .kiez-szene .kz-wind, .kiez-szene .kz-boe, .kiez-szene .kz-moewe { animation: none !important; } .kiez-szene .kz-boe { opacity: 0; } }
+
+/* Sitzen: eigene Sitzbeine (Knie vorne, Unterschenkel hängen), Körper tiefer – auf Bank und Café-Stuhl */
+.f-beine-sitz { display: none; }
+.figur.fz-warten .f-beine { display: none; }
+.figur.fz-warten .f-beine-sitz { display: inline; transform: translateY(1.5px); }
+.kiez-buehne .kz-katze { bottom: 20% !important; width: 6.5% !important; z-index: 3; }
+.kiez-schneeball { position: absolute; width: 2.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #e2e8f0); border: 1px solid #94a3b8; z-index: 7; pointer-events: none; }
+.einst-zeile-block { display: grid; gap: 0.5rem; justify-content: stretch; }
+
+/* Begleitung vs. Planen */
+.suchpunkt-klein { width: 14px; height: 14px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .25); }
+.begleitung-leiste { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; width: 100%; margin: 0 0 0.6rem; padding: 0.65rem 0.8rem; border: 0; border-radius: 14px;
+  background: color-mix(in srgb, #16a34a 18%, var(--hg2)); color: var(--text); text-align: left; font: inherit; box-shadow: inset 4px 0 0 #16a34a; }
+.begleitung-leiste .bl-text { display: grid; gap: 0.1rem; }
+.bl-punkt { width: 12px; height: 12px; border-radius: 50%; background: #16a34a; animation: f-puls 2s ease-out infinite; box-shadow: 0 0 0 3px rgb(22 163 74 / .3); }
+.app.modus-begleitung .panel { box-shadow: var(--schatten), inset 0 4px 0 #16a34a; }
+.app.modus-planen .panel { box-shadow: var(--schatten), inset 0 4px 0 #2563eb; }
+.begl-modus { margin-right: auto; color: #16a34a; font-weight: 700; font-size: 0.85rem; }
+.begl-auto { margin: 0.3rem 0; color: #16a34a; }
+.karten-hinweis { position: fixed; z-index: 40; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(90px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 0.5rem; max-width: min(92vw, 560px);
+  padding: 0.55rem 0.7rem; border-radius: 14px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); font-size: 0.88rem; animation: hinweis-ein 0.42s cubic-bezier(.2, .8, .25, 1) both; }
+@keyframes hinweis-ein { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .karten-hinweis { animation-duration: .01s; } }
+.karten-hinweis .knopf { min-height: 38px; white-space: nowrap; }
+.funkturm-tabelle { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.funkturm-tabelle th { text-align: left; color: var(--leise); font-weight: 700; font-size: 0.75rem; padding: 0.2rem 0.3rem; }
+.funkturm-tabelle td { padding: 0.3rem; border-top: 1px solid var(--linie); }
+.funkturm-tabelle tr.aktuell td { background: color-mix(in srgb, #f59e0b 16%, transparent); font-weight: 700; }
+.leg-punkt { flex: none; display: inline-block; margin: 0 10px; }
+
+/* Funkturm-Stufen */
+.funkturm-stufen { display: grid; gap: 0.35rem; margin: 0.5rem 0 0.7rem; }
+.ft-stufe { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); grid-template-areas: "name balken" "name werte"; column-gap: 0.6rem; align-items: center; padding: 0.4rem 0.6rem; border-radius: 10px; background: var(--hg2); }
+.ft-name { grid-area: name; font-weight: 700; font-size: 0.85rem; }
+.ft-balken { grid-area: balken; height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--leise) 18%, transparent); overflow: hidden; }
+.ft-balken > span { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #fbbf24, #f97316); }
+.ft-werte { grid-area: werte; color: var(--leise); }
+.ft-stufe.offen { opacity: 0.6; }
+.ft-stufe.offen .ft-balken > span { background: color-mix(in srgb, var(--leise) 45%, transparent); }
+.ft-stufe.aktuell { background: color-mix(in srgb, #f59e0b 18%, var(--hg2)); box-shadow: inset 4px 0 0 #f59e0b; }
+
+/* Hinweise an „Mein Radar“ und Begleitung im Menü */
+.nav-tab { position: relative; }
+.nav-marke { position: absolute; top: 4px; left: 34px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f97316; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--hg); }
+.app.schmal .nav-marke { left: calc(50% + 6px); top: 2px; }
+.nav-begl-symbol { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, #16a34a 22%, transparent); }
+.nav-begleitung { color: #16a34a; }
+.nav-begleitung.aktiv { color: #16a34a; background: color-mix(in srgb, #16a34a 16%, transparent); }
+.pr-hinweise { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.4rem; }
+.pr-hinweise li { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.7rem; border-radius: 12px; background: color-mix(in srgb, #f97316 14%, var(--hg2)); box-shadow: inset 4px 0 0 #f97316; font-size: 0.9rem; }
+.pr-hinweise li > span:nth-child(2) { flex: 1; }
+
+/* Heimat-Fähnchen über der Station */
+.heimat-marker { width: auto !important; height: 26px !important; padding: 0 8px 0 5px !important; border-radius: 13px !important; display: flex !important; align-items: center; gap: 4px; font: 700 11px/1 system-ui, sans-serif !important; color: #fff; white-space: nowrap; position: relative; }
+.heimat-marker::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -6px; border: 6px solid transparent; border-top-color: #f59e0b; border-bottom: 0; }
+.heimat-marker .hm-symbol { font-size: 13px; }
+.routen-popup .maplibregl-popup-content { padding: 0.45rem 0.65rem; border-radius: 10px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); }
+.routen-popup .maplibregl-popup-tip { border-top-color: var(--hg) !important; border-bottom-color: var(--hg) !important; }
+.routen-schild { display: grid; gap: 0.1rem; font-size: 0.85rem; }
+.routen-schild span { color: var(--leise); font-size: 0.78rem; }
+/* Kiez-Szenen: Funkenwurf in den Brunnen, Schneeballschlacht, Zeitung auf der Bank */
+.kiez-funke-wurf { position: absolute; z-index: 9; margin-left: -0.5em; color: #f97316; font-size: clamp(16px, 4.2vw, 28px); font-weight: 900; line-height: 1; text-shadow: 0 0 2px #fff, 0 0 8px #fde047, 0 0 14px #fbbf24; pointer-events: none; }
+.kiez-wasserkreis { position: absolute; z-index: 9; width: 9%; aspect-ratio: 4 / 1; margin-left: -4.5%; border: 2px solid rgb(255 255 255 / .9); border-radius: 50%; pointer-events: none; animation: wasserkreis 1.2s ease-out forwards; }
+@keyframes wasserkreis { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+.kiez-schneespritzer { position: absolute; z-index: 9; width: 4%; aspect-ratio: 1; margin-left: -2%; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 22%, transparent 24%), radial-gradient(circle at 15% 30%, #fff 0 12%, transparent 14%), radial-gradient(circle at 85% 35%, #fff 0 12%, transparent 14%), radial-gradient(circle at 50% 90%, #fff 0 10%, transparent 12%);
+  animation: schneespritzer .8s ease-out forwards; }
+@keyframes schneespritzer { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+.kiez-zeitung { position: absolute; bottom: calc(var(--s, 1.25) * 20px); left: 50%; transform: translateX(-50%) rotate(-4deg); font-size: calc(var(--s, 1.25) * 15px); line-height: 1; z-index: 2; transition: transform .35s ease; filter: drop-shadow(0 1px 0 #1f2937); }
+.kiez-zeitung.umblaettern { transform: translateX(-50%) rotate(5deg) scaleX(-1); }
+.kiez-szene .kz-teil.e-glitzer ellipse { animation: glitzer 1.2s ease-out; }
+@keyframes glitzer { 30% { fill: #bae6fd; filter: drop-shadow(0 0 4px #fde68a); } }
+
+/* Begleitung: „Figur folgen“ sieht anders aus als „Mein Standort“ unten rechts */
+.karten-knoepfe .knopf-folgen { position: relative; box-shadow: var(--schatten), inset 0 0 0 3px #16a34a; }
+.karten-knoepfe .knopf-folgen.aktiv { background: #16a34a; }
+.knopf-folgen .kf-pfeil { position: absolute; right: 3px; bottom: 2px; font-size: 11px; color: #16a34a; transform: rotate(-45deg); }
+.knopf-folgen.aktiv .kf-pfeil { color: #fff; }
+
+/* Kiez: Sprechblasen über allem, Gesten auf der Bank */
+.kiez-blase-oben { z-index: 30; margin-left: 0; transform: translateX(-50%); }
+.kiez-geste { position: absolute; z-index: 30; transform: translateX(-50%); font-size: clamp(18px, 4.5vw, 30px); line-height: 1; pointer-events: none; animation: geste 2.2s ease-out forwards; }
+@keyframes geste { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.4); } 18% { opacity: 1; transform: translate(-50%, -4px) scale(1.15); } 70% { opacity: 1; transform: translate(-50%, -22px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -38px) scale(.9); } }
+.kiez-akteur .figur { transition: transform .45s ease; }
+.kiez-akteur.lehnt-rechts .figur { transform: translateX(calc(4px * var(--s, 1.25))) rotate(7deg); transform-origin: 50% 90%; }
+.kiez-akteur.lehnt-links .figur { transform: translateX(calc(-4px * var(--s, 1.25))) rotate(-7deg); transform-origin: 50% 90%; }
+@media (prefers-reduced-motion: reduce) { .kiez-geste { animation-duration: .01s; } }
+
+/* Freunde */
+.freunde .fr-karte { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.4rem 0.7rem; align-items: center; padding: 0.7rem; border-radius: 14px; background: var(--hg2); margin: 0.4rem 0; }
+.freunde .fr-karte.partner { box-shadow: inset 4px 0 0 #e11d48; }
+.freunde .fr-anfrage { box-shadow: inset 4px 0 0 #e11d48; background: color-mix(in srgb, #e11d48 10%, var(--hg2)); }
+.freunde .fr-knoepfe { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.freunde .fr-text { display: grid; gap: 0.15rem; }
+.freunde .fr-kopf { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--akzent) 12%, var(--hg)); display: grid; place-items: center; }
+.freunde .fr-symbol { font-size: 1.6rem; }
+.fr-liste { list-style: none; padding: 0; margin: 0; }
+.fr-marke { font-size: 0.72rem; font-weight: 700; padding: 0.05rem 0.45rem; border-radius: 999px; background: color-mix(in srgb, var(--akzent) 15%, transparent); color: var(--akzent); }
+.fr-marke.partner { background: color-mix(in srgb, #e11d48 15%, transparent); color: #e11d48; }
+.fr-hinzu { display: grid; gap: 0.7rem; }
+.fr-feld { display: grid; gap: 0.35rem; padding: 0.7rem; border-radius: 14px; background: var(--hg2); }
+.fr-zeile { display: flex; gap: 0.4rem; }
+.fr-zeile input { flex: 1; min-width: 0; font: 700 1.05rem/1.2 ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; padding: 0.5rem 0.6rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); }
+.fr-code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.fr-code strong { font: 800 1.5rem/1 ui-monospace, monospace; letter-spacing: 0.15em; }
+.fr-teilen { display: inline-grid; gap: 0.1rem; }
+.fr-gut { color: #16a34a; }
+.freund-marker { display: grid; justify-items: center; pointer-events: auto; }
+/* sitzt der Freund mit im Wagen, ist seine eigene Figur weg (display: grid würde [hidden] sonst überstimmen) */
+.freund-marker[hidden] { display: none !important; }
+.freund-marker .fm-name { margin-top: -2px; padding: 0 0.4rem; border-radius: 8px; background: #fff; color: #1f2937; font: 700 11px/1.5 system-ui, sans-serif; box-shadow: 0 1px 3px rgb(0 0 0 / .3); white-space: nowrap; }
+.freund-marker.partner .fm-name { background: #ffe4e6; color: #9f1239; }
+.chip-teilen { background: color-mix(in srgb, #e11d48 16%, var(--hg)); color: var(--text); }
+.mk-kommentar { display: grid; gap: 0.1rem; margin-top: 0.35rem; padding: 0.4rem 0.6rem; border-radius: 10px; background: color-mix(in srgb, var(--akzent) 8%, var(--hg)); font-size: 0.88rem; }
+.mit-freund { margin: 0.5rem 0; }
+.mf-wahl { display: grid; gap: 0.45rem; padding: 0.7rem; border-radius: 14px; background: var(--hg2); }
+.mf-knoepfe { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.mf-teilen { display: flex; gap: 0.4rem; align-items: center; }
+.fr-knoepfe .primaer, .fr-zeile .primaer { width: auto; padding: 0.55rem 1rem; }
+.reise-zugang { display: block; color: var(--leise); }
+.reise-weniger { display: inline-block; margin-top: 0.25rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, #16a34a 16%, transparent); color: #16a34a; font-size: 0.78rem; font-weight: 700; }
+.besser-einstieg { display: grid; gap: 0.3rem; border-left: 4px solid #16a34a; }
+.sim-uhr { font-variant-numeric: tabular-nums; font-weight: 800; }
+
+/* Konfetti bei der Ankunft */
+.konfetti { position: absolute; left: 50%; top: -6px; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.konfetti i { position: absolute; left: 0; top: 0; width: var(--w); height: calc(var(--w) * 1.6); background: var(--f); border-radius: 1px; opacity: 0;
+  animation: konfetti-fall 2.2s cubic-bezier(.2, .6, .4, 1) var(--d) forwards; }
+@keyframes konfetti-fall {
+  0% { opacity: 1; transform: translate(0, -4px) rotate(0); }
+  20% { opacity: 1; transform: translate(calc(var(--x) * .6), -34px) rotate(calc(var(--r) * .3)); }
+  100% { opacity: 0; transform: translate(var(--x), 46px) rotate(var(--r)); }
+}
+
+/* Freunde: nichts ragt über den Rand – Code-Feld und Knopf brechen um */
+.freunde, .freunde .fr-hinzu, .freunde .fr-feld, .freunde .fr-karte, .freunde .fr-text { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.freunde .fr-zeile { flex-wrap: wrap; }
+.freunde .fr-zeile input { flex: 1 1 9rem; width: 100%; max-width: 16rem; letter-spacing: 0.08em; }
+.freunde .fr-zeile .primaer { flex: 0 0 auto; }
+.freunde .fr-knoepfe .knopf, .freunde .fr-feld > .knopf { justify-self: start; }
+.freunde .fr-code { min-width: 0; }
+.freunde .fr-code strong { font-size: clamp(1.1rem, 5vw, 1.5rem); }
+.gps-punkt { width: 12px; height: 12px; border-width: 2.5px; pointer-events: none; }
+.freunde .fr-feld > .knopf { background: var(--hg); border: 1px solid var(--linie); padding: 0.55rem 1rem; border-radius: 12px; font-weight: 700; }
+
+/* Konto-Daten auf neuem Gerät übernehmen */
+.ku-knoepfe { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ku-knoepfe .knopf { min-height: 44px; }
+/* Auszeichnungen und Karten: Text bleibt in der Karte, Vorschau als Kreis wie bei den Kiez-Ausbauten */
+.pr-auszeichnungen li > span:nth-child(2) { display: grid; gap: 0.1rem; min-width: 0; }
+.pr-auszeichnungen li > span:nth-child(3) { white-space: nowrap; }
+.ort-bild { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--hg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--leise) 30%, transparent); font-size: 1.3rem; flex: none; }
+.ort-bild svg { width: 100%; height: 100%; display: block; }
+.pr-auszeichnungen .hut-bild { width: 44px; height: 44px; border-radius: 50%; background: var(--hg); }
+.hut-karte { min-width: 0; overflow: hidden; }
+.hut-karte strong, .hut-karte .klein, .hut-karte span { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.hut-karte strong { font-size: clamp(0.74rem, 2.4vw, 0.85rem); }
+
+/* Handy hochkant: Standort-Knopf rechts über dem Panel, Kartenknöpfe darüber gestapelt – nichts kollidiert mit der Live-Leiste */
+.schmal .standort-fab { right: 12px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 76px); width: 50px; height: 50px; }
+.schmal.panel-auf .standort-fab { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--panel-h, 56dvh) + 12px); }
+.schmal.panel-gross .standort-fab { display: none; }
+/* Kartenknöpfe als Reihe links neben dem Standort-Knopf – nicht darüber, sonst stoßen sie auf kleinen Handys an den Zoom */
+.schmal .karten-knoepfe { right: 72px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 76px + 1px); grid-auto-flow: column; }
+.schmal.panel-auf .karten-knoepfe { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--panel-h, 56dvh) + 12px + 1px); }
+.standort-fab.ungenau::after { content: "!"; position: absolute; top: -2px; right: -2px; width: 18px; height: 18px; border-radius: 50%; background: #f59e0b; color: #fff; font: 800 12px/18px system-ui, sans-serif; text-align: center; }
+
+/* Zugang anfragen */
+.zugang-oeffnen { margin-top: 0.8rem; }
+.zugang-form { display: grid; gap: 0.55rem; margin-top: 1rem; padding: 1rem; border-radius: 16px; background: var(--hg2); text-align: left; }
+.zugang-form label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
+.zugang-form input, .zugang-form select, .zugang-form textarea { font: inherit; padding: 0.55rem 0.65rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); min-width: 0; }
+.zugang-form .zugang-ok { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.82rem; color: var(--leise); }
+.zugang-form .zugang-ok input { margin-top: 0.2rem; }
+.honigtopf { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+.zugang-liste { margin-bottom: 1.2rem; }
+.zugang-ablehnen { display: grid; gap: 0.4rem; margin-top: 0.4rem; }
+.zugang-ablehnen input { font: inherit; padding: 0.5rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); }
+.anmelde-abschnitt { font-size: 1rem; margin: 1.2rem 0 0.2rem; text-align: left; }
+.anmelde-selbst { margin-top: 0.8rem; }
+
+/* Fehler melden */
+.fehler-form { display: grid; gap: 0.45rem; padding: 0.4rem 0; }
+.fehler-form textarea { font: inherit; padding: 0.6rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--hg); color: var(--text); min-width: 0; resize: vertical; }
+.fehler-liste { margin-bottom: 1.2rem; }
+.fehler-text { white-space: pre-wrap; }
+.start-laden .anmelde-unter { margin-top: 0.6rem; }
+
+/* Betrieb: Zugang, Nutzung, Serverleistung für Admins */
+.betrieb { display: grid; gap: 0.6rem; padding-bottom: 1.5rem; }
+.betrieb h2 { margin: 0.2rem 0 0; }
+.betrieb h3 { margin: 0.9rem 0 0; font-size: 1rem; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.betrieb h3 .klein { font-weight: 400; color: var(--leise); }
+.bt-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.5rem; }
+.bt-kachel { background: var(--hg2); border-radius: 14px; padding: 0.6rem 0.75rem; display: grid; gap: 0.1rem; min-width: 0; }
+.bt-kachel strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
+.bt-kachel span { font-size: 0.8rem; color: var(--leise); }
+.bt-kachel.warn { background: var(--warn-hg); }
+.bt-kachel.warn strong { color: var(--warn); }
+.bt-verlauf { margin: 0.2rem 0 0.4rem; display: grid; gap: 0.25rem; }
+.bt-verlauf figcaption { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; font-weight: 600; flex-wrap: wrap; }
+.bt-verlauf figcaption .klein { font-weight: 400; font-variant-numeric: tabular-nums; }
+.bt-verlauf svg { width: 100%; height: 90px; background: var(--hg2); border-radius: 12px; touch-action: pan-y; cursor: crosshair; }
+.bt-linie { fill: none; stroke: var(--akzent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.bt-achse { stroke: var(--linie); stroke-width: 1; }
+.bt-grenze { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: 0.8; }
+.bt-fadenkreuz { stroke: var(--leise); stroke-width: 1; }
+.bt-legende { display: flex; align-items: center; gap: 0.35rem; }
+.bt-grenze-muster { display: inline-block; width: 18px; border-top: 2px dashed var(--warn); }
+.bt-balken { display: flex; align-items: flex-end; gap: 2px; height: 80px; background: var(--hg2); border-radius: 12px; padding: 6px; touch-action: pan-y; }
+.bt-balken span { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: pointer; }
+.bt-balken i { display: block; width: 100%; background: var(--akzent); border-radius: 4px 4px 0 0; opacity: 0.85; }
+.bt-balken span.gewaehlt i { opacity: 1; outline: 2px solid var(--akzent-tief); }
+.bt-zeitraum { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.bt-zeitraum .knopf.aktiv { background: var(--akzent); color: #fff; }
+.bt-fein { padding: 0.3rem 0; }
+.bt-fein summary { cursor: pointer; padding: 0.3rem 0; }
+.bt-fuss { margin: 0.4rem 0 0; }
+.bt-alarme p { margin: 0.2rem 0; }
+.bt-langsam { list-style: none; padding: 0; margin: 0.3rem 0; display: grid; gap: 0.3rem; font-size: 0.85rem; }
+.bt-langsam li { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.bt-langsam code { overflow-wrap: anywhere; }
+
+/* Herzballon wiegt leicht; Herz-Effekt bei gemeinsamer Fahrt mit dem Partner */
+.figur .f-ballon { transform-box: fill-box; transform-origin: 50% 100%; animation: f-ballon 3.2s ease-in-out infinite; }
+@keyframes f-ballon { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg) translateY(-0.6px); } }
+.herzen { position: fixed; inset: 0; pointer-events: none; z-index: 2000; overflow: hidden; }
+.herzen span { position: absolute; bottom: -2rem; font-size: 1.7rem; color: #f43f5e; animation: herz-steigen 2.6s ease-out forwards; }
+@keyframes herz-steigen { 0% { transform: translateY(0) scale(0.7); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-70vh) scale(1.2) rotate(12deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .figur .f-ballon { animation: none; } }
+.bt-geschenk { display: grid; gap: 0.6rem; }
+.bt-geschenk .feld { display: grid; gap: 0.3rem; font-weight: 600; }
+.bt-geschenk .feld input, .bt-geschenk .feld select { font: inherit; font-weight: 400; padding: 0.55rem 0.7rem; border-radius: 10px; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); min-height: 44px; }
+/* Mehr anzeigen / Weniger anzeigen unter langen Listen */
+.mehr-knopf { display: block; width: 100%; min-height: 44px; margin: 0.35rem 0 0.6rem; padding: 0.5rem; border: 1.5px dashed var(--linie); border-radius: 12px; background: transparent; color: var(--akzent); font: inherit; font-weight: 600; cursor: pointer; }
+.mehr-knopf:hover { background: var(--hg2); }
+/* kompakter Figur-Editor – Reiter, ein Farbbereich mit genau einer Farbzeile */
+.ed-ansicht { display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; align-items: center; }
+.ed-reiter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; padding: 0.25rem; border-radius: 14px; background: var(--hg2); }
+.ed-reiter-knopf { min-height: 44px; border: 0; border-radius: 11px; background: transparent; color: var(--text); font: inherit; font-weight: 600; }
+.ed-reiter-knopf[aria-selected="true"] { background: var(--hg); box-shadow: 0 1px 4px rgb(15 23 42 / 0.18); color: var(--akzent); }
+.ed-teil { display: inline-flex; align-items: center; gap: 0.4rem; }
+.ed-teil[aria-selected="true"] { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, var(--hg)); }
+.ed-punkt { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--linie); flex: none; }
+.ed-farbzeile { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 4px; margin: 0 -4px; }
+.ed-farbbereich { container-type: inline-size; }
+/* 8 Standardfarben + 🎨 passen auch auf schmalen Geräten in eine Zeile */
+.ed-farbzeile .ed-farbe, .ed-favzeile .ed-farbe { flex: none; width: clamp(26px, calc((100cqw - 48px) / 9), 34px); height: clamp(26px, calc((100cqw - 48px) / 9), 34px); border-width: 2.5px; }
+.ed-rad { font-size: 1rem; }
+button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.ed-keine, .ed-fav-weg { display: grid; place-items: center; font-weight: 700; color: var(--leise); background: var(--hg); }
+.ed-fav-weg { color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.7); }
+.ed-eigen { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.6rem; border-radius: 14px; background: var(--hg2); }
+.ed-waehler { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; overflow: hidden; cursor: pointer; }
+.ed-waehler input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.ed-favs { display: grid; gap: 0.3rem; width: 100%; }
+.ed-favzeile { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ed-fav-bearbeiten { min-height: 34px; margin-left: auto; }
+/* Sicherheitsprüfung 2026-12-09: Kartenfläche ohne WebGL2 – Hinweis statt Absturz der ganzen App */
+.karte-ohne { display: grid; place-items: start center; padding: 10rem 1.25rem 1rem; background: var(--hg2); color: var(--text); text-align: center; }
+.karte-ohne p { max-width: 26rem; margin: 0; padding: 0.9rem 1rem; border-radius: 14px; background: var(--hg); box-shadow: var(--schatten); line-height: 1.45; font-size: 0.95rem; }
+
+/* Figuren-Vorschau und private Outfit-Verwaltung */
+.ed-figur.figur { width: 96px; height: 124px; margin: 20px auto 4px; cursor: default; }
+.ed-drehen { justify-content: center; margin: .4rem 0 .2rem; }
+.ed-drehen button, .outfits-x { min-height: 44px; }
+.ed-drehen + .klein { margin-bottom: .35rem; }
+.f-zopf-bewegt { transform-box: view-box; transform-origin: 15px 21px; }
+.figur.fz-laufen .f-zopf-bewegt { animation: f-zopf-pendeln .6s ease-in-out infinite; }
+@keyframes f-zopf-pendeln {
+  0%, 100% { transform: rotate(4deg); }
+  50% { transform: rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-laufprobe { display: none; }
+  .figur.fz-laufen .f-zopf-bewegt { animation: none; }
+}
+.outfits-dialog {
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: min(42rem, calc(100% - 2rem));
+  margin: auto;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--linie);
+  border-radius: 18px;
+  background: var(--hg);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+.outfits-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.outfits-kopf, .outfits-aktionen, .outfits-liste li { display: flex; align-items: center; gap: .55rem; }
+.outfits-kopf { justify-content: space-between; margin-bottom: 1rem; }
+.outfits-kopf h2 { margin: 0; }
+.outfits-x { flex: 0 0 44px; padding: 0; font-size: 1.3rem; justify-content: center; }
+.outfits-dialog label { display: block; margin: .6rem 0 .3rem; }
+.outfits-dialog input { width: 100%; }
+.outfits-aktionen { flex-wrap: wrap; margin-top: .9rem; }
+.outfits-liste { margin: 1rem 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.outfits-liste .outfit-tragen {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-start;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.outfit-bild.figur { flex: 0 0 36px; width: 36px; height: 42px; margin-top: 6px; cursor: inherit; }
+.outfit-bild .f-koerper, .outfit-bild .f-augen { animation: none; }
+.outfits-dialog .outfits-gefahr { border-color: #b91c1c; }
+
+.figur .f-profil-glanz { animation: f-profil-glanz 5s ease-in-out infinite; }
+@keyframes f-profil-glanz {
+  0%, 64% { transform: translateX(-8px); opacity: 0; }
+  75% { opacity: .9; }
+  88%, 100% { transform: translateX(13px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .f-profil-glanz { display: none; } }
+
+/* Die Hand führt den Anker. Die Gegenrotation hält die Schnur und das Herz aufrecht. */
+.f-arm.f-arm-mit-ballon { transform-box: view-box; transform-origin: var(--f-schulter-x) var(--f-schulter-y); }
+.f-ballon-aufrecht, .f-ballon-pendelt { transform-box: view-box; transform-origin: 0 0; }
+.f-ballon-aufrecht { transform: rotate(calc(0deg - var(--f-arm-winkel, 0deg))); }
+.figur .f-ballon-pendelt { animation: f-ballon-am-griff 3.2s ease-in-out infinite; }
+@keyframes f-ballon-am-griff { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .figur .f-ballon-pendelt { animation: none; } }
+
+/* kompakte Figuren-Vorschau – Drehpfeile neben der Figur, Knöpfe oben rechts, beim Scrollen kleiner,
+   ab genug Breite geteilt (links Figur, rechts Auswahl). Farbzeile bricht um statt seitlich zu scrollen. */
+.ed-vorschau { position: sticky; top: 0; padding: 0.4rem 0.5rem 0.35rem; gap: 0.1rem; transition: padding .2s ease; }
+.ed-vorschau-knoepfe { position: absolute; top: 0.4rem; right: 0.4rem; display: flex; gap: 0.3rem; z-index: 1; }
+.ed-klein { min-height: 34px; padding: 0 0.6rem; font-size: 0.8rem; }
+.ed-buehne { display: flex; align-items: center; justify-content: center; gap: 0.75rem; margin-top: 1.6rem; }
+.ed-dreh { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1.5px solid var(--linie); background: var(--hg); color: var(--text); cursor: pointer; transition: width .2s ease, height .2s ease; }
+.ed-dreh:hover { border-color: var(--akzent); color: var(--akzent); }
+.ed-figur.figur { width: 76px; height: 98px; margin: 0; transition: width .2s ease, height .2s ease; }
+.ed-figur.figur > svg { width: 100%; height: 100%; }
+.ed-blick { color: var(--leise); }
+.ed-vorschau.kompakt { padding-top: 0.25rem; }
+.ed-vorschau.kompakt .ed-buehne { margin-top: 0.2rem; }
+.ed-vorschau.kompakt .ed-figur.figur { width: 40px; height: 52px; }
+.ed-vorschau.kompakt .ed-dreh { width: 34px; height: 34px; }
+.ed-vorschau.kompakt .ed-blick { display: none; }
+@media (prefers-reduced-motion: reduce) { .ed-vorschau, .ed-dreh, .ed-figur.figur { transition: none; } }
+.editor { container-type: inline-size; }
+@container (min-width: 620px) {
+  .editor { display: grid; grid-template-columns: minmax(200px, 34%) 1fr; column-gap: 1rem; align-items: start; }
+  .editor > * { grid-column: 2; }
+  .editor > .zurueck { grid-column: 1 / -1; }
+  .editor > .ed-vorschau { grid-column: 1; grid-row: 2 / span 60; top: 0.5rem; }
+  .editor > .ed-vorschau .ed-figur.figur { width: 110px; height: 142px; }
+  .editor > .ed-vorschau.kompakt .ed-figur.figur { width: 110px; height: 142px; }
+  .editor > .ed-vorschau.kompakt .ed-blick { display: inline; }
+}
+.outfits-ersetzen { display: grid; gap: 0.25rem; max-height: 12rem; overflow-y: auto; margin-bottom: 0.4rem; }
+/* Kompakte Vorschau: alles in einer Zeile, Knöpfe rechts daneben statt darüber */
+.ed-klein { background: var(--hg); border: 1.5px solid var(--linie); border-radius: 999px; }
+.ed-vorschau.kompakt { display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.25rem 0.5rem; }
+.ed-vorschau.kompakt .ed-vorschau-knoepfe { position: static; order: 2; }
+.ed-vorschau.kompakt .ed-buehne { margin-top: 0; gap: 0.4rem; }
+@container (min-width: 620px) {
+  .editor > .ed-vorschau.kompakt { display: grid; padding: 0.4rem 0.5rem 0.35rem; }
+  .editor > .ed-vorschau.kompakt .ed-vorschau-knoepfe { position: absolute; }
+  .editor > .ed-vorschau.kompakt .ed-buehne { margin-top: 1.6rem; gap: 0.75rem; }
+}
+.outfit-ersetzen { display: flex; align-items: center; gap: 0.55rem; min-height: 42px; padding: 0.25rem 0.6rem; border: 1.5px solid var(--linie); border-radius: 12px; cursor: pointer; }
+.outfit-ersetzen:has(input:checked) { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 12%, var(--hg)); }
+.outfit-ersetzen input { width: 18px; height: 18px; margin: 0; flex: none; }
+
+/* Profil eines Freundes: Figur mit Drehknöpfen, Kiez lesend */
+.fr-profil-knopf, .fr-name-knopf { all: unset; cursor: pointer; border-radius: 10px; }
+.fr-profil-knopf:focus-visible, .fr-name-knopf:focus-visible { outline: 2px solid var(--akzent, #2563eb); outline-offset: 2px; }
+.fr-name-knopf strong { text-decoration: underline dotted; text-underline-offset: 3px; }
+.fp-figur { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+.fp-bild { display: inline-block; width: 120px; height: 155px; }
+.fp-bild.gespiegelt { transform: scaleX(-1); }
+
+/* Laden */
+.laden { display: grid; gap: 0.6rem; }
+.laden-neu { position: absolute; top: 4px; left: 4px; padding: 0 0.35em; border-radius: 6px; background: #f97316; color: #fff; font-size: 0.7rem; font-weight: 800; }
+.hut-karte { position: relative; }
+.laden-punkt { display: inline-block; width: 8px; height: 8px; margin-left: 0.35em; border-radius: 50%; background: #f97316; vertical-align: middle; }
+.laden-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.laden-zeile { position: relative; display: grid; gap: 0.15rem; padding-top: 1.1rem; }
+.laden-preis { justify-self: end; font-weight: 700; }
+.laden-stufe .laden-teile { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.laden-abholen { display: grid; gap: 0.35rem; border: 2px solid #f59e0b; }
+
+/* Geschlossene Umhänge V5 */
+/* Bewegung des geschlossenen Stoffes um den Kragen. */
+.figur .f-cape-geschlossen { transform-box: view-box; transform-origin: 24px 29px; }
+@media (prefers-reduced-motion: no-preference) {
+  .figur.fa-winken .f-cape-geschlossen { animation: cape-gruss 1.8s ease-in-out; }
+  .figur.fa-winken .f-cape-hinten { animation-direction: reverse; animation-name: cape-gruss-hinten; }
+  .figur.fz-laufen .f-cape-seite { animation: cape-schritt .6s ease-in-out infinite; }
+  .figur.fa-joggen .f-cape-geschlossen, .figur.fa-huepfen .f-cape-geschlossen { animation: cape-schritt .6s ease-in-out 3; }
+}
+@keyframes cape-gruss {
+  0%, 100% { transform: none; }
+  20%, 50%, 80% { transform: skewY(-6deg) scaleX(1.05); }
+  35%, 65% { transform: skewY(-2deg) scaleX(1.02); }
+}
+@keyframes cape-gruss-hinten {
+  0%, 100% { transform: none; }
+  20%, 50%, 80% { transform: skewY(6deg) scaleX(1.05); }
+  35%, 65% { transform: skewY(2deg) scaleX(1.02); }
+}
+@keyframes cape-schritt {
+  0%, 100% { transform: skewX(-1deg); }
+  50% { transform: skewX(-4deg) scaleY(.98); }
+}
+
+/* Fahrzeuge V2: eigene Ebene über der Karte, unter Markern; Bewegung als Übergang auf transform (Compositor) */
+.fahrzeug-ebene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.fahrzeug-ebene .fz { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.fahrzeug-ebene .fz img { position: absolute; width: var(--fz-b); height: var(--fz-h); left: calc(var(--fz-b) / -2); top: calc(var(--fz-h) / -2); opacity: .95; }
+.fahrzeug-ebene .fz-linie { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; font: 700 11px/1.1 "Noto Sans", system-ui, sans-serif;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 1px 1px 1px #fff, -1px -1px 1px #fff, 1px -1px 1px #fff, -1px 1px 1px #fff; }
+.fahrzeug-ebene .fz-plus { position: absolute; left: calc(var(--fz-b) / 2 - 6px); top: calc(var(--fz-h) / -2 - 6px); padding: 0 .3em; border-radius: 8px; background: #1f2937; color: #fff; font: 700 10px/1.4 system-ui, sans-serif; }
+
+/* Bahnhofsansicht: schwebendes Fenster über der Karte, minimierbar und vergrößerbar */
+.bahnhof-fenster { position: absolute; z-index: 30; right: 12px; bottom: 76px; width: min(420px, calc(100vw - 24px)); max-height: min(60vh, 560px);
+  display: flex; flex-direction: column; gap: .4rem; padding: .6rem .7rem; border-radius: 16px; background: var(--hg); color: var(--text); box-shadow: var(--schatten); overflow: hidden; }
+.bahnhof-fenster.gross { left: 12px; top: 12px; right: 12px; bottom: 76px; width: auto; max-height: none; }
+.bahnhof-fenster.mini { flex-direction: row; align-items: center; padding: .25rem .35rem .25rem .7rem; width: auto; max-width: calc(100vw - 24px); }
+.bf-leiste { all: unset; cursor: pointer; font-weight: 700; padding: .3rem 0; }
+.bf-kopf { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.bf-knoepfe { display: flex; gap: .25rem; }
+.bf-knopf { min-width: 2rem; height: 2rem; border-radius: 10px; border: 1px solid var(--rand, #d1d5db); background: var(--hg2); color: inherit; font-size: 1.05rem; cursor: pointer; }
+.bf-gleise { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: .35rem; }
+.bf-gleis { display: grid; grid-template-columns: 2.4rem 1fr; gap: .45rem; align-items: start; padding: .35rem .3rem; border-radius: 10px; background: var(--hg2); }
+.bf-gleis.belegt { outline: 2px solid #22c55e55; }
+.bf-nr { display: grid; place-items: center; height: 2.2rem; border-radius: 8px; background: #1e3a8a; color: #fff; font-weight: 800; }
+.bf-inhalt { display: grid; gap: .25rem; min-width: 0; }
+.bf-zug { all: unset; cursor: pointer; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; border-bottom: 3px solid #94a3b8; padding-bottom: .2rem; }
+.bf-zug .bf-pfeil { font-weight: 800; color: #16a34a; }
+.bf-zuginfo { display: grid; min-width: 0; }
+.bf-frei { color: var(--leise); border-bottom: 3px dashed #cbd5e1; padding-bottom: .2rem; }
+.bf-naechste { display: grid; gap: .1rem; }
+.bf-folgt { all: unset; cursor: pointer; display: grid; grid-template-columns: 4.6rem auto 1fr; gap: .35rem; align-items: center; font-size: .9rem; }
+.bf-zeit { font-variant-numeric: tabular-nums; }
+.bf-ziel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-fuss { margin: 0; }
+.bahnhof-fenster.gross .bf-gleise { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+/* Böen im Kiez: wie bisher per SMIL – 11 s Takt, sichtbar 48–90 %, Bahn läuft 48→90 % (Strich mit Kurve .35 .1 .65 .9) */
+.kz-boe-zug { animation: kz-boe-zug 11s linear infinite; }
+@keyframes kz-boe-zug {
+  0%, 48% { opacity: 0; transform: translate(-60px, var(--y)); }
+  53%, 84% { opacity: 1; }
+  90%, 100% { opacity: 0; transform: translate(40px, var(--y2)); }
+}
+.kz-boe-strich { animation: kz-boe-strich 11s linear infinite; }
+@keyframes kz-boe-strich {
+  0% { stroke-dashoffset: var(--l); }
+  48% { stroke-dashoffset: var(--l); animation-timing-function: cubic-bezier(.35, .1, .65, .9); }
+  90%, 100% { stroke-dashoffset: var(--z); }
+}
+@media (prefers-reduced-motion: reduce) { .kz-boe-zug, .kz-boe-strich { animation: none; } }
+/* App installieren / Standort-Hilfe */
+.ai-fenster h3.ai-zwischen { margin: 0.4rem 0 0; font-size: 1rem; font-weight: 700; }
+.ai-schritte { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.35rem; line-height: 1.4; }
+.ai-symbol { display: inline-block; padding: 0 0.3rem; border-radius: 6px; background: var(--hg2); }
+.ai-bild { display: grid; place-items: center; background: var(--hg2); border-radius: 18px; padding: 0.6rem 0; }
+.ai-bild .hs-telefon { height: min(28vh, 240px); }
+.ai-knoepfe { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: flex-end; }
+.ai-knoepfe > * { min-height: 48px; padding: 0 1rem; margin: 0; flex: 1 1 auto; }
+.link-knopf { border: 0; background: none; padding: 0; color: var(--akzent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.mr-bild { display: grid; justify-items: center; gap: 0.8rem; padding: 1rem; width: 100%; }
+.mr-logo { width: 72px; height: 72px; border-radius: 18px; box-shadow: var(--schatten); }
+.mr-kacheln { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; width: min(300px, 100%); }
+.mr-kachel { display: grid; justify-items: center; gap: 0.1rem; padding: 0.7rem 0.4rem; border-radius: 14px; background: var(--hg); text-align: center; }
+.mr-kachel > span { font-size: 1.6rem; }
+.mr-kachel em { font-style: normal; font-size: 0.78rem; color: var(--leise); }
+/* Laden neu – Kachelraster mit Bild, Kaufen und Schenken */
+.laden-reiter { flex-wrap: wrap; }
+.laden-raster { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.55rem; }
+.laden-karte { position: relative; display: grid; justify-items: center; align-content: start; gap: 0.25rem; padding: 0.6rem 0.5rem; border-radius: 16px; border: 2px solid var(--linie); background: var(--hg2); text-align: center; min-width: 0; }
+.laden-karte strong { font-size: 0.9rem; line-height: 1.15; overflow-wrap: anywhere; }
+.laden-karte .laden-text { font-size: 0.75rem; line-height: 1.25; color: var(--leise); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.laden-karte .hut-bild { width: 64px; height: 72px; }
+.laden-bild { width: 100%; max-width: 120px; height: 72px; }
+.laden-knoepfe { display: flex; gap: 0.35rem; width: 100%; margin-top: auto; }
+.laden-knoepfe .kl-kaufen { flex: 1; justify-content: center; padding: 0 0.4rem; font-size: 0.85rem; }
+.laden-schenken { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; font-size: 1.1rem; }
+.laden-karte.hat { opacity: 0.85; }
+.laden-alles { margin: 0.4rem 0; padding: 0.9rem; border-radius: 14px; background: var(--ok-hg); color: var(--ok); font-weight: 700; text-align: center; }
+.laden-fuer { display: grid; gap: 0.25rem; }
+.laden-alles-schalter { display: flex; gap: 0.4rem; align-items: center; margin: 0.4rem 0; }
+.laden-hinweis { padding: 0.6rem 0.8rem; border-radius: 12px; background: var(--hg2); }
+.laden-werbung { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0.7rem; align-items: center; padding: 0.7rem; border-radius: 16px;
+  background: linear-gradient(135deg, rgb(37 99 235 / 0.12), rgb(234 88 12 / 0.12)); }
+.laden-werbung > div { display: grid; gap: 0.2rem; }
+.laden-werbung-bild { width: 88px; height: 96px; }
+.laden-schmuck { display: block; width: 100%; height: 46px; margin: -0.2rem 0 -0.3rem; }
+.laden-schmuck-text { height: auto; text-align: center; font-size: 1.3rem; letter-spacing: 0.4em; }
+.laden-fest.laden-weihnachten { border-radius: 18px; background: linear-gradient(180deg, rgb(220 38 38 / 0.08), transparent 40%); }
+.geschenk-karte { border-color: #f59e0b; }
+.geschenk-karte .primaer { width: 100%; margin: 0; }
+.schenken .ed-chips { flex-wrap: wrap; }
+/* Kiez aufgeräumt */
+.kiez-aktionen { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.kiez-aktionen > * { flex: 1 1 auto; justify-content: center; }
+.kiez-start { display: grid; gap: 0.4rem; border: 2px dashed var(--akzent); }
+.kiez-leise { color: var(--leise); }
+.kiez-inventar { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 0.5rem; }
+.kiez-inventar li { display: grid; justify-items: center; gap: 0.2rem; padding: 0.5rem 0.4rem; border-radius: 14px; background: var(--hg2); text-align: center; min-width: 0; }
+.kiez-inventar li strong { font-size: 0.82rem; overflow-wrap: anywhere; }
+.kiez-inventar li .knopf { min-height: 40px; width: 100%; justify-content: center; font-size: 0.82rem; }
+.kiez-inventar li.aus .ki-bild { opacity: 0.35; filter: grayscale(1); }
+.ki-bild { width: 100%; max-width: 96px; height: 58px; }
+.ki-fest { color: var(--leise); }
+.info-klappe { margin: 0.3rem 0; }
+.info-klappe > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 0.7rem; border-radius: 999px;
+  background: var(--hg2); color: var(--akzent); font-weight: 700; font-size: 0.85rem; }
+.info-klappe > summary::-webkit-details-marker { display: none; }
+.info-klappe[open] > summary { margin-bottom: 0.3rem; }
+/* Rucksack */
+.pr-figur-spalte { display: grid; justify-items: center; gap: 0.35rem; }
+.rucksack-knopf { position: relative; gap: 0.3rem; }
+.rucksack-knopf.rk-klein { min-height: 36px; padding: 0 0.6rem; font-size: 0.8rem; }
+.rk-symbol { font-size: 1.15em; }
+.rk-zahl { min-width: 1.4em; padding: 0 0.3em; border-radius: 999px; background: #f97316; color: #fff; font-size: 0.72rem; font-weight: 800; text-align: center; }
+.rs-raster { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 0.45rem; }
+.rs-kachel { position: relative; width: 100%; aspect-ratio: 1; display: grid; justify-items: center; align-content: center; gap: 0.1rem; padding: 0.3rem; border: 2px solid transparent;
+  border-radius: 14px; background: var(--hg2); color: var(--text); font: inherit; }
+.rs-kachel.auf { border-color: var(--akzent); }
+.rs-symbol { font-size: 1.8rem; line-height: 1; }
+.rs-anzahl { position: absolute; top: 4px; right: 6px; min-width: 1.4em; border-radius: 999px; background: var(--akzent); color: #fff; font-size: 0.72rem; font-weight: 800; }
+.rs-name { font-size: 0.72rem; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.rs-frisch { font-size: 0.66rem; color: var(--leise); }
+.rs-info { display: grid; gap: 0.35rem; }
+.rs-info .kb-knoepfe { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+
+/* Genießen bei vollen Stärkungen – Knopf wirkt blass, Antippen erklärt warum */
+.rs-voll { opacity: .55; }
+.rs-hinweis { display: block; padding: .45rem .6rem; border-radius: 10px; background: #fef3c7; color: #78350f; font-size: .85rem; }
+
+/* ⓘ-Knopf neben Überschriften öffnet ein Hinweisfenster (statt Aufklapptext) */
+.info-knopf { display: inline-grid; place-items: center; width: 30px; height: 30px; min-width: 30px; margin-left: .35rem; padding: 0; border-radius: 999px;
+  border: 1px solid var(--linie); background: var(--hg2); color: var(--leise); font-size: .95rem; line-height: 1; vertical-align: middle; cursor: pointer; }
+.info-knopf::before { content: ""; position: absolute; inset: -7px; } /* größere Trefferfläche */
+.info-knopf { position: relative; }
+.hinweis-inhalt { display: grid; gap: .5rem; font-size: .9rem; margin: .4rem 0 .6rem; }
+.hinweis-inhalt p, .hinweis-inhalt ul { margin: 0; }
+.hinweis-inhalt ul { padding-left: 1.1rem; display: grid; gap: .25rem; }
+.pr-titel { display: flex; align-items: center; }
+.kiez-werte { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }
+.wert-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .2rem .6rem; border-radius: 999px; background: var(--hg2); font-size: .82rem; font-weight: 600; }
+.laden-effekt { font-size: .75rem; font-weight: 700; color: var(--ok, #15803d); }
+.kofi-meldung { margin: .3rem 0; padding: .4rem .7rem; border-radius: 12px; background: #fef3c7; color: #7c2d12; font-weight: 600; }
+.hinweis-fenster .outfits-aktionen { justify-content: flex-end; }
+.hinweis-fenster .outfits-aktionen .primaer { flex: 1; }
+/* Ko-fi-Link an der Überschrift */
+.kofi-link { display: inline-flex; align-items: center; margin-left: .45rem; padding: .2rem .65rem; min-height: 30px; border-radius: 999px;
+  background: #ff5e5b; color: #fff; font-size: .8rem; font-weight: 700; text-decoration: none; }
+
+/* Einladungen zu gemeinsamen Fahrten */
+.einladungen { display: grid; gap: .5rem; margin-bottom: .8rem; }
+.einladung-karte .reise-kette { display: inline-flex; gap: .25rem; vertical-align: middle; }
+.einladung-karte .ek-status { display: block; margin-top: .2rem; }
+.einladung-fenster .reise-kette { display: inline-flex; gap: .25rem; vertical-align: middle; }
+/* Drehpfeil dreht sich beim Tippen kurz in Drehrichtung mit */
+.dreh-pfeil { transition: transform .3s ease-out; }
+button:active > .dreh-rechts { transform: rotate(45deg); }
+button:active > .dreh-links { transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .dreh-pfeil { transition: none; } button:active > .dreh-pfeil { transform: none; } }
+.einladung-push { display: grid; gap: .25rem; }
+.einladung-push .ep-info { color: var(--text-leise, #64748b); }
+/* erwartete Zeit wie bei der Bahn – unter bzw. hinter der Planzeit, rot bei Verspätung */
+.zeit .abw .erw { font-weight: 800; }
+.erw-zeit { font-weight: 700; }
+.erw-zeit.spaet { color: var(--warn); } .erw-zeit.frueh { color: var(--ok); }
+/* Live-Lage der Begleitung */
+.live-lage { display: grid; gap: .5rem; margin: .6rem 0; padding: .7rem .8rem; border-radius: 14px; background: var(--hg2); }
+.ll-fahrt { display: grid; gap: .3rem; }
+.ll-zeile { display: flex; gap: .5rem; align-items: flex-start; font-variant-numeric: tabular-nums; }
+.ll-umstieg { margin: 0; padding: .35rem .55rem; border-radius: 10px; font-size: .92rem; }
+.ll-umstieg.ll-gut { background: var(--ok-hg); } .ll-umstieg.ll-knapp { background: var(--gelb-hg); } .ll-umstieg.ll-schlecht { background: var(--warn-hg); color: var(--warn); }
+.ll-ausfall { display: grid; gap: .35rem; padding: .5rem .6rem; border-radius: 10px; background: var(--warn-hg); color: var(--warn); }
+.ll-ausfall .knopf { justify-self: start; }
+.ll-ersatz { margin: 0; padding-left: 1.1rem; color: var(--text); }
+.ll-hinweis { margin: 0; color: var(--info, #0369a1); }
+.ll-recht { margin: 0; }
+.ll-stand { margin: 0; color: var(--leise); }
+/* Haltsymbole über Fahrzeugen und Figuren (klickdurchlässig), Popups darüber */
+.halt-oben { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; }
+.maplibregl-popup { z-index: 3; }
+/* Fahrzeug folgen – blau statt grün (Figur folgen) */
+.karten-knoepfe .knopf-fahrzeug { box-shadow: var(--schatten), inset 0 0 0 3px var(--akzent); }
+.karten-knoepfe .knopf-fahrzeug.aktiv { background: var(--akzent); color: #fff; }
+.knopf-fahrzeug .kf-pfeil { color: var(--akzent); }
+.knopf-fahrzeug.aktiv .kf-pfeil { color: #fff; }
+/* Kompass nur, wenn die Karte gedreht ist (Kinokamera); Tipp = zurück auf Norden */
+.maplibregl-map:not(.karte-gedreht) .maplibregl-ctrl-compass { display: none; }

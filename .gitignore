@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+data/
+backups/
+*.pbf
+*.pem
+__pycache__/
+*.pyc
+node_modules/
+.tsbuild/
+
+# Eigene Betreiberdaten (Domains, Server, Checklisten, Sperrliste für scripts/oeffentlich-pruefen.sh) – nie ins Repository
+.privat/
+

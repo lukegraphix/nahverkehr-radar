@@ -1,0 +1,55 @@
+// E2E „Über / Selbst hosten“: Versionsanzeige und Projektlinks auf Desktop, iPhone und iPad.
+// Aufruf: docker run --rm --network host -v <repo>:/w -w /w mcr.microsoft.com/playwright:v1.65.2-noble \
+//   node tests/ueber/e2e.cjs http://127.0.0.1:4300 [erwartete-version] [bilder-ordner]
+// Prüft: Version sichtbar und gleich der package.json, Quellcode-Link zeigt auf Tag oder Revision dieser Version,
+// „Was ist neu?“, „Selbst hosten“, Issue-Vorlagen, Quellen und Lizenzen, Rechtslinks aus /api/instanz, keine Seitenfehler.
+const pw = require("playwright");
+const fs = require("fs");
+const path = require("path");
+const [basis = "http://127.0.0.1:4300", erwartet, bilder] = process.argv.slice(2);
+const version = erwartet || JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")).version;
+const GERAETE = [
+  ["Desktop", "chromium", { viewport: { width: 1366, height: 900 } }],
+  ["iPhone", "webkit", pw.devices["iPhone 15"]],
+  ["iPad", "webkit", pw.devices["iPad (gen 7)"]],
+];
+let fehler = 0;
+const pruefe = (geraet, name, ok, info = "") => { console.log(`${ok ? "✓" : "✗"} ${geraet}: ${name}${info ? ` – ${info}` : ""}`); if (!ok) fehler++; };
+
+(async () => {
+  const instanz = await (await fetch(`${basis}/api/instanz`)).json();
+  for (const [name, engine, geraet] of GERAETE) {
+    const b = await pw[engine].launch();
+    const ctx = await b.newContext({ ...geraet, locale: "de-DE" });
+    await ctx.addInitScript(() => { localStorage.setItem("radar.einfuehrung", "1"); localStorage.setItem("radar.app.spaeter", String(Date.now())); sessionStorage.setItem("radar.app.gefragt", "1"); });
+    const p = await ctx.newPage();
+    const seitenfehler = []; p.on("pageerror", (e) => seitenfehler.push(String(e).slice(0, 120)));
+    await p.goto(basis, { waitUntil: "domcontentloaded" });
+    await p.getByRole("button", { name: /Einstellungen/ }).first().click();
+    const gruppe = p.locator("details.einst-klapp", { hasText: "Über / Selbst hosten" });
+    await gruppe.locator("summary").click();
+    const text = await gruppe.locator(".app-version").innerText();
+    pruefe(name, "Version sichtbar", text.includes(`Version ${version}`), text);
+    const revision = (/·\s*([0-9a-f]{7})/.exec(text) || [])[1] || null;
+    const href = async (t) => gruppe.getByRole("link", { name: t }).getAttribute("href").catch(() => null);
+    const quellcode = await href(/Quellcode/);
+    const ref = revision ? new RegExp(`/tree/${revision}[0-9a-f]*$`) : new RegExp(`/tree/v${version.replace(/\./g, "\\.")}$`);
+    pruefe(name, "Quellcode-Link auf diese Version", Boolean(quellcode && quellcode.startsWith(instanz.quellcode.replace(/\/$/, "")) && ref.test(quellcode)), quellcode);
+    pruefe(name, "Was ist neu?", /\/blob\/[^/]+\/CHANGELOG\.md$/.test((await href(/Was ist neu/)) || ""));
+    pruefe(name, "Selbst hosten", /\/blob\/[^/]+\/docs\/installation\.md$/.test((await href(/Selbst hosten/)) || ""));
+    pruefe(name, "Fehler melden", ((await href(/Fehler melden/)) || "").endsWith("/issues/new?template=fehler.yml"));
+    pruefe(name, "Verbesserung vorschlagen", ((await href(/Verbesserung vorschlagen/)) || "").endsWith("/issues/new?template=verbesserung.yml"));
+    pruefe(name, "Quellen und Lizenzen", (await href(/Quellen und Lizenzen/)) === "/quellen.html");
+    pruefe(name, "Projekt unterstützen nur mit SPENDEN_URL", (await href(/Projekt unterstützen/)) === (instanz.spenden || null));
+    pruefe(name, "Impressum nur mit IMPRESSUM_URL", (await href(/Impressum/)) === (instanz.impressum || null));
+    const box = await gruppe.boundingBox(); const breite = await p.evaluate(() => innerWidth);
+    pruefe(name, "nichts ragt seitlich heraus", Boolean(box && box.x >= 0 && box.x + box.width <= breite + 1), box ? `${Math.round(box.x)}+${Math.round(box.width)} / ${breite}` : "");
+    if (bilder) { await gruppe.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(bilder, `ueber-${name}.png`) }); }
+    const quellen = await ctx.request.get(`${basis}/quellen.html`);
+    pruefe(name, "/quellen.html erreichbar", quellen.ok());
+    pruefe(name, "keine Seitenfehler", seitenfehler.length === 0, seitenfehler.join(" | "));
+    await b.close();
+  }
+  console.log(fehler ? `${fehler} Prüfung(en) fehlgeschlagen` : "Alle Prüfungen bestanden");
+  process.exit(fehler ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

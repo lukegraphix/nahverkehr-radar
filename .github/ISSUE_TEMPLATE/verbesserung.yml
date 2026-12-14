@@ -1,0 +1,22 @@
+name: Verbesserung vorschlagen
+description: Idee für eine neue Funktion oder eine Verbesserung.
+labels: ["vorschlag"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Welches Problem soll gelöst werden?
+      description: Beschreibe die Situation unterwegs oder im Betrieb, in der dir etwas fehlt.
+    validations:
+      required: true
+  - type: textarea
+    id: vorschlag
+    attributes:
+      label: Dein Vorschlag
+    validations:
+      required: true
+  - type: textarea
+    id: alternativen
+    attributes:
+      label: Alternativen
+      description: Optional. Welche anderen Lösungen hast du dir überlegt?

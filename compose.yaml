@@ -1,0 +1,149 @@
+# Nahverkehr-Radar – Dienste (db, migrate, api, worker, router, backup).
+# Direkt mit `docker compose` oder als Docker-Compose-Anwendung in Coolify nutzbar (docs/installation.md).
+# Öffentlich nur `api` (Port 3000) über den Reverse-Proxy. Der Router ist zusätzlich nur auf 127.0.0.1 erreichbar –
+# für die Betriebsskripte auf dem Host (Smoke-Test nach dem Fahrplan-Update). Weitere Ports nur in compose.dev.yaml.
+# Variablen mit „:?“ sind Pflicht (Erklärung je Variable in .env.example); ohne sie startet Compose nicht.
+name: nahverkehr-radar
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U radar -d radar"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: infra/app/Dockerfile, args: { SOURCE_COMMIT: "${SOURCE_COMMIT:-}", RADAR_REVISION: "${RADAR_REVISION:-}" } }
+    image: nahverkehr-radar/app:dev
+    command: ["node_modules/.bin/tsx", "apps/worker/src/cli.ts", "migrieren"]
+    environment:
+      DATABASE_URL: postgres://radar:${POSTGRES_PASSWORD}@db:5432/radar
+      # getrennte Laufzeitrollen. Leer = alle Dienste wie bisher als Eigentümer "radar".
+      # Passwörter nur aus [0-9a-f] (z. B. openssl rand -hex 24), weil sie in DATABASE_URL stehen.
+      DB_APP_USER: ${DB_APP_USER:-}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-}
+      DB_WORKER_USER: ${DB_WORKER_USER:-}
+      DB_WORKER_PASSWORD: ${DB_WORKER_PASSWORD:-}
+      DB_BACKUP_USER: ${DB_BACKUP_USER:-}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:-}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: infra/app/Dockerfile, args: { SOURCE_COMMIT: "${SOURCE_COMMIT:-}", RADAR_REVISION: "${RADAR_REVISION:-}" } }
+    image: nahverkehr-radar/app:dev
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      DATABASE_URL: postgres://${DB_APP_USER:-radar}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@db:5432/radar
+      ROUTER_BASE_URL: http://router:8080
+      # Eigene DBF-Instanz (docs/quellen-und-lizenzen.md); leer = Fähigkeit aus, keine Anfragen an fremde Installationen.
+      DBF_BASE_URL: ${DBF_BASE_URL:-}
+      ACCESS_MODE: ${ACCESS_MODE:-invite}
+      # Erstes Verwaltungskonto (Anmeldung mit Adresse + Code, ohne Einladung); leer = keins
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      # Leistungsbericht bei Auffälligkeiten: Empfänger, mehrere mit Komma; leer = alle Admin-Konten
+      BERICHT_EMAIL: ${BERICHT_EMAIL:-}
+      # Proxys, deren X-Forwarded-For gilt (Standard: private Netze); "aus" = keine
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Eigene Rechtstexte (https-Links, z. B. auf der eigenen Website) und Quellcode der laufenden Version
+      IMPRESSUM_URL: ${IMPRESSUM_URL:-}
+      DATENSCHUTZ_URL: ${DATENSCHUTZ_URL:-}
+      QUELLCODE_URL: ${QUELLCODE_URL:-}
+      # Optional: Spendenseite für die Serverkosten (https, z. B. Ko-fi); leer = kein Spendenhinweis
+      SPENDEN_URL: ${SPENDEN_URL:-}
+      # Ko-fi-Mitgliedschaft: Verification Token aus Ko-fi → Settings → API; leer = Webhook aus
+      KOFI_VERIFICATION_TOKEN: ${KOFI_VERIFICATION_TOKEN:-}
+      # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      # Nur der öffentliche Schlüssel; leer = Push-Erinnerungen aus
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+    expose: ["3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      router: { condition: service_healthy }
+
+  worker:
+    build: { context: ., dockerfile: infra/app/Dockerfile, args: { SOURCE_COMMIT: "${SOURCE_COMMIT:-}", RADAR_REVISION: "${RADAR_REVISION:-}" } }
+    image: nahverkehr-radar/app:dev
+    command: ["node_modules/.bin/tsx", "apps/worker/src/cli.ts", "wecker"]
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      DATABASE_URL: postgres://${DB_WORKER_USER:-radar}:${DB_WORKER_PASSWORD:-${POSTGRES_PASSWORD}}@db:5432/radar
+      ROUTER_BASE_URL: http://router:8080
+      API_BASE_URL: http://api:3000
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:?}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  router:
+    build: infra/router/container
+    image: nahverkehr-radar/router:motis-v2.11.4
+    restart: unless-stopped
+    user: "${RADAR_UID:-1000}:${RADAR_GID:-1000}"
+    # Aktiver Datenstand (Link "aktiv" aus infra/router/aktivieren.sh). Nach dem Umschalten:
+    #   docker compose restart router
+    volumes:
+      # ROUTER_DATA_DIR (Pflicht) = <daten>/aktiv/data. Beschreibbar: LMDB (Kacheln, Linienverläufe) legt Lock-Dateien an.
+      # Ohne „:?“, weil Coolify Sonderzeichen in Volume-Quellen ablehnt; fehlt der Wert, scheitert der Start an der leeren Quelle.
+      - ${ROUTER_DATA_DIR}:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/motis:uid=${RADAR_UID:-1000},gid=${RADAR_GID:-1000}
+    mem_limit: ${ROUTER_MEM_LIMIT:-9g}
+    expose:
+      - "8080"
+    ports:
+      - "127.0.0.1:${ROUTER_HOST_PORT:-8091}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 60s
+
+  # Tägliche Datenbanksicherung (pg_dump, Format custom) mit Aufbewahrung; Kopie außer Haus siehe docs/betrieb.md
+  backup:
+    build: infra/backup
+    image: nahverkehr-radar/backup:dev
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${DB_BACKUP_USER:-radar}
+      PGDATABASE: radar
+      PGPASSWORD: ${DB_BACKUP_PASSWORD:-${POSTGRES_PASSWORD}}
+      BACKUP_UHRZEIT: ${BACKUP_UHRZEIT:-02:30}
+      BACKUP_TAGE: ${BACKUP_TAGE:-14}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - db-backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db-data:
+  db-backups:

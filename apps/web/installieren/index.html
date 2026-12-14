@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#09182e" />
+    <title>Nahverkehr-Radar – kostenlos auf dein Handy</title>
+    <meta
+      name="description"
+      content="Finde Bus und Bahn in deiner Nähe, plane Umstiege und lass dich ans Losgehen erinnern. Nahverkehr-Radar kostenlos auf iPhone, iPad und Android installieren."
+    />
+    <meta property="og:title" content="Krieg ich die Bahn noch? | Nahverkehr-Radar" />
+    <meta
+      property="og:description"
+      content="Deine nächsten Abfahrten, dein Weg zum Steig und Meldungen von unterwegs. Kostenlos für iPhone, iPad und Android."
+    />
+    <meta property="og:image" content="/installation/abendlinie.webp" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Radar" />
+    <link rel="stylesheet" href="./seite.css" />
+    <script type="module" src="./seite.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap" aria-label="Hauptmenü">
+        <a class="brand" href="/"><img src="/icon.svg" width="43" height="43" alt="" />Nahverkehr-Radar</a>
+        <a class="navlink" href="#einblicke">Funktionen</a>
+        <a class="navlink" href="#installation">Installation</a>
+        <a class="open" href="/"
+          >Radar öffnen
+          <span aria-hidden="true"
+            ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></svg></span
+        ></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <img
+          class="scene"
+          src="/installation/abendlinie.webp"
+          alt="Eine gelbe Straßenbahn rollt in der Abendsonne an die Haltestelle."
+          fetchpriority="high"
+        />
+        <div class="wrap">
+          <p class="label"><i></i>Bus, Tram &amp; Bahn in ganz Deutschland</p>
+          <h1>Krieg ich die<br />Bahn <em>noch?</em></h1>
+          <p class="lead">
+            Sieh, was in deiner Nähe fährt, finde den Weg zum richtigen Steig und lass dich erinnern, wenn es
+            Zeit ist, loszugehen.
+          </p>
+          <div class="actions">
+            <a href="#installation" class="cta install"
+              ><svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg
+              ><span>Kostenlos installieren</span></a
+            ><a href="#einblicke" class="more">App ansehen ↓</a>
+          </div>
+          <p class="note">Für iPhone, iPad und Android · Ohne Abo</p>
+        </div>
+      </section>
+      <section class="tour wrap" id="einblicke">
+        <div class="tourtext">
+          <p class="label"><i></i>Ein Blick ins Radar</p>
+          <h2>Von der Haustür<br />bis zum Ziel.</h2>
+          <div class="features">
+            <button data-clip="naehe" aria-pressed="true">
+              <b>Was fährt gleich hier ab?</b
+              ><span
+                >Entdecke auf der Karte die Abfahrten der nächsten 30 Minuten im Umkreis von einem
+                Kilometer.</span
+              >
+            </button>
+            <button data-clip="route" aria-pressed="false">
+              <b>Wie komme ich da hin?</b
+              ><span
+                >Vergleiche Verbindungen mit Fußwegen und Umstiegen. Am Bahnhof siehst du Gleise und Steige,
+                soweit die Daten vorliegen.</span
+              >
+            </button>
+            <button data-clip="begleiten" aria-pressed="false">
+              <b>Wann muss ich los?</b
+              ><span
+                >Wähle deine Fahrt und aktiviere die Erinnerung. Unterwegs zeigt dir die Begleitung, wo du
+                umsteigst.</span
+              >
+            </button>
+            <button data-clip="melden" aria-pressed="false">
+              <b>Pünktlich oder verspätet?</b
+              ><span
+                >Melde mit deinem Konto, ob sie pünktlich ist, später kommt oder ausfällt. So hilfst du den
+                Leuten am nächsten Halt.</span
+              >
+            </button>
+          </div>
+        </div>
+        <div class="demo">
+          <div class="phone">
+            <video
+              playsinline
+              muted
+              controls
+              preload="none"
+              poster="/installation/abfahrten.jpg"
+              aria-label="App-Aufnahme zu Abfahrten in der Nähe"
+            >
+              <source src="/anleitung/naehe.webm" type="video/webm" />
+              <source src="/anleitung/naehe.mp4" type="video/mp4" />
+            </video>
+          </div>
+          <p id="caption" aria-live="polite">App-Aufnahme · In der Nähe</p>
+          <a class="source" href="/quellen.html">Karte © OpenStreetMap-Mitwirkende · Quellen</a>
+        </div>
+      </section>
+      <section class="kiez">
+        <div class="wrap pair">
+          <div>
+            <p class="label"><i></i>Mein Radar</p>
+            <h2>Deine Fahrten.<br />Dein Kiez.</h2>
+            <p>
+              Heute mit der Tram zur Arbeit, morgen mit Freunden an den See. Für per GPS bestätigte,
+              begleitete Fahrten sammelst du Funken. Damit gestaltest du deinen Kiez und holst dir neue Hüte
+              für deine Figur.
+            </p>
+          </div>
+          <div class="crew" aria-label="Vier Figuren aus dem Radar-Editor" role="img">
+            <img src="/installation/figur-0.svg" alt="" /><img src="/installation/figur-1.svg" alt="" /><img
+              src="/installation/figur-2.svg"
+              alt=""
+            /><img src="/installation/figur-3.svg" alt="" />
+          </div>
+        </div>
+      </section>
+      <section id="installation" class="wrap setup" tabindex="-1">
+        <div>
+          <p class="label"><i></i>Installation</p>
+          <h2>Radar auf<br />dein Handy.</h2>
+          <p>Starte direkt über das Radar-Symbol. Karte, Abfahrten und Routen kannst du ohne Konto nutzen.</p>
+          <div class="qr" hidden>
+            <canvas width="180" height="180" aria-label="QR-Code zur Installationsseite"></canvas>
+            <div><b>Mit dem Handy scannen</b><br />Öffnet diese Anleitung auf deinem Gerät.</div>
+          </div>
+          <button class="copy">Installationslink kopieren</button
+          ><input hidden readonly aria-label="Installationslink zum Kopieren" />
+        </div>
+        <div class="guide">
+          <p id="embedded" hidden>
+            Im Browser einer anderen App geöffnet? Tippe im Menü auf „Im Browser öffnen“ oder kopiere den Link
+            in Safari oder Chrome.
+          </p>
+          <div class="switch" aria-label="Gerät wählen" role="group">
+            <button data-os="ios" aria-pressed="true">iPhone / iPad</button>
+            <button data-os="android" aria-pressed="false">Android</button>
+            <button data-os="desktop" aria-pressed="false">Computer</button>
+          </div>
+          <button id="native" class="cta" hidden>Jetzt installieren</button>
+          <p id="state" role="status"></p>
+          <article id="ios">
+            <h3>Mit Safari installieren</h3>
+            <ol>
+              <li>
+                Öffne diese Seite in <strong>Safari</strong>. Tippe auf <strong>Teilen</strong>
+                <svg class="share" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 15V2M7 7l5-5 5 5M7 10H4v12h16V10h-3" /></svg
+                >, gegebenenfalls zuerst auf „…“.
+              </li>
+              <li>
+                Wähle <strong>„Zum Home-Bildschirm“</strong>. Je nach Version findest du die Aktion unter
+                „Mehr“ oder „Zu Home-Bildschirm hinzufügen“.
+              </li>
+              <li>
+                Aktiviere <strong>„Als Web-App öffnen“</strong>, falls angezeigt. Tippe auf
+                <strong>„Hinzufügen“</strong> und öffne Radar über das neue Symbol.
+              </li>
+            </ol>
+            <p>
+              Für Erinnerungen öffnest du die installierte App und erlaubst Mitteilungen bei der
+              Fahrtbegleitung. Dafür brauchst du mindestens iOS oder iPadOS 16.4.
+            </p>
+          </article>
+          <article id="android">
+            <h3>Mit Chrome installieren</h3>
+            <ol>
+              <li>
+                Öffne diese Seite in <strong>Chrome</strong> und tippe oben rechts auf das Menü
+                <strong>⋮</strong>.
+              </li>
+              <li>
+                Wähle <strong>„Zum Startbildschirm hinzufügen“</strong> und dann
+                <strong>„Installieren“</strong>. Manche Versionen zeigen direkt „App installieren“.
+              </li>
+              <li>Bestätige die Installation und öffne <strong>Radar</strong> über das App-Symbol.</li>
+            </ol>
+            <p>
+              Wenn nur eine Verknüpfung angeboten wird, öffne Radar im normalen Browserfenster und prüfe das
+              Menü dort erneut.
+            </p>
+          </article>
+          <article id="desktop">
+            <h3>Am Computer nutzen</h3>
+            <ol>
+              <li>
+                Öffne Radar in <strong>Chrome oder Edge</strong>. Klicke, falls verfügbar, auf das
+                Installationssymbol in der Adressleiste.
+              </li>
+              <li>
+                Bestätige mit <strong>„Installieren“</strong>. Auf dem Mac findest du in Safari unter „Ablage“
+                die Option <strong>„Zum Dock hinzufügen“</strong>.
+              </li>
+            </ol>
+            <p>Kein Installationssymbol? Du kannst Radar auch direkt im Browser nutzen.</p>
+          </article>
+          <a class="textlink" href="/"
+            >Radar im Browser öffnen
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></svg
+          ></a>
+        </div>
+      </section>
+      <section class="window">
+        <img
+          class="scene"
+          loading="lazy"
+          src="/installation/fensterplatz.webp"
+          alt="Eine Reisende schaut aus der Tram auf den Kanal im Abendlicht."
+        />
+        <div class="wrap">
+          <h2>Fensterplatz<br />statt Fahrplan.</h2>
+          <p>
+            Such dir eine Verbindung aus, stell deine Erinnerung und schau auf dem Weg auch mal nach draußen.
+          </p>
+          <a class="cta" href="/"
+            >Meine Route planen
+            <span aria-hidden="true"
+              ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></svg></span
+          ></a>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div>
+        <a class="brand" href="/"><img src="/icon.svg" width="38" height="38" alt="" />Nahverkehr-Radar</a>
+        <p>
+          Fahrzeugpositionen können auf dem Fahrplan beruhen. Für aktuelle Verbindungen brauchst du Internet.
+        </p>
+      </div>
+      <nav aria-label="Weitere Links">
+        <a id="spenden" hidden
+          >Auf Ko-fi unterstützen
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></svg></a
+        ><a id="impressum" hidden>Impressum</a><a id="datenschutz" hidden>Datenschutz</a
+        ><a href="/quellen.html">Quellen</a
+        ><a id="quellcode" hidden>Quellcode</a>
+      </nav>
+    </footer>
+  </body>
+</html>
