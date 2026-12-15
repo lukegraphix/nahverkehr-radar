@@ -902,6 +902,7 @@ export function Karte(p: Props) {
     let frische: ReturnType<typeof setInterval> | null = null;
     let letzterStatus: { anzahl: number; hinweis: string | null } | null = null;
     let fehlerHinweis: string | null = null;          // bleibt sichtbar bis zum nächsten erfolgreichen Abruf
+    let gueltigBis = 0;                                // Ende des Datenfensters der letzten Antwort (Server: 3 min)
     const sichtbar = () => document.visibilityState !== "hidden";
     const status = (anzahl: number, hinweis: string | null) => {
       if (letzterStatus && letzterStatus.anzahl === anzahl && letzterStatus.hinweis === hinweis) return;
@@ -950,6 +951,7 @@ export function Karte(p: Props) {
           if (nr !== laufNr || !rueck.current.fahrzeugeAn) return;   // veraltet oder inzwischen ausgeschaltet
           fz.current = abschnitteFortschreiben(fz.current, d.abschnitte.map(vorbereiten), Date.now());
           versorgt = { ...ziel, um: Date.now() };
+          gueltigBis = Date.parse(d.bis) || Date.now() + 180_000;
           fehlerHinweis = null;
           zeichnen();
         })
@@ -957,6 +959,9 @@ export function Karte(p: Props) {
           if (nr !== laufNr || (e as Error).name === "AbortError") return;
           versorgt = null; // nächste Bewegung oder der Frische-Takt versucht es erneut
           fehlerHinweis = (e as { status?: number }).status === 429 ? (e as Error).message : "Fahrzeuge derzeit nicht verfügbar";
+          // Abgelaufene Daten nicht weiterzeigen: ohne neue Abschnitte „stünden“ sonst alle Fahrzeuge an ihrem
+          // nächsten Halt und würden dort zu „+n“-Stapeln zusammengefasst
+          if (Date.now() > gueltigBis) { fz.current = []; zeichnen(); }
           status(letzterStatus?.anzahl ?? 0, fehlerHinweis);
         })
         .finally(() => { if (nr === laufNr) laeuft = null; });
