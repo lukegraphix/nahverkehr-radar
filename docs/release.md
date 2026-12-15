@@ -42,6 +42,15 @@ Ein Release wird erst veröffentlicht, wenn das **von GitHub erzeugte** Quellcod
 
 **Deployment einer Instanz** ist ein eigener Schritt ([docs/betrieb.md](betrieb.md#aktualisierung-auf-eine-neue-version)): Tag, `main` und ausgelieferter Commit müssen übereinstimmen.
 
+## Roadmap-PDF austauschen
+
+Die öffentliche Roadmap liegt unter `apps/web/public/roadmap/roadmap.pdf` und ist dauerhaft unter `/roadmap/roadmap.pdf` erreichbar (Link in Einstellungen → Über / Selbst hosten). Für eine neue Fassung wird nur diese Datei ersetzt – gleicher Name, keine Jahreszahl oder Version im Dateinamen, keine Codeänderung.
+
+- Datei austauschen und als Dokumentationscommit auf `main` übernehmen (`docs(roadmap): Roadmap aktualisieren`).
+- Keine neue App-Version und kein eigener GitHub-Release für reine PDF-Pflege. **Ausnahme** zur Regel „Tag, `main` und ausgelieferter Commit stimmen überein“: Liegen zwischen letztem Tag und `main` ausschließlich solche PDF-Commits, darf `main` ausgeliefert werden; die angezeigte App-Version bleibt die des letzten Tags.
+- Die Datei steckt im Web-Build; sichtbar wird sie erst nach einem normalen Deployment der Instanz.
+- Auslieferung mit `Cache-Control: public, max-age=0` und ETag: Browser prüfen bei jedem Öffnen auf eine neue Fassung. Der Service Worker speichert die PDF nicht.
+
 ## Vorlage für Release Notes
 
 ```markdown

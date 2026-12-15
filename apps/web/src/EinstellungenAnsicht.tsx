@@ -139,6 +139,7 @@ export function EinstellungenAnsicht({ konto, onAnleitung, onInstallieren }: { k
         {projekt.fehler && <a className="einst-link" href={projekt.fehler} target="_blank" rel="noopener"><UiSymbol name="melden" groesse={18} /> Fehler melden (GitHub)</a>}
         {projekt.vorschlag && <a className="einst-link" href={projekt.vorschlag} target="_blank" rel="noopener"><UiSymbol name="ziel" groesse={18} /> Verbesserung vorschlagen</a>}
         {instanz.spenden && <a className="einst-link" href={instanz.spenden} target="_blank" rel="noopener"><span aria-hidden>☕</span> Projekt unterstützen</a>}
+        <a className="einst-link" href="/roadmap/roadmap.pdf" target="_blank" rel="noopener noreferrer" type="application/pdf" aria-label="Roadmap & Ausblick (PDF, öffnet in neuem Tab)"><UiSymbol name="karte" groesse={18} /> Roadmap &amp; Ausblick <span className="einst-zusatz" aria-hidden>PDF</span></a>
         <a className="einst-link" href="/quellen.html"><UiSymbol name="info" groesse={18} /> Quellen und Lizenzen</a>
         {instanz.impressum && <a className="einst-link" href={instanz.impressum} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Impressum</a>}
         {instanz.datenschutz && <a className="einst-link" href={instanz.datenschutz} target="_blank" rel="noopener"><UiSymbol name="info" groesse={18} /> Datenschutzerklärung</a>}

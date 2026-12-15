@@ -24,6 +24,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/tiles/")) return; // nie aus dem Speicher
+  if (url.pathname.startsWith("/roadmap/")) return; // offline: Browser-Fehlerseite statt App-Start (austauschbare PDF, nie gespeichert)
   if (e.request.mode === "navigate") { e.respondWith(caches.match("/index.html").then((r) => r || fetch(e.request))); return; }
   if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/glyphs/") || SHELL.includes(url.pathname)) {
     e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));

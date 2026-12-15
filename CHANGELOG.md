@@ -4,6 +4,9 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Neu
+- Die öffentliche Roadmap ist jetzt direkt über Einstellungen → Über / Selbst hosten erreichbar (`/roadmap/roadmap.pdf`).
+
 ## [0.1.3] – 2026-12-15
 
 ### Behoben

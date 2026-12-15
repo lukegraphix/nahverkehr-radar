@@ -404,6 +404,7 @@ a { color: var(--akzent); }
 .einladung-link { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: center; }
 .einladung-link code { font-size: 0.75rem; word-break: break-all; background: var(--hg); padding: 0.4rem; border-radius: 8px; }
 .einladung-link .klein { grid-column: 1 / -1; }
+.einst-zusatz { margin-left: auto; font-size: 0.75rem; font-weight: 700; color: var(--leise); }
 button.einst-link { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: var(--text); font-size: 1rem; padding: 0; text-align: left; }
 button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise); }
 .mod-liste { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; }
