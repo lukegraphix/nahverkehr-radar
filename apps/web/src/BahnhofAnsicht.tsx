@@ -108,7 +108,7 @@ export function BahnhofAnsicht({ haltId, onZu, onFahrt }: { haltId: string; onZu
       <ul className="bf-gleise">
         {gleise.map((g) => (
           <li key={g.steig || "ohne"} className={`bf-gleis${g.jetzt ? " belegt" : ""}`}>
-            <span className="bf-nr" aria-label={`${bahn && /^\d/.test(g.steig) ? "Gleis" : "Steig"} ${g.steig || "ohne Angabe"}`}>{g.steig || "–"}</span>
+            <span className={`bf-nr${g.steig.length > 3 ? " lang" : ""}`} aria-label={`${bahn && /^\d/.test(g.steig) ? "Gleis" : "Steig"} ${g.steig || "ohne Angabe"}`}>{g.steig || "–"}</span>
             <span className="bf-inhalt">
               {g.jetzt ? <Zug e={g.jetzt} halt={t!.halt} jetzt={jetzt} onFahrt={onFahrt} /> : <span className="bf-frei klein">frei</span>}
               {g.naechste.length > 0 && (

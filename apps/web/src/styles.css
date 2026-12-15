@@ -1479,7 +1479,9 @@ button.ed-rad { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #
 .bf-gleise { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: .35rem; }
 .bf-gleis { display: grid; grid-template-columns: 2.4rem 1fr; gap: .45rem; align-items: start; padding: .35rem .3rem; border-radius: 10px; background: var(--hg2); }
 .bf-gleis.belegt { outline: 2px solid #22c55e55; }
-.bf-nr { display: grid; place-items: center; height: 2.2rem; border-radius: 8px; background: #1e3a8a; color: #fff; font-weight: 800; }
+.bf-nr { display: grid; place-items: center; min-height: 2.2rem; padding: .2rem .1rem; box-sizing: border-box; border-radius: 8px; background: #1e3a8a; color: #fff; font-weight: 800; text-align: center; line-height: 1.1; overflow-wrap: normal; word-break: keep-all; }
+/* Längere Bezeichnungen („3 E-F“, „1 (U2)“, „Pos. 1“): kleiner, Umbruch nur an Leerzeichen, Box wächst mit */
+.bf-nr.lang { font-size: .72rem; }
 .bf-inhalt { display: grid; gap: .25rem; min-width: 0; }
 .bf-zug { all: unset; cursor: pointer; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; border-bottom: 3px solid #94a3b8; padding-bottom: .2rem; }
 .bf-zug .bf-pfeil { font-weight: 800; color: #16a34a; }
