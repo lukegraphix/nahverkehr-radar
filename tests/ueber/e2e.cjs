@@ -1,7 +1,7 @@
 // E2E „Über / Selbst hosten“: Versionsanzeige und Projektlinks auf Desktop, iPhone und iPad.
 // Aufruf: docker run --rm --network host -v <repo>:/w -w /w mcr.microsoft.com/playwright:v1.65.2-noble \
 //   node tests/ueber/e2e.cjs http://127.0.0.1:4300 [erwartete-version] [bilder-ordner]
-// Prüft: Version sichtbar und gleich der package.json, Quellcode-Link zeigt auf Tag oder Revision dieser Version,
+// Prüft: Roadmap-Link und -PDF, Version sichtbar und gleich der package.json, Quellcode-Link zeigt auf Tag oder Revision dieser Version,
 // „Was ist neu?“, „Selbst hosten“, Issue-Vorlagen, Quellen und Lizenzen, Rechtslinks aus /api/instanz, keine Seitenfehler.
 const pw = require("playwright");
 const fs = require("fs");
@@ -24,6 +24,7 @@ const pruefe = (geraet, name, ok, info = "") => { console.log(`${ok ? "✓" : "�
     await ctx.addInitScript(() => { localStorage.setItem("radar.einfuehrung", "1"); localStorage.setItem("radar.app.spaeter", String(Date.now())); sessionStorage.setItem("radar.app.gefragt", "1"); });
     const p = await ctx.newPage();
     const seitenfehler = []; p.on("pageerror", (e) => seitenfehler.push(String(e).slice(0, 120)));
+    let roadmapVorab = 0; p.on("request", (r) => { if (r.url().includes("/roadmap/")) roadmapVorab++; });
     await p.goto(basis, { waitUntil: "domcontentloaded" });
     await p.getByRole("button", { name: /Einstellungen/ }).first().click();
     const gruppe = p.locator("details.einst-klapp", { hasText: "Über / Selbst hosten" });
@@ -42,11 +43,16 @@ const pruefe = (geraet, name, ok, info = "") => { console.log(`${ok ? "✓" : "�
     pruefe(name, "Quellen und Lizenzen", (await href(/Quellen und Lizenzen/)) === "/quellen.html");
     pruefe(name, "Projekt unterstützen nur mit SPENDEN_URL", (await href(/Projekt unterstützen/)) === (instanz.spenden || null));
     pruefe(name, "Impressum nur mit IMPRESSUM_URL", (await href(/Impressum/)) === (instanz.impressum || null));
+    const roadmap = gruppe.getByRole("link", { name: /Roadmap & Ausblick/ });
+    pruefe(name, "Roadmap-Link relativ, neuer Tab, noopener", (await roadmap.getAttribute("href")) === "/roadmap/roadmap.pdf" && (await roadmap.getAttribute("target")) === "_blank" && /noopener/.test((await roadmap.getAttribute("rel")) || ""));
+    pruefe(name, "Roadmap nicht vorab geladen", roadmapVorab === 0, String(roadmapVorab));
     const box = await gruppe.boundingBox(); const breite = await p.evaluate(() => innerWidth);
     pruefe(name, "nichts ragt seitlich heraus", Boolean(box && box.x >= 0 && box.x + box.width <= breite + 1), box ? `${Math.round(box.x)}+${Math.round(box.width)} / ${breite}` : "");
     if (bilder) { await gruppe.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(bilder, `ueber-${name}.png`) }); }
     const quellen = await ctx.request.get(`${basis}/quellen.html`);
     pruefe(name, "/quellen.html erreichbar", quellen.ok());
+    const pdf = await ctx.request.get(`${basis}/roadmap/roadmap.pdf`);
+    pruefe(name, "Roadmap-PDF als PDF ausgeliefert", pdf.ok() && /^application\/pdf/.test(pdf.headers()["content-type"] || "") && (await pdf.body()).subarray(0, 5).toString() === "%PDF-");
     pruefe(name, "keine Seitenfehler", seitenfehler.length === 0, seitenfehler.join(" | "));
     await b.close();
   }
