@@ -55,6 +55,7 @@ export async function statischRegistrieren(app: FastifyInstance, opts: { routerB
   if (opts.webDist) {
     const root = path.resolve(opts.webDist);
     app.get("/installieren", async (_req, reply) => reply.redirect("/installieren/"));
+    app.get("/roadmap", async (_req, reply) => reply.redirect("/roadmap/"));
     // Versionierte Bundles: ein Jahr; alles andere (index.html, sw.js, manifest): immer neu prüfen.
     await app.register(fastifyStatic, { root: path.join(root, "assets"), prefix: "/assets/", maxAge: "365d", immutable: true, decorateReply: false });
     await app.register(fastifyStatic, { root, prefix: "/", maxAge: 0, allowedPath: (p) => !p.startsWith("/assets/") });

@@ -17,15 +17,16 @@ function revision(): string {
 }
 
 // Im Betrieb liefert die API die gebaute App, Kacheln und Schriften vom selben Ursprung aus.
-// Zweiter Einstieg /installieren/: ohne Schrägstrich lieferte der Entwicklungsserver die Karte – wie in Fastify weiterleiten.
+// Zweiter Einstieg /installieren/ und Seite /roadmap/: ohne Schrägstrich lieferte der Entwicklungsserver die Karte – wie in Fastify weiterleiten.
 const installierenWeiterleiten: Plugin = {
   name: "installieren-weiterleiten",
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
       const [pfad, query] = (req.url ?? "").split("?");
-      if (pfad !== "/installieren") return next();
+      if (pfad === "/roadmap/") { req.url = "/roadmap/index.html"; return next(); } // statische Seite aus public/
+      if (pfad !== "/installieren" && pfad !== "/roadmap") return next();
       res.statusCode = 301;
-      res.setHeader("location", `/installieren/${query ? `?${query}` : ""}`);
+      res.setHeader("location", `${pfad}/${query ? `?${query}` : ""}`);
       res.end();
     });
   },

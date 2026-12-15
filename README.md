@@ -6,7 +6,7 @@
 
 **Selbst hostbare ÖPNV-Karte für ganz Deutschland** – Abfahrten in der Nähe, Routen mit Fußwegen, Fahrzeuge auf der Karte, Fahrtbegleitung mit Push, Fahrgastmeldungen und ein kleines Spiel rund um die eigenen Fahrten.
 
-[Live-Demo](https://radar.lukegraphix.de) · [App installieren](https://radar.lukegraphix.de/installieren/) · [Selbst hosten](docs/installation.md) · [Mitmachen](CONTRIBUTING.md) · [Ko-fi](https://ko-fi.com/lukegraphix)
+[Live-Demo](https://radar.lukegraphix.de) · [App installieren](https://radar.lukegraphix.de/installieren/) · [Selbst hosten](docs/installation.md) · [Roadmap (PDF)](apps/web/public/roadmap/roadmap.pdf) · [Mitmachen](CONTRIBUTING.md) · [Ko-fi](https://ko-fi.com/lukegraphix)
 
 </div>
 
