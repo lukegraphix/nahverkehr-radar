@@ -113,7 +113,8 @@ export class Betrieb {
       const l = this.jeRoute.get(route) ?? [];
       if (l.length < 5_000) l.push(ms);
       this.jeRoute.set(route, l);
-      if (reply.statusCode >= 500) this.f5xx++;
+      // Jeder Serverfehler ins Log – auch bei Routen, deren Anfrage-Log auf „warn“ steht (Anmeldung, Sicherungen)
+      if (reply.statusCode >= 500) { this.f5xx++; this.o.log?.error({ route, status: reply.statusCode, ms: Math.round(ms) }, "Serverfehler"); }
       if (reply.statusCode === 429) this.f429++;
       if (!pfad.startsWith("/api/admin/")) this.besuch(req.ip, req.konto?.id ?? null);
     });
