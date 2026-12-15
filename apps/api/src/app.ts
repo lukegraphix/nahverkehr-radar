@@ -16,6 +16,7 @@ import { reiseAktualisieren } from "./reiseLive.ts";
 import { verkehrsmittelAus } from "@radar/contracts";
 import type { AktiverStand, HalteIndex } from "./halte.ts";
 import { RouterFehler, type Motis } from "./motis.ts";
+import { FahrzeugKacheln } from "./fahrzeugkacheln.ts";
 import { halteAufbereiten } from "./steiglage.ts";
 import { erlaubt, fahrzeugAus, motisModi, ortAus, platzhalterErsetzen, reiseAus, sortieren } from "./reise.ts";
 import type { Wachen } from "./wachen.ts";
@@ -594,6 +595,7 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
 
   // Fahrzeuge auf Fahrplanposition. Kartenausschnitt verrät grob den Ort: kein Logging, kleine Flächen, kurzer Cache.
   const fahrzeugCache = new Map<string, { um: number; antwort: FahrzeugeAntwort }>();
+  const fahrzeugKacheln = new FahrzeugKacheln((min, max, von, bis) => d.motis.fahrzeuge(min, max, 14, von, bis));
   app.get("/api/fahrzeuge", { logLevel: "silent" }, async (req, reply) => {
     const p = FahrzeugQuery.safeParse(req.query);
     if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", pruefText(p.error)));
@@ -614,12 +616,12 @@ export function buildApp(d: Abhaengigkeiten): FastifyInstance {
     let roh;
     try {
       // 10 min voraus fragen, aber nur stehende Fahrzeuge zusätzlich liefern (fahrzeugeMitHalt): sonst verschwand ein Zug,
-      // der länger als ~1 min am Gleis steht, bis 3 min vor seiner Weiterfahrt
-      // 30 min weiter zurück fragen und um bekannte Verspätungen (DBF) verschieben – ein Zug mit +13 fährt sonst
-      // nach Plan ein, obwohl die Tafel +13 zeigt. Verschobene Abschnitte vor dem Fenster fallen danach weg.
-      // Rückblick = größte bekannte Verspätung (+5 min), mindestens 30 min, höchstens 180 min
-      const rueckMs = Math.min(180, Math.max(30, verspaetungen.maxMin(t.getTime()) + 5)) * 60_000;
-      const plan = await d.motis.fahrzeuge(rmin, rmax, zoom, new Date(von.getTime() - rueckMs), new Date((minute + 10) * 60_000));
+      // der länger als ~1 min am Gleis steht, bis 3 min vor seiner Weiterfahrt.
+      // Bekannte Verspätungen (DBF): eigene Planzeit-Fenster je Verspätung, danach verschieben – ein Zug mit +13 fährt
+      // sonst nach Plan ein, obwohl die Tafel +13 zeigt. Kacheln und schmale Fenster statt eines langen Rückblicks
+      // (Router-Grenze „too many trips“, fahrzeugkacheln.ts).
+      const { plan } = await fahrzeugKacheln.holen(rmin, rmax, von.getTime(), verspaetungen.minuten(t.getTime()),
+        (id) => (verspaetungen.fuer(id, t.getTime())?.min ?? 0) !== 0, stand.name);
       zugTafelnAuffrischen(stand, plan, t.getTime());
       roh = fahrzeugeMitHalt(fahrzeugeVerschieben(plan, verspaetungen, von.getTime(), t.getTime()), bis.getTime());
     } catch (err) {

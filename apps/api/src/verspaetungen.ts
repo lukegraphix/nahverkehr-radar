@@ -35,11 +35,11 @@ export class Verspaetungen {
     if (jetzt - b.um > this.maxAlterMs) { this.m.delete(fahrtId); return null; }
     return b;
   }
-  /** Größte frische Verspätung in Minuten (für den Rückblick der Fahrzeuge); 0 ohne Einträge. */
-  maxMin(jetzt = Date.now()): number {
-    let m = 0;
-    for (const b of this.m.values()) if (jetzt - b.um <= this.maxAlterMs && b.min > m) m = b.min;
-    return m;
+  /** Verschiedene frische Verspätungen in Minuten (für die Zeitfenster der Fahrzeuge). */
+  minuten(jetzt = Date.now()): number[] {
+    const m = new Set<number>();
+    for (const b of this.m.values()) if (jetzt - b.um <= this.maxAlterMs) m.add(b.min);
+    return [...m];
   }
   /** Muss die Tafel für diese Fahrt neu gelesen werden? (keine oder ältere Beobachtung als `frischMs`) */
   veraltet(fahrtId: string, jetzt = Date.now(), frischMs = 2 * 60_000): boolean {

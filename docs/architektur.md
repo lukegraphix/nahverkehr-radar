@@ -30,6 +30,7 @@ Ein Datenstand umfasst den MOTIS-Index (aus OSM-Extrakt und GTFS) und den Haltes
 
 - **Sollfahrplan:** deutschlandweiter Fahrplan (GTFS) im Router. Fahrzeugpositionen auf der Karte werden aus Fahrplan und Linienverlauf berechnet, nicht gemessen; die App kennzeichnet das.
 - **Live:** optional aus einer eigenen DBF-Instanz für Bahnhöfe (Verspätung, Ausfall, Hinweise, Gleis). Die API gleicht Abfahrten nur bei eindeutiger Zuordnung ab, merkt sich Verspätungen je Fahrt für begrenzte Zeit und verschiebt damit Tafeln, Fahrtverläufe und simulierte Fahrzeuge. Ohne Live-Eintrag gilt „Fahrplan“.
+- **Fahrzeugabruf:** Die API fragt den Router in einem festen Kachelraster (0,2° × 0,3°) und schmalen Zeitfenstern ab; verspätete Fahrten bekommen eigene Fenster. Alle Nutzer im selben Gebiet teilen sich je Kachel und Minute einen Abruf, höchstens vier laufen gleichzeitig. Lehnt der Router einen Abruf wegen zu vieler Fahrten ab, wird die Kachel geteilt; fällt nur ein Teil aus, kommt der Rest.
 - **Fahrgastmeldungen:** eigene Kategorie, nie als amtliche Störung dargestellt; Moderation durch die Verwaltung, Antworten von Verkehrsunternehmen möglich.
 
 Jeder Live-Wert trägt Quelle, Beobachtungszeit und Gültigkeit (`packages/contracts`).

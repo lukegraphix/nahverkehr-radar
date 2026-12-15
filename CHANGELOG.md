@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Fahrzeuge fielen in dichten Gebieten (großer Kartenausschnitt in Berlin) oder nach dem Aufruf von Bahnhofstafeln mit stark verspäteten Zügen mit „Fahrzeuge derzeit nicht verfügbar“ aus, weil der Router zu viele Fahrten auf einmal ablehnte. Die API fragt jetzt in festen Kacheln und schmalen Zeitfenstern ab, teilt Abrufe zwischen allen Nutzern und teilt bei Ablehnung weiter auf.
+- Nach einem fehlgeschlagenen Abruf erschienen alle Fahrzeuge als „+n“-Stapel an Halten. Abgelaufene Fahrzeugdaten werden jetzt nicht mehr angezeigt.
+
 ## [0.1.2] – 2026-12-15
 
 ### Behoben
