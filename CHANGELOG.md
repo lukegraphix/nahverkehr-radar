@@ -4,10 +4,16 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.1.2] – 2026-12-15
+
 ### Behoben
 
 - Betriebsberichte per E-Mail nennen die Instanz (Hostname aus `APP_ORIGIN`) in Betreff und Kopfzeile, damit Berichte mehrerer Server unterscheidbar sind.
 - Jeder Serverfehler (5xx) wird mit Route und Status protokolliert, auch bei Routen mit reduziertem Anfrage-Log (Anmeldung, Sicherungen).
+
+### Aktualisierung
+
+- Keine Datenbankmigration, keine neuen Umgebungsvariablen.
 
 ## [0.1.1] – 2026-12-14
 
