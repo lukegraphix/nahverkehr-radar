@@ -327,12 +327,20 @@ export function empfehlungen(w: Messwerte, st: Statistik, z: Zugang): string[] {
   return e;
 }
 
+/** Hostname aus APP_ORIGIN (ohne Port), sonst Rechnername. */
+export function instanzName(app: string | null): string {
+  try { if (app) return new URL(app).hostname; } catch { /* ungültige URL */ }
+  return os.hostname();
+}
+
 function berichtInhalt(o: { alarme: Alarm[]; w: Messwerte; st: Statistik; verlauf: Messwerte[]; zugang: Zugang; app: string | null }): { betreff: string; text: string; html: string } {
   const { w, st, alarme, zugang } = o;
   const sp = 100 - pz(w.speicherFrei, w.speicherGesamt);
   const pp = w.platteGesamt && w.platteFrei != null ? 100 - pz(w.platteFrei, w.platteGesamt) : null;
   const zeit = new Date(w.um).toLocaleString("de-DE", { timeZone: "Europe/Berlin" });
-  const betreff = alarme.length ? `⚠️ Nahverkehr-Radar: ${alarme.map((a) => a.titel).join(", ")}` : "Nahverkehr-Radar: Betriebsbericht";
+  // Instanz im Betreff, damit Berichte mehrerer Server (z. B. Test und Live) unterscheidbar sind
+  const instanz = instanzName(o.app);
+  const betreff = alarme.length ? `⚠️ Nahverkehr-Radar ${instanz}: ${alarme.map((a) => a.titel).join(", ")}` : `Nahverkehr-Radar ${instanz}: Betriebsbericht`;
   // Stundenwerte der letzten 24 h (Maximum je Stunde)
   const stunden = new Map<string, { last: number; p95: number; besucher: number; anfragen: number }>();
   for (const m of o.verlauf) {
@@ -367,7 +375,7 @@ function berichtInhalt(o: { alarme: Alarm[]; w: Messwerte; st: Statistik; verlau
     "Hallo,", "",
     alarme.length ? "die Leistungsmessung hat Auffälligkeiten gefunden:" : "hier der angeforderte Betriebsbericht.", "",
     ...alarme.map((a) => `  ⚠ ${a.titel}: ${a.wert} (Grenze ${a.grenze})`), ...(alarme.length ? [""] : []),
-    `Stand: ${zeit} · Zugang: ${zugangText}`, "",
+    `Instanz: ${instanz} · Stand: ${zeit} · Zugang: ${zugangText}`, "",
     "== Empfehlung ==", ...emp.map((x) => `- ${x}`), "",
     "== Server ==", ...zeilen.map(([k, v, rot]) => `${rot ? "⚠ " : "  "}${k.padEnd(30)} ${v}`), "",
     "== Nutzung ==", ...nutzung.map(([k, v]) => `  ${k.padEnd(30)} ${v}`), "",
@@ -383,7 +391,7 @@ function berichtInhalt(o: { alarme: Alarm[]; w: Messwerte; st: Statistik; verlau
   const html = `<!doctype html><html lang="de"><body style="margin:0;background:#f8fafc;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a">
 <div style="max-width:640px;margin:0 auto;padding:24px 16px">
 <h1 style="font-size:20px;margin:0 0 4px">${alarme.length ? "⚠️ Auffälligkeiten im Betrieb" : "Betriebsbericht"}</h1>
-<p style="margin:0 0 16px;color:#475569">${esc(zeit)} · ${esc(zugangText)}</p>
+<p style="margin:0 0 16px;color:#475569">${esc(instanz)} · ${esc(zeit)} · ${esc(zugangText)}</p>
 ${alarme.length ? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 16px;margin-bottom:16px">${alarme.map((a) => `<p style="margin:4px 0"><b>${esc(a.titel)}</b><br>${esc(a.wert)} <span style="color:#64748b">(Grenze ${esc(a.grenze)})</span></p>`).join("")}</div>` : ""}
 <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 16px;margin-bottom:16px"><b>Empfehlung</b><ul style="margin:6px 0 0;padding-left:20px">${emp.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
 <h2 style="font-size:16px;margin:20px 0 6px">Server</h2>

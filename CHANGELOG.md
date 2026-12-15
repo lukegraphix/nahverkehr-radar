@@ -4,6 +4,10 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Betriebsberichte per E-Mail nennen die Instanz (Hostname aus `APP_ORIGIN`) in Betreff und Kopfzeile, damit Berichte mehrerer Server unterscheidbar sind.
+
 ## [0.1.1] – 2026-12-14
 
 ### Neu
