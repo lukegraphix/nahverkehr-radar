@@ -5,25 +5,26 @@
 <meta name="theme-color" content="#0f172a">
 <link rel="icon" href="/favicon-32.png">
 <style>
-:root{--text:#0f172a;--leise:#475569;--flaeche:#f1f5f9;--linie:#e2e8f0;--akzent:#1e3a8a;--link:#2563eb;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--text:#e2e8f0;--leise:#94a3b8;--flaeche:#1e293b;--linie:#334155;--akzent:#93c5fd;--link:#93c5fd}body{background:#0f172a}}
+:root{--text:#0b1220;--leise:#1e293b;--flaeche:#eef2f7;--linie:#cbd5e1;--akzent:#1e3a8a;--link:#1d4ed8;--grund:#fff;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--text:#ffffff;--leise:#e2e8f0;--flaeche:#1e293b;--linie:#475569;--akzent:#bfdbfe;--link:#bfdbfe;--grund:#0f172a}}
 *{box-sizing:border-box}
-body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;color:var(--text);background:#fff}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;color:var(--text);background:var(--grund)}
 main{max-width:44rem;margin:0 auto;padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(2rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
 a{color:var(--link)}
 .zurueck{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:0 .9rem;border-radius:999px;background:var(--flaeche);font-weight:600;text-decoration:none}
 .titelbild{display:block;width:100%;height:auto;aspect-ratio:1200/546;object-fit:cover;border-radius:16px;margin:1rem 0 .5rem;background:var(--flaeche)}
-.kicker{margin:1rem 0 0;font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--leise)}
-h1{font-size:1.7rem;line-height:1.2;margin:.2rem 0 .4rem}
-.unter{margin:0 0 1.5rem;color:var(--leise);font-size:1.05rem}
-h2{font-size:1.15rem;margin:1.5rem 0 .75rem}
+.kicker{margin:1rem 0 0;font-size:.85rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--leise)}
+h1{font-size:1.8rem;line-height:1.2;margin:.2rem 0 .4rem;font-weight:800}
+.unter{margin:0 0 1.5rem;color:var(--leise);font-size:1.1rem;font-weight:500}
+h2{font-size:1.25rem;font-weight:800;margin:1.5rem 0 .75rem}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
 li{background:var(--flaeche);border-radius:14px;padding:.9rem 1rem}
-.zeit{display:inline-block;font-size:.8rem;font-weight:800;color:var(--akzent);letter-spacing:.04em}
-h3{font-size:1.05rem;margin:.15rem 0 .3rem}
+.zeit{display:inline-block;font-size:.85rem;font-weight:800;color:var(--akzent);letter-spacing:.04em}
+h3{font-size:1.1rem;font-weight:800;margin:.15rem 0 .3rem}
+li p{color:var(--text)}
 li p{margin:0}
-.jahr{margin:1.25rem 0;color:var(--leise)}
-.fuss{border-top:1px solid var(--linie);padding-top:1rem;font-size:.9rem;color:var(--leise)}
+.jahr{margin:1.25rem 0;padding:1rem 1.1rem;border-radius:14px;background:#fde047;color:#1c1917;font-weight:700}
+.fuss{border-top:1px solid var(--linie);padding-top:1rem;font-size:.95rem;color:var(--leise)}
 :focus-visible{outline:3px solid var(--link);outline-offset:2px}
 </style></head>
 <body><main>
