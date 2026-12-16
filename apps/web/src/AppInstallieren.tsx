@@ -33,7 +33,10 @@ function StandortHilfe({ fehler, ios, alsApp }: { fehler: Exclude<GpsFehler, nul
     <ol className="ai-schritte">
       <li>Einstellungen → Datenschutz & Sicherheit → Ortungsdienste: <b>an</b>.</li>
       <li>Darunter „Safari-Websites“ → <b>Beim Verwenden der App</b>.</li>
-      <li>{alsApp ? "Radar schließen und neu öffnen" : "Oder in Safari links in der Adresszeile ⓘ/„aA“ → Website-Einstellungen → Standort: Erlauben"}.</li>
+      {alsApp ? <>
+        <li>Einstellungen → Apps → Safari → Standort: <b>Erlauben</b> (bei „Fragen“ zeigt iOS in der App oft keinen Dialog).</li>
+        <li>Radar schließen und neu öffnen.</li>
+      </> : <li>In Safari links in der Adresszeile ⓘ/„aA“ → Website-Einstellungen → Standort: <b>Erlauben</b>.</li>}
     </ol>
   ) : (
     <ol className="ai-schritte">
