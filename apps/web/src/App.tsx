@@ -46,6 +46,9 @@ type Panel = "zu" | "auf" | "gross";
 type Punkt = { lat: number; lon: number; quelle: "gps" | "karte"; genauigkeitM?: number };
 
 const AKTUALISIERUNG_MS = 30_000;
+const GPS_WARTEN_MS = 5_000;
+const GPS_LAEUFT = "Standort wird bestimmt …";
+const GPS_WARTET = "Der Browser hat noch keinen Standort geliefert. Du kannst eine Haltestelle suchen oder einen Punkt auf der Karte wählen.";
 const TABS: { id: Tab; name: string; symbol: string }[] = [
   { id: "radar", name: "In der Nähe", symbol: "radar" },
   { id: "route", name: "Route", symbol: "route" },
@@ -262,6 +265,10 @@ export function App() {
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [gpsHinweis, setGpsHinweis] = useState<string | null>(null);
+  // Laufende Ortung (höchstens eine). „abgeloest“: inzwischen manuell gewählt – ein spätes Ergebnis ändert dann nichts.
+  const ortung = useRef<{ abgeloest: boolean } | null>(null);
+  const [ortungLaeuft, setOrtungLaeuft] = useState<"laeuft" | "wartet" | null>(null);
+  const manuellGewaehlt = () => { if (ortung.current) ortung.current.abgeloest = true; };
   const [geladenUm, setGeladenUm] = useState<number | null>(null);
   const jetzt = useJetzt(5_000);
   // Panel ist nur so hoch wie sein Inhalt – Kartenknöpfe und Standortknopf folgen der echten Höhe (--panel-h)
@@ -325,10 +332,32 @@ export function App() {
 
   function standort() {
     if (!("geolocation" in navigator)) { setGpsHinweis("Keine Standortbestimmung verfügbar. Tippe auf die Karte."); return; }
-    setGpsHinweis("Standort wird bestimmt …");
+    // Keine zweite Anfrage, solange eine läuft – erneutes Tippen übernimmt die laufende wieder.
+    if (ortung.current) { ortung.current.abgeloest = false; setGpsHinweis(ortungLaeuft === "wartet" ? GPS_WARTET : GPS_LAEUFT); return; }
+    const lauf = { abgeloest: false };
+    ortung.current = lauf;
+    setOrtungLaeuft("laeuft");
+    setGpsHinweis(GPS_LAEUFT);
+    // Der Timeout der Ortung zählt erst nach der Freigabe; wartet der Browser auf eine Antwort (oder zeigt
+    // keinen Dialog), kommt lange nichts. Dann neutral auf Suche und Karte hinweisen – keine Ablehnung.
+    const warten = setTimeout(() => {
+      if (ortung.current !== lauf) return;
+      setOrtungLaeuft("wartet");
+      if (lauf.abgeloest) return;
+      setGpsHinweis(GPS_WARTET);
+      setPanel((x) => (x === "zu" ? "auf" : x));
+    }, GPS_WARTEN_MS);
+    const ende = () => {
+      clearTimeout(warten);
+      ortung.current = null;
+      setOrtungLaeuft(null);
+      setGpsHinweis((h) => (h === GPS_LAEUFT || h === GPS_WARTET ? null : h));
+    };
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        ende();
         positionMerken(p);
+        if (lauf.abgeloest) return;
         if (!inDeutschland(p.coords.latitude, p.coords.longitude)) { setGpsHinweis("Du bist gerade außerhalb Deutschlands – das Radar kennt nur den deutschen Fahrplan. Tippe auf einen Ort in Deutschland."); return; }
         setGpsFehler(null);
         setGpsHinweis(p.coords.accuracy > 200 ? `Standort ungenau (±${Math.round(p.coords.accuracy)} m)` : null);
@@ -338,8 +367,10 @@ export function App() {
         if (panel === "zu") setPanel("auf");
       },
       (e) => {
+        ende();
         const art: GpsFehler = e.code === e.PERMISSION_DENIED ? "verweigert" : "nicht-verfuegbar";
         setGpsFehler(art);
+        if (lauf.abgeloest) return;
         setGpsHinweis(art === "verweigert" ? "Standort nicht freigegeben. Tippe stattdessen auf die Karte." : "Standort nicht verfügbar. Tippe auf die Karte.");
         if (panel === "zu") setPanel("auf");
         installFragen("gps");
@@ -388,7 +419,7 @@ export function App() {
       onReise={setReise} onBegleiten={begleiten} />
   ) : tab === "radar" ? (
     <RadarAnsicht punkt={punkt} radius={radius} setRadius={setRadius} minuten={minuten} setMinuten={setMinuten} vm={vm} setVm={setVm}
-      daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis} onGpsHilfe={gpsFehler ? () => setInstallAnlass("gps") : undefined}
+      daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis} onGpsHilfe={gpsFehler || ortungLaeuft ? () => setInstallAnlass("gps") : undefined}
       onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onBahnhof={setBahnhof} onFahrt={(id, halt) => { setFahrtEinstieg(halt ?? null); setFahrtId(id); }} />
   ) : tab === "route" ? (
     <RouteAnsicht key={routeFokus} autoFokus={routeFokus > 0 && !vorlage} vorlage={vorlage} standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
@@ -439,7 +470,7 @@ export function App() {
       {kartenHinweis && (
         <div className="karten-hinweis" role="status">
           <span>{kartenHinweis.text}</span>
-          <button className="knopf" onClick={() => { const h = kartenHinweis; setKartenHinweis(null); setBegleitungSicht(false); setFahrtId(null); setTab("radar"); setPunkt({ lat: h.lat, lon: h.lon, quelle: "karte" }); setHaltAuswahl(null); if (panel === "zu") setPanel("auf"); }}>Zu „In der Nähe“</button>
+          <button className="knopf" onClick={() => { const h = kartenHinweis; setKartenHinweis(null); manuellGewaehlt(); setBegleitungSicht(false); setFahrtId(null); setTab("radar"); setPunkt({ lat: h.lat, lon: h.lon, quelle: "karte" }); setHaltAuswahl(null); if (panel === "zu") setPanel("auf"); }}>Zu „In der Nähe“</button>
           <button className="knopf" aria-label="Hinweis schließen" onClick={() => setKartenHinweis(null)}>✕</button>
         </div>
       )}
@@ -455,9 +486,9 @@ export function App() {
             return;
           }
           if (!inDeutschland(lat, lon)) { setGpsHinweis("Das Radar funktioniert nur innerhalb Deutschlands – tippe auf einen Ort in Deutschland."); if (panel === "zu") setPanel("auf"); return; }
-          setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null);
+          manuellGewaehlt(); setPunkt({ lat, lon, quelle: "karte" }); setHaltAuswahl(null); setFahrtId(null); setGpsHinweis(null);
         }}
-        onHalt={(id) => { setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); setBahnhof((b) => (b ? id : b)); oeffnen(); }}
+        onHalt={(id) => { manuellGewaehlt(); setTab("radar"); setHaltAuswahl(id); setFahrtId(null); setBegleitungSicht(false); setBahnhof((b) => (b ? id : b)); oeffnen(); }}
         onFahrt={(id) => { setFahrtEinstieg(null); setFahrtId(id); oeffnen(); }}
       />
 
@@ -465,7 +496,7 @@ export function App() {
       <div className="oben">
         <div className="suchzeile">
           {!breit && <span className="suche-logo"><Logo groesse={34} /></span>}
-          <button className="suchfeld" onClick={() => { setTab("route"); setBegleitungSicht(false); setFahrtId(null); setRouteFokus((n) => n + 1); if (panel === "zu") setPanel("auf"); }}>
+          <button className="suchfeld" onClick={() => { manuellGewaehlt(); setTab("route"); setBegleitungSicht(false); setFahrtId(null); setRouteFokus((n) => n + 1); if (panel === "zu") setPanel("auf"); }}>
             <UiSymbol name="suche" groesse={20} /><span>Wohin?</span>
           </button>
         </div>
@@ -581,7 +612,7 @@ export function App() {
         <div id="panel-aktionen" className="panel-aktionen" hidden={panel === "zu"} />
       </aside>
       <Einfuehrung offen={anleitung} onSchliessen={() => { setAnleitung(false); installFragen("einfuehrung"); }} />
-      <AppInstallieren anlass={installAnlass} gpsFehler={installAnlass === "gps" ? gpsFehler : null} onSchliessen={() => setInstallAnlass(null)} onNochmal={standort} />
+      <AppInstallieren anlass={installAnlass} gpsFehler={installAnlass === "gps" ? gpsFehler : null} gpsWartet={ortungLaeuft !== null} onSchliessen={() => setInstallAnlass(null)} onNochmal={standort} />
       {konto.stand?.angemeldet && <EinladungDialog begleitung={begleitung} onZuFahrten={() => { setTab("fahrten"); setFahrtId(null); setBegleitungSicht(false); setModeration(false); if (panel === "zu") setPanel("auf"); }} />}
     </div>
     </>

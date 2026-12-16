@@ -43,8 +43,8 @@ function StandortHilfe({ fehler, ios, alsApp }: { fehler: Exclude<GpsFehler, nul
   );
 }
 
-export function AppInstallieren({ anlass, gpsFehler, onSchliessen, onNochmal }: {
-  anlass: Anlass | null; gpsFehler?: GpsFehler; onSchliessen: () => void; onNochmal?: () => void;
+export function AppInstallieren({ anlass, gpsFehler, gpsWartet, onSchliessen, onNochmal }: {
+  anlass: Anlass | null; gpsFehler?: GpsFehler; gpsWartet?: boolean; onSchliessen: () => void; onNochmal?: () => void;
 }) {
   const st = useInstallStand();
   const [antwort, setAntwort] = useState<string | null>(null);
@@ -60,9 +60,11 @@ export function AppInstallieren({ anlass, gpsFehler, onSchliessen, onNochmal }: 
   if (!offen) return null;
   function spaeter() { if (!laeuftAlsApp()) spaeterMerken(); onSchliessen(); }
   const ios = st.plattform === "ios";
-  const gps = anlass === "gps" && gpsFehler;
+  // Ortung läuft noch ohne Rückmeldung: Hilfe zur Freigabe zeigen, aber nicht als Ablehnung benennen
+  const hilfe: Exclude<GpsFehler, null> | null = anlass !== "gps" ? null : gpsFehler ?? (gpsWartet ? "verweigert" : null);
+  const gps = hilfe !== null;
   const installTeil = !st.alsApp;
-  const titel = gps ? (gpsFehler === "verweigert" ? "Standort nicht freigegeben" : "Standort nicht gefunden") : "Radar als App installieren?";
+  const titel = gps ? (gpsFehler === "verweigert" ? "Standort nicht freigegeben" : gpsFehler ? "Standort nicht gefunden" : "Noch kein Standort") : "Radar als App installieren?";
 
   async function ja() {
     const r = await installieren();
@@ -82,7 +84,7 @@ export function AppInstallieren({ anlass, gpsFehler, onSchliessen, onNochmal }: 
 
         {gps && <>
           <p className="ef-text">Ohne Standort tippst du einfach auf die Karte – das Radar funktioniert trotzdem. Für „In der Nähe“ und die Begleitung so freigeben:</p>
-          <StandortHilfe fehler={gpsFehler} ios={ios} alsApp={st.alsApp} />
+          <StandortHilfe fehler={hilfe!} ios={ios} alsApp={st.alsApp} />
         </>}
 
         {installTeil && antwort === null && <>
@@ -120,7 +122,7 @@ export function AppInstallieren({ anlass, gpsFehler, onSchliessen, onNochmal }: 
         {antwort && <p className="hinweis info" role="status">{antwort}</p>}
 
         <div className="ai-knoepfe">
-          {gps && onNochmal && <button className="knopf" onClick={() => { onSchliessen(); onNochmal(); }}>Nochmal versuchen</button>}
+          {gps && onNochmal && !gpsWartet && <button className="knopf" onClick={() => { onSchliessen(); onNochmal(); }}>Nochmal versuchen</button>}
           {installTeil && antwort === null && st.direkt && <button className="primaer" onClick={() => void ja()}>Ja, installieren</button>}
           {installTeil && antwort === null && !st.direkt && !st.installiert && (
             <button className="knopf" onClick={() => { alsInstalliertMerken(); onSchliessen(); }}>Habe ich schon</button>

@@ -65,6 +65,7 @@ Mehrere Stände gleichzeitig: je Branch ein eigenes Arbeitsverzeichnis (`git wor
 |---|---|
 | Installationsseite `/installieren/` (Desktop, iPhone, iPad, Android) | `docker run --rm --network host -v "$PWD":/w -w /w mcr.microsoft.com/playwright:v1.65.2-noble node tests/installieren/e2e.cjs http://127.0.0.1:4300` |
 | Über / Selbst hosten, Versionsanzeige (Desktop, iPhone, iPad) | `docker run --rm --network host -v "$PWD":/w -w /w mcr.microsoft.com/playwright:v1.65.2-noble node tests/ueber/e2e.cjs http://127.0.0.1:4300` |
+| „Mein Standort“: Erfolg, Ablehnung, keine Rückmeldung, späte Antwort (Desktop Chrome/Firefox, iPhone, Android; Ortung simuliert) | `docker run --rm --network host -v "$PWD":/w -w /w mcr.microsoft.com/playwright:v1.65.2-noble node tests/standort/e2e.cjs http://127.0.0.1:4300` |
 | Figur und Outfits | [tests/figur/README.md](../tests/figur/README.md) |
 | Abnahme gegen eine laufende API mit Deutschland-Datenstand | `python3 -I tests/abnahme/regionen.py --api http://127.0.0.1:4300`, `python3 -I tests/abnahme/routen.py --api …` |
 

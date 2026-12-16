@@ -4,6 +4,10 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- „Mein Standort“ hängt nicht mehr bei „Standort wird bestimmt …“, wenn der Browser auf die Freigabe wartet: Nach 5 Sekunden ohne Rückmeldung weist das Radar neutral auf Haltestellensuche und Kartenauswahl hin, die Anfrage läuft weiter. Eine späte Position überschreibt keine inzwischen gewählte Haltestelle, keinen Kartenpunkt und keine Suche.
+
 ## [0.2.0] – 2026-12-15
 
 ### Neu
