@@ -57,7 +57,7 @@ async function karteTippen(p) {
   await p.mouse.click(ziel.x, ziel.y);
   return true;
 }
-async function dialogZu(p) { const zu = p.locator(".ai-fenster .ef-zu"); if (await zu.isVisible().catch(() => false)) await zu.click(); }
+async function dialogZu(p) { await p.waitForTimeout(600); const zu = p.locator(".ai-fenster .ef-zu"); if (await zu.isVisible().catch(() => false)) await zu.click(); }
 
 (async () => {
   for (const [name, engine, geraet] of GERAETE) {
@@ -110,6 +110,7 @@ async function dialogZu(p) { const zu = p.locator(".ai-fenster .ef-zu"); if (awa
       await hilfe.click();
       const titel = await p.locator("#ai-titel").innerText().catch(() => "");
       pruefe(name, "Keine Rückmeldung: Hilfe nennt keine Ablehnung", titel === "Noch kein Standort", titel);
+      pruefe(name, "Keine Rückmeldung: Hilfe bietet „Neu laden“", await p.getByRole("button", { name: "Neu laden" }).isVisible());
       await dialogZu(p);
       // Antwort kommt doch noch, ohne manuelle Auswahl: wird übernommen
       await p.evaluate(() => window.__geoAntwort(52.5208, 13.4094));

@@ -85,6 +85,7 @@ export function AppInstallieren({ anlass, gpsFehler, gpsWartet, onSchliessen, on
         {gps && <>
           <p className="ef-text">Ohne Standort tippst du einfach auf die Karte – das Radar funktioniert trotzdem. Für „In der Nähe“ und die Begleitung so freigeben:</p>
           <StandortHilfe fehler={hilfe!} ios={ios} alsApp={st.alsApp} />
+          <p className="klein">Freigabe gerade geändert? Dann Radar neu laden – manche Browser (z. B. Safari auf dem iPhone) fragen erst danach wieder.{ios && st.alsApp ? " Hilft das nicht: Radar ganz schließen und neu öffnen." : ""}</p>
         </>}
 
         {installTeil && antwort === null && <>
@@ -122,6 +123,7 @@ export function AppInstallieren({ anlass, gpsFehler, gpsWartet, onSchliessen, on
         {antwort && <p className="hinweis info" role="status">{antwort}</p>}
 
         <div className="ai-knoepfe">
+          {gps && <button className="knopf" onClick={() => location.reload()}>Neu laden</button>}
           {gps && onNochmal && !gpsWartet && <button className="knopf" onClick={() => { onSchliessen(); onNochmal(); }}>Nochmal versuchen</button>}
           {installTeil && antwort === null && st.direkt && <button className="primaer" onClick={() => void ja()}>Ja, installieren</button>}
           {installTeil && antwort === null && !st.direkt && !st.installiert && (
