@@ -4,9 +4,15 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.2.1] – 2026-12-16
+
 ### Behoben
 
 - „Mein Standort“ hängt nicht mehr bei „Standort wird bestimmt …“, wenn der Browser auf die Freigabe wartet: Nach 5 Sekunden ohne Rückmeldung weist das Radar neutral auf Haltestellensuche und Kartenauswahl hin, die Anfrage läuft weiter. Eine späte Position überschreibt keine inzwischen gewählte Haltestelle, keinen Kartenpunkt und keine Suche.
+- Die Standorthilfe bietet „Neu laden“ an, falls die Freigabe gerade geändert wurde, und nennt für die installierte App auf iPhone und iPad die Safari-Einstellung „Standort: Erlauben“ – bei „Fragen“ zeigt iOS dort oft keinen Dialog.
+
+### Aktualisierung
+- Keine Datenbankmigration, keine neuen Umgebungsvariablen.
 
 ## [0.2.0] – 2026-12-15
 
