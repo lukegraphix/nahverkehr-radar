@@ -55,6 +55,12 @@ export class RouterFehler extends Error {
   constructor(message: string, readonly status?: number) { super(message); }
 }
 
+/**
+ * Verbindungssuche darf länger dauern als Abfahrten: Nach längerer Ruhe braucht die erste Suche mehr als 4 s, weil der
+ * Router seine Fahrplandaten erst wieder von der Platte lesen muss (dev: 4,0 s → 503, gleich danach 0,3–0,8 s).
+ */
+export const PLAN_TIMEOUT_MS = 12_000;
+
 export class Motis {
   private readonly agent = new http.Agent({ keepAlive: true, maxSockets: 16, timeout: 30_000 });
   private gesundUm = 0;
@@ -67,7 +73,7 @@ export class Motis {
    * beim Schließen von Keep-Alive-Verbindungen durch MOTIS mit einer nicht abfangbaren Assertion ab
    * und beendete den Prozess.
    */
-  private hole<T>(pfad: string, params: Record<string, string | number | boolean>): Promise<T> {
+  private hole<T>(pfad: string, params: Record<string, string | number | boolean>, timeoutMs = this.timeoutMs): Promise<T> {
     const url = new URL(pfad, this.basis);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     return new Promise<T>((ok, fehler) => {
@@ -80,7 +86,7 @@ export class Motis {
           try { ok(JSON.parse(Buffer.concat(teile).toString("utf8")) as T); } catch { fehler(new RouterFehler("Router-Antwort unlesbar")); }
         });
       });
-      req.setTimeout(this.timeoutMs, () => req.destroy(new Error("Timeout")));
+      req.setTimeout(timeoutMs, () => req.destroy(new Error("Timeout")));
       req.on("error", (e) => fehler(new RouterFehler(`Router nicht erreichbar: ${e.message}`)));
     });
   }
@@ -110,7 +116,7 @@ export class Motis {
       additionalTransferTime: p.reserveMin, pedestrianProfile: p.rollstuhl ? "WHEELCHAIR" : "FOOT",
     };
     if (p.modi.length) params.transitModes = p.modi.join(",");
-    return this.hole<{ itineraries: import("./reise.ts").MotisItinerary[]; direct: import("./reise.ts").MotisItinerary[] }>("/api/v6/plan", params);
+    return this.hole<{ itineraries: import("./reise.ts").MotisItinerary[]; direct: import("./reise.ts").MotisItinerary[] }>("/api/v6/plan", params, PLAN_TIMEOUT_MS);
   }
 
   async orte(text: string, bias: { lat: number; lon: number } | null): Promise<import("./reise.ts").MotisGeo[]> {
