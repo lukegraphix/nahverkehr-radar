@@ -30,11 +30,38 @@ export function einstellungen(): Einstellungen {
     return e;
   } catch { return { ...STANDARD }; }
 }
-export function setzen(teil: Partial<Einstellungen>) {
-  const e = { ...einstellungen(), ...teil };
-  try { localStorage.setItem(KEY, JSON.stringify(e)); } catch { /* privat */ }
+export function setzen(teil: Partial<Einstellungen>, um: number | null = Date.now()) {
+  const vorher = einstellungen();
+  const e = { ...vorher, ...teil };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(e));
+    // Zeitpunkt der letzten eigenen Änderung an Einstellungen, die mit „Mein Radar“ ins Konto gehen
+    if (um !== null && KONTO_SCHLUESSEL.some((k) => e[k] !== vorher[k])) localStorage.setItem(UM_KEY, String(um));
+  } catch { /* privat */ }
   themaAnwenden(e.thema);
   hoerer.forEach((h) => h());
+}
+
+/** Mit „Mein Radar mit Konto sichern“ gesicherte Einstellungen (nicht die Sicherungsschalter selbst – die gelten je Gerät). */
+const KONTO_SCHLUESSEL = ["thema", "fahrzeuge", "umstiegsreserveMin", "zugangMin", "reserveMin", "liveStandard", "grosseZiele", "fahrzeugKamera"] as const;
+type KontoWerte = Pick<Einstellungen, (typeof KONTO_SCHLUESSEL)[number]>;
+const UM_KEY = "radar.einstellungen.um";
+export function einstellungenUm(): number { try { return Number(localStorage.getItem(UM_KEY)) || 0; } catch { return 0; } }
+export function einstellungenFuerKonto(): { werte: KontoWerte; geaendert: number } {
+  const e = einstellungen();
+  return { werte: Object.fromEntries(KONTO_SCHLUESSEL.map((k) => [k, e[k]])) as KontoWerte, geaendert: einstellungenUm() };
+}
+/** Stand aus dem Konto übernehmen, wenn er neuer ist als die letzte Änderung auf diesem Gerät. Ungültige Werte bleiben unberührt. */
+export function einstellungenUebernehmen(s: { werte?: Partial<Record<string, unknown>>; geaendert?: number } | null | undefined): boolean {
+  if (!s?.werte || typeof s.geaendert !== "number" || s.geaendert <= einstellungenUm()) return false;
+  const teil: Partial<Einstellungen> = {};
+  for (const k of KONTO_SCHLUESSEL) {
+    const v = s.werte[k];
+    if (v !== undefined && typeof v === typeof STANDARD[k]) (teil as Record<string, unknown>)[k] = v;
+  }
+  setzen(teil, null);
+  try { localStorage.setItem(UM_KEY, String(s.geaendert)); } catch { /* privat */ }
+  return true;
 }
 
 const mq = () => matchMedia("(prefers-color-scheme: dark)");

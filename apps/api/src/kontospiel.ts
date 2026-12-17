@@ -24,6 +24,21 @@ export const HEIMAT_SYNC = z.object({
 }).strict();
 export type HeimatSync = z.infer<typeof HEIMAT_SYNC>;
 
+/** Geräte-Einstellungen, die mit „Mein Radar“ gesichert werden. Unbekannte Werte fallen weg (ältere/neuere App). */
+export const EINSTELLUNGEN_SYNC = z.object({
+  werte: z.object({
+    thema: z.enum(["system", "hell", "dunkel"]),
+    fahrzeuge: z.boolean(),
+    umstiegsreserveMin: z.number().int().min(0).max(120),
+    zugangMin: z.number().int().min(0).max(120),
+    reserveMin: z.number().int().min(0).max(120),
+    liveStandard: z.boolean(),
+    grosseZiele: z.boolean(),
+    fahrzeugKamera: z.enum(["kein_zoom", "folgen", "linie"]),
+  }).partial(),
+  geaendert: z.number().int().min(0),
+}).strict();
+
 export const SPIEL_MAX_BYTES = 200_000;
 /**
  * Plausibilität: Funken entstehen nur durch begleitete Fahrten, Kasse, Ziele und Verkäufe – alles gedeckelt.

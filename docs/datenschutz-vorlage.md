@@ -41,7 +41,7 @@ Wer keine Einladung hat, kann auf der Startseite um Zugang bitten. Dafür speich
 Über „Fehler melden“ in den Einstellungen kannst du einen Fehler beschreiben. Gespeichert werden dein Text, Gerät, Browser, Fenstergröße und App-Version, bei Anmeldung dein Konto sowie eine gesalzene Prüfsumme deiner IP-Adresse (nicht die Adresse selbst) – nur zum Schutz vor Missbrauch (höchstens eine Meldung pro Stunde, Sperre bei Missbrauch). Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (Fehlerbehebung, Schutz vor Missbrauch). Die Verwaltung wird per E-Mail benachrichtigt. Berichte werden nach 90 Tagen gelöscht, Sperren enden nach 30 Tagen.
 
 ### 7. Freiwillige Sicherung im Konto („Meine Fahrten“, „Mein Radar“)
-Nur wenn du es auf dem Gerät einschaltest: deine Fahrten (bis 24 Stunden nach Fahrtende) bzw. Spielstand, Figur und **Heimathalte** (Haltestelle mit Lage, nie eine Adresse) werden im Konto gespeichert, damit sie auf deinen anderen Geräten erscheinen. Ausschalten löscht die Kopie im Konto. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
+Nur wenn du es auf dem Gerät einschaltest: deine Fahrten (bis 24 Stunden nach Fahrtende) bzw. Spielstand, Figur, **Heimathalte** (Haltestelle mit Lage, nie eine Adresse) und App-Einstellungen (z. B. Darstellung, Verhalten beim Tipp auf ein Fahrzeug, Umstiegszeiten) werden im Konto gespeichert, damit sie auf deinen anderen Geräten erscheinen. Ausschalten löscht die Kopie im Konto. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
 
 Für die Regel „Heimathalt höchstens einmal im Monat ändern“ speichert der Server zu jedem Platz eine **grob gerundete** Lage (ca. 5 km) und den Zeitpunkt der Änderung.
 

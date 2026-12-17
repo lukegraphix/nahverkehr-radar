@@ -62,7 +62,7 @@ function SpielSichern() {
   return (
     <>
       <div className="einst-zeile">
-        <div className="einst-text"><span>Mein Radar mit Konto sichern</span><span className="klein">Funken, Stempelheft, Kiez, Figur und deine Heimathalte (Haltestelle, keine Adresse) – auch auf anderen Geräten. Ausschalten löscht die Kopie im Konto.</span></div>
+        <div className="einst-text"><span>Mein Radar mit Konto sichern</span><span className="klein">Funken, Stempelheft, Kiez, Figur, deine Heimathalte (Haltestelle, keine Adresse) und deine Einstellungen – auch auf anderen Geräten. Ausschalten löscht die Kopie im Konto.</span></div>
         <div className="einst-wert">
           <Schalter label="Mein Radar mit Konto sichern" an={e.spielSync} onChange={async (b) => {
             setHinweis(null);
