@@ -4,6 +4,10 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Smartphone hochkant: Beim ersten Tipp auf „Mein Standort“ nach dem Öffnen lag der eigene Standort samt Figur unter der Abfahrtsliste, weil das Panel nach dem Zentrieren noch wuchs. Die Karte holt den Standort jetzt kurz nach dem Zentrieren wieder ins freie Kartenfeld, solange man die Karte nicht selbst bewegt.
+
 ## [0.2.1] – 2026-12-16
 
 ### Behoben

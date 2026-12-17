@@ -29,12 +29,12 @@ function geoErsetzen() {
   window.__geoAblehnen = () => geo.offen.shift().err({ code: 1, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: "User denied" });
 }
 
-async function neueSeite(b, geraet) {
+async function neueSeite(b, geraet, pfad = "") {
   const ctx = await b.newContext({ ...geraet, locale: "de-DE" });
   await ctx.addInitScript(geoErsetzen);
   const p = await ctx.newPage();
   p.seitenfehler = []; p.on("pageerror", (e) => p.seitenfehler.push(String(e).slice(0, 120)));
-  await p.goto(basis, { waitUntil: "domcontentloaded" });
+  await p.goto(basis + pfad, { waitUntil: "domcontentloaded" });
   await p.locator(".standort-fab").waitFor();
   // Ohne WebGL (z. B. Firefox headless) gibt es keine Karte – dann entfallen nur die Kartentipp-Prüfungen
   p.karte = await p.locator(".maplibregl-canvas").waitFor({ timeout: 10000 }).then(() => true, () => false);
@@ -64,13 +64,26 @@ async function dialogZu(p) { await p.waitForTimeout(600); const zu = p.locator("
     const b = await pw[engine].launch();
     const opts = geraet;
 
-    // 1) Erfolg
-    { const { ctx, p } = await neueSeite(b, opts);
+    // 1) Erfolg (frisch geöffnet, Panel zu: Standort muss nach dem Laden der Abfahrten im freien Kartenfeld liegen)
+    { const { ctx, p } = await neueSeite(b, opts, "/?debug");
       await p.locator(".standort-fab").click();
       pruefe(name, "Erfolg: Ladeanzeige während der Ortung", (await hinweis(p)).includes("Standort wird bestimmt"));
       await p.evaluate(() => window.__geoAntwort(52.5208, 13.4094));
       await p.waitForTimeout(300);
       pruefe(name, "Erfolg: Standort gesetzt, Hinweis weg", await gpsAktiv(p) && await hatPunkt(p) && !(await hinweis(p)).includes("Standort wird bestimmt"));
+      if (p.karte) {
+        await p.locator('section[aria-label="Abfahrtsliste"] li, section[aria-label="Abfahrtsliste"] .leer').first().waitFor({ timeout: 15000 }).catch(() => {});
+        await p.waitForTimeout(2000);
+        const lage = await p.evaluate(() => {
+          const m = window.__radarKarte; const xy = m.project([13.4094, 52.5208]);
+          const k = m.getContainer().getBoundingClientRect(); const y = k.top + xy.y, x = k.left + xy.x;
+          const panel = document.querySelector(".panel").getBoundingClientRect(); const oben = document.querySelector(".oben").getBoundingClientRect();
+          const schmal = innerWidth < 768;
+          const frei = schmal ? y > oben.bottom && y < panel.top - 8 : x > panel.right + 8 && y > oben.bottom;
+          return { frei, txt: `${Math.round(x)},${Math.round(y)} Panel ${Math.round(panel.top)}–${Math.round(panel.bottom)} rechts ${Math.round(panel.right)}` };
+        });
+        pruefe(name, "Erfolg: Standort sichtbar im freien Kartenfeld (nicht unter dem Panel)", lage.frei, lage.txt);
+      }
       await p.waitForTimeout(5200);
       pruefe(name, "Erfolg: kein Warte-Hinweis danach", !(await hinweis(p)).includes(WARTET));
       pruefe(name, "Erfolg: keine Seitenfehler", p.seitenfehler.length === 0, p.seitenfehler.join("; "));

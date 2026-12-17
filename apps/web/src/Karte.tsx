@@ -81,6 +81,9 @@ function zoomAnker(m: MlMap): [number, number] {
   return [mitte.lng, mitte.lat];
 }
 
+/** So lange nach dem Zentrieren auf den Standort holt die Karte ihn zurück, falls das Panel noch wächst. */
+const NACHFUEHREN_MS = 3_000;
+
 function kartenRand(): { top: number; bottom: number; left: number; right: number } {
   const r = { top: 40, bottom: 40, left: 40, right: 40 };
   const oben = document.querySelector(".oben")?.getBoundingClientRect();
@@ -176,6 +179,7 @@ export function Karte(p: Props) {
   const fz = useRef<VorbereiteterAbschnitt[]>([]);
   const rueck = useRef(p);
   const folgen = useRef(false);
+  const nachfuehrenBis = useRef(0);
   /** Fahrt, die per Tipp auf ein Fahrzeug geöffnet wurde (Kamera nach Einstellung). */
   const fahrzeugTipp = useRef<string | null>(null);
   const ebene = useRef<FahrzeugEbene | null>(null);
@@ -376,6 +380,7 @@ export function Karte(p: Props) {
       const neuerRadius = letzterRadius.current !== (radiusM ?? null);
       letzterRadius.current = radiusM ?? null;
       if (punkt && radiusM && !rueck.current.reise && !rueck.current.fahrt) {
+        nachfuehrenBis.current = Date.now() + NACHFUEHREN_MS;
         if (neuerRadius) {
           const d = radiusM / 111_000;
           einpassen(m, [[punkt.lon - d * 1.6, punkt.lat - d], [punkt.lon + d * 1.6, punkt.lat + d]], { padding: kartenRand(), animate: false });
@@ -395,9 +400,35 @@ export function Karte(p: Props) {
       if (!punkt) return;
       folgen.current = false;
       fahrzeugFolgenStop();
+      nachfuehrenBis.current = Date.now() + NACHFUEHREN_MS;
       m.easeTo({ center: [punkt.lon, punkt.lat], zoom: haltZoom(m.getZoom()), bearing: 0, padding: kartenRand(), duration: 700 });
     });
   }, [p.zentrieren]);
+
+  // Nach dem Zentrieren wächst das Panel oft noch (Abfahrten laden, Panel öffnet sich) und schiebt sich über den
+  // Standort. Kurz danach bei jeder Größenänderung prüfen und den Punkt wieder in die freie Kartenfläche holen –
+  // außer der Nutzer bewegt die Karte inzwischen selbst.
+  useEffect(() => {
+    const m = karte.current;
+    if (!m) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const pruefen = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const { punkt, reise, fahrt } = rueck.current;
+        if (!punkt || reise || fahrt || Date.now() > nachfuehrenBis.current) return;
+        const r = kartenRand();
+        const xy = m.project([punkt.lon, punkt.lat]);
+        const c = m.getContainer();
+        const frei = xy.x >= r.left && xy.x <= c.clientWidth - r.right && xy.y >= r.top && xy.y <= c.clientHeight - r.bottom;
+        if (!frei) m.easeTo({ center: [punkt.lon, punkt.lat], padding: r, duration: 300 });
+      }, 120);
+    };
+    const nutzer = (e: { originalEvent?: unknown }) => { if (e.originalEvent) nachfuehrenBis.current = 0; };
+    window.addEventListener("radar:panel-groesse", pruefen);
+    m.on("dragstart", nutzer); m.on("zoomstart", nutzer); m.on("rotatestart", nutzer);
+    return () => { clearTimeout(t); window.removeEventListener("radar:panel-groesse", pruefen); m.off("dragstart", nutzer); m.off("zoomstart", nutzer); m.off("rotatestart", nutzer); };
+  }, []);
 
   // ---------- Figur auf der GPS-Position ----------
   // Die Figur steht immer mittig auf der gemessenen Position, ohne Ausweichen. anchor "center" + Element = Grafik (46 × 59).

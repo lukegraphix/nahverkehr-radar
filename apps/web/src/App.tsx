@@ -277,7 +277,7 @@ export function App() {
   const panelRef = useCallback((el: HTMLElement | null) => {
     panelBeobachter.current?.disconnect(); panelBeobachter.current = null;
     if (!el) return;
-    const setzen = () => document.documentElement.style.setProperty("--panel-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    const setzen = () => { document.documentElement.style.setProperty("--panel-h", `${Math.round(el.getBoundingClientRect().height)}px`); window.dispatchEvent(new Event("radar:panel-groesse")); };
     panelBeobachter.current = new ResizeObserver(setzen); panelBeobachter.current.observe(el); setzen();
   }, []);
   const abbruch = useRef<AbortController | null>(null);
