@@ -4,6 +4,8 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.3.0] – 2026-12-17
+
 ### Neu
 
 - „Mein Radar mit Konto sichern“ nimmt jetzt auch die Einstellungen mit (Darstellung, große Ziele, Fahrzeuge, Verhalten beim Tipp auf ein Fahrzeug, Umstiegs-, Zugangs- und Reservezeiten, Live-Standard). Auf einem neuen Gerät kommen sie beim Übernehmen mit; die neuere Änderung gewinnt. „Fahrten mit Konto sichern“ geht mit, „Mein Radar mit Konto sichern“ selbst gilt je Gerät.
@@ -11,8 +13,10 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 ### Behoben
 
 - Die erste Verbindungssuche nach längerer Ruhe brach mit „Verbindungssuche derzeit nicht verfügbar“ ab, weil der Router dafür länger als 4 Sekunden brauchte. Die Verbindungssuche wartet jetzt bis zu 12 Sekunden; Abfahrten bleiben bei 4 Sekunden.
-
 - Smartphone hochkant: Beim ersten Tipp auf „Mein Standort“ nach dem Öffnen lag der eigene Standort samt Figur unter der Abfahrtsliste, weil das Panel nach dem Zentrieren noch wuchs. Die Karte holt den Standort jetzt kurz nach dem Zentrieren wieder ins freie Kartenfeld, solange man die Karte nicht selbst bewegt.
+
+### Aktualisierung
+- Keine Datenbankmigration, keine neuen Umgebungsvariablen. Betreiber eigener Instanzen: Die Datenschutzvorlage nennt jetzt auch gesicherte App-Einstellungen (Abschnitt 7) – eigene Datenschutzerklärung entsprechend ergänzen.
 
 ## [0.2.1] – 2026-12-16
 
