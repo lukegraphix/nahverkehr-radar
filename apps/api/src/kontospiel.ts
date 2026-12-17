@@ -35,6 +35,7 @@ export const EINSTELLUNGEN_SYNC = z.object({
     liveStandard: z.boolean(),
     grosseZiele: z.boolean(),
     fahrzeugKamera: z.enum(["kein_zoom", "folgen", "linie"]),
+    fahrtenSync: z.boolean(),
   }).partial(),
   geaendert: z.number().int().min(0),
 }).strict();

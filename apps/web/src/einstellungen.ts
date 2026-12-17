@@ -42,8 +42,11 @@ export function setzen(teil: Partial<Einstellungen>, um: number | null = Date.no
   hoerer.forEach((h) => h());
 }
 
-/** Mit „Mein Radar mit Konto sichern“ gesicherte Einstellungen (nicht die Sicherungsschalter selbst – die gelten je Gerät). */
-const KONTO_SCHLUESSEL = ["thema", "fahrzeuge", "umstiegsreserveMin", "zugangMin", "reserveMin", "liveStandard", "grosseZiele", "fahrzeugKamera"] as const;
+/**
+ * Mit „Mein Radar mit Konto sichern“ gesicherte Einstellungen. „Fahrten mit Konto sichern“ geht mit (an/aus gilt dann auf
+ * allen Geräten mit „Mein Radar“); „Mein Radar mit Konto sichern“ selbst bleibt je Gerät – es ist die Einwilligung für dieses Gerät.
+ */
+const KONTO_SCHLUESSEL = ["thema", "fahrzeuge", "umstiegsreserveMin", "zugangMin", "reserveMin", "liveStandard", "grosseZiele", "fahrzeugKamera", "fahrtenSync"] as const;
 type KontoWerte = Pick<Einstellungen, (typeof KONTO_SCHLUESSEL)[number]>;
 const UM_KEY = "radar.einstellungen.um";
 export function einstellungenUm(): number { try { return Number(localStorage.getItem(UM_KEY)) || 0; } catch { return 0; } }

@@ -25,13 +25,21 @@ describe("Einstellungen mit dem Konto (Mein Radar)", () => {
     expect(einstellungenFuerKonto()).toMatchObject({ werte: { fahrzeugKamera: "folgen" }, geaendert: 2000 });
   });
 
-  it("Sicherungsschalter und falsche Typen gehen nicht mit, Schalter zählen nicht als Änderung", () => {
+  it("„Mein Radar sichern“ und falsche Typen gehen nicht mit, „Meine Fahrten sichern“ schon", () => {
     setzen({ spielSync: true }, 3000);
     expect(einstellungenUm()).toBe(0);
     expect("spielSync" in einstellungenFuerKonto().werte).toBe(false);
+    expect(einstellungenUebernehmen({ werte: { fahrtenSync: true }, geaendert: 5 })).toBe(true);
+    expect(einstellungen().fahrtenSync).toBe(true);
     einstellungenUebernehmen({ werte: { fahrzeuge: "ja", reserveMin: 7, spielSync: false }, geaendert: 10 });
     expect(einstellungen().fahrzeuge).toBe(true);
     expect(einstellungen().reserveMin).toBe(7);
     expect(einstellungen().spielSync).toBe(true);
+  });
+
+  it("Ausschalten beim Abmelden ist kein neuer Stand: beim nächsten Anmelden gewinnt das Konto", () => {
+    setzen({ fahrzeugKamera: "folgen" }, 4000);
+    setzen({ fahrtenSync: false, spielSync: false }, null);
+    expect(einstellungenUm()).toBe(4000);
   });
 });

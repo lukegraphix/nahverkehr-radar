@@ -272,9 +272,9 @@ describe.skipIf(!URL)("Konten und Meldungen (PostGIS)", () => {
     expect((await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten: { spiel: {}, heimat: {} }, geaendert: 11 } })).statusCode).toBe(400);
     expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p1.cookie } })).json()).toEqual({ daten, geaendert: 10 });
     // Einstellungen gehen mit; unbekannte Werte fallen weg, ungültige werden abgelehnt
-    const mitEinst = { ...daten, einstellungen: { werte: { fahrzeugKamera: "kein_zoom", neuerSchalter: true }, geaendert: 12 } };
+    const mitEinst = { ...daten, einstellungen: { werte: { fahrzeugKamera: "kein_zoom", fahrtenSync: true, neuerSchalter: true }, geaendert: 12 } };
     expect((await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten: mitEinst, geaendert: 12 } })).json()).toEqual({ ok: true });
-    expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p1.cookie } })).json().daten.einstellungen).toEqual({ werte: { fahrzeugKamera: "kein_zoom" }, geaendert: 12 });
+    expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p1.cookie } })).json().daten.einstellungen).toEqual({ werte: { fahrzeugKamera: "kein_zoom", fahrtenSync: true }, geaendert: 12 });
     expect((await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten: { ...daten, einstellungen: { werte: { fahrzeugKamera: "wild" }, geaendert: 13 } }, geaendert: 13 } })).statusCode).toBe(400);
     await a.inject({ method: "PUT", url: "/api/konto/spiel", headers: { cookie: p1.cookie, origin: ORIGIN }, payload: { daten, geaendert: 10 } });
     expect((await a.inject({ url: "/api/konto/spiel", headers: { cookie: p2.cookie } })).json().daten).toBeNull();

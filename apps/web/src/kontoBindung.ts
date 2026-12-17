@@ -48,7 +48,7 @@ function geraetsDatenEntfernen(): boolean {
     localStorage.removeItem(KEY);
     localStorage.removeItem(GEFRAGT);
   } catch { /* Speicher gesperrt */ }
-  einstellungSetzen({ fahrtenSync: false, spielSync: false });
+  einstellungSetzen({ fahrtenSync: false, spielSync: false }, null); // kein „neuer Stand“: beim nächsten Anmelden gewinnt das Konto
   return true;
 }
 

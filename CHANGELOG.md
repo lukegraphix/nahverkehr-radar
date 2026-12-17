@@ -6,7 +6,7 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ### Neu
 
-- „Mein Radar mit Konto sichern“ nimmt jetzt auch die Einstellungen mit (Darstellung, große Ziele, Fahrzeuge, Verhalten beim Tipp auf ein Fahrzeug, Umstiegs-, Zugangs- und Reservezeiten, Live-Standard). Auf einem neuen Gerät kommen sie beim Übernehmen mit; die neuere Änderung gewinnt. Die Sicherungsschalter selbst gelten weiter je Gerät.
+- „Mein Radar mit Konto sichern“ nimmt jetzt auch die Einstellungen mit (Darstellung, große Ziele, Fahrzeuge, Verhalten beim Tipp auf ein Fahrzeug, Umstiegs-, Zugangs- und Reservezeiten, Live-Standard). Auf einem neuen Gerät kommen sie beim Übernehmen mit; die neuere Änderung gewinnt. „Fahrten mit Konto sichern“ geht mit, „Mein Radar mit Konto sichern“ selbst gilt je Gerät.
 
 ### Behoben
 
