@@ -5,8 +5,26 @@
  * - Während die App offen ist: alle 10 min prüfen; neu laden, sobald 2 min nichts bedient wurde.
  * - Nie mitten in einer Eingabe (Textfeld fokussiert, Melde-Dialog/Frage offen); dauert das länger, erscheint ein Knopf.
  * Begleitung und „Meine Fahrten“ liegen im Gerätespeicher und laufen nach dem Neuladen weiter; der Reiter bleibt.
+ * - Während einer Begleitung nie neu laden (auch nicht per Knopf): „Update nach deiner Fahrt“. Erst wenn die Begleitung
+ *   beendet ist (Ankunft verbucht, Autoende), lädt der bestehende Leerlauf-Takt die neue Version.
  */
 import { useEffect, useState } from "react";
+import { abschnittZeiten, type Reise } from "@radar/contracts";
+
+/** Ende einer Begleitung inkl. Verspätung (die Planzeit allein wäre bei Verspätung zu früh). */
+export function begleitungEnde(r: Reise): number {
+  try { return Math.max(Date.parse(r.ende) || 0, abschnittZeiten(r).at(-1)?.ende ?? 0); } catch { return Date.parse(r.ende) || 0; }
+}
+/** Läuft gerade eine Begleitung (gleiche Regel wie die Wiederherstellung beim Start: bis 30 min nach dem Ende)? */
+export function begleitungLaeuft(jetzt = Date.now()): boolean {
+  for (const k of ["radar.begleitung", "radar.test.begleitung"]) {
+    try {
+      const r = JSON.parse(localStorage.getItem(k) ?? "null") as Reise | null;
+      if (r?.abschnitte?.length && begleitungEnde(r) > jetzt - 30 * 60_000) return true;
+    } catch { /* unlesbar: keine Begleitung */ }
+  }
+  return false;
+}
 
 const NACH_UPDATE = "radar.nachUpdate";
 const eigenesBundle = () => document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute("src") ?? null;
@@ -29,6 +47,7 @@ export function neuladenSicher(): boolean {
 }
 
 export function neuLaden(zustand: Record<string, unknown>) {
+  if (begleitungLaeuft()) return;
   try { sessionStorage.setItem(NACH_UPDATE, JSON.stringify({ ...zustand, um: Date.now() })); } catch { /* privat */ }
   location.reload();
 }
@@ -48,8 +67,8 @@ export function nachUpdate<T extends Record<string, unknown>>(): (T & { um: numb
  * Hook: kümmert sich selbst ums Neuladen. Liefert true, wenn eine neue Version wartet, aber gerade nicht sicher
  * neu geladen werden kann (dann zeigt die App einen Knopf).
  */
-export function useAutoUpdate(zustand: () => Record<string, unknown>): boolean {
-  const [wartet, setWartet] = useState(false);
+export function useAutoUpdate(zustand: () => Record<string, unknown>): "knopf" | "fahrt" | null {
+  const [wartet, setWartet] = useState<"knopf" | "fahrt" | null>(null);
   useEffect(() => {
     let letzteBedienung = Date.now();
     let bereit = false;
@@ -57,8 +76,9 @@ export function useAutoUpdate(zustand: () => Record<string, unknown>): boolean {
     const bedient = () => { letzteBedienung = Date.now(); };
     const versuchen = (sofort: boolean) => {
       if (!bereit) return;
+      if (begleitungLaeuft()) { setWartet("fahrt"); return; }
       if (neuladenSicher() && (sofort || Date.now() - letzteBedienung > 2 * 60_000)) neuLaden(zustand());
-      else setWartet(true);
+      else setWartet("knopf");
     };
     const pruefen = async (sofort: boolean) => {
       if (document.visibilityState !== "visible") return;

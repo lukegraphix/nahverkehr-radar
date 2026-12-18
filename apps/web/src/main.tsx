@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Component, type ReactNode } from "react";
 import { App } from "./App.tsx";
+import { begleitungLaeuft } from "./version.ts";
 import "./styles.css";
 import { themaAnwenden } from "./einstellungen.ts";
 import { syncStarten } from "./fahrtenSync.ts";
@@ -59,10 +60,12 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
       // Offline-Shell mit den aktuell geladenen Bundles füllen (der Service Worker lädt online nichts selbst)
       const dateien = [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet][href], link[rel=modulepreload][href]")]
         .map((e) => new URL((e as HTMLScriptElement).src || (e as HTMLLinkElement).href, location.href)).filter((u) => u.origin === location.origin).map((u) => u.pathname);
-      r.active?.postMessage({ art: "shell", dateien });
+      // „neu“: diese Seite läuft mit der aktiven Shell – ältere Shells dürfen jetzt weg (nicht während einer Begleitung)
+      r.active?.postMessage({ art: "shell", dateien, neu: !begleitungLaeuft() });
     }).catch(() => { /* ohne Service Worker läuft die App normal, nur nicht offline */ });
   });
   // Neue Version übernommen -> einmal neu laden, damit Logo und App sofort aktuell sind
   let neuGeladen = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!neuGeladen && navigator.serviceWorker.controller) { neuGeladen = true; location.reload(); } });
+  // – nie während einer Begleitung; dann lädt die App nach der Fahrt (version.ts)
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!neuGeladen && navigator.serviceWorker.controller && !begleitungLaeuft()) { neuGeladen = true; location.reload(); } });
 }

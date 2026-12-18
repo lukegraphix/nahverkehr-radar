@@ -3,21 +3,28 @@
 // Online greift der Service Worker nicht ein – der Browser lädt alles selbst. So kann ein blockierter oder fehlerhafter
 // Abruf aus dem Service Worker (Datenschutz-Erweiterungen, Browser-Eigenheiten) die App nie mehr festhalten.
 // Offline liefert er die zuletzt gespeicherte Shell. Die Seite selbst füllt den Speicher nach dem Laden (main.tsx).
-const CACHE = "radar-shell-v27";
+const CACHE = "radar-shell-v28";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/quellen.html", "/startwaechter.js"];
 
 self.addEventListener("install", (e) => {
   // Einzeln und fehlertolerant: eine fehlgeschlagene Datei darf die Installation nicht verhindern
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
+  // Dazu die Bundles der neuen index.html, damit ein Neustart nach dem Update auch offline (Tunnel) vollständig ist
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))
+    .then(() => c.match("/index.html")).then((r) => (r ? r.text() : ""))
+    .then((html) => Promise.allSettled([...new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g) || [])].slice(0, 50).map((u) => c.add(u)))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  // Alte Shell (Bundles der noch laufenden Version, z. B. während einer Begleitung) erst entfernen, wenn eine Seite
+  // der neuen Version ihre Dateien gemeldet hat (message „shell“) – nicht schon beim Aktivieren
+  e.waitUntil(self.clients.claim());
 });
 self.addEventListener("message", (e) => {
   // Seite meldet die aktuellen Shell-Dateien (Bundles mit Hash) – nur gleiche Herkunft, nur /assets und Shell
   if (!e.data || e.data.art !== "shell" || !Array.isArray(e.data.dateien)) return;
   const erlaubt = e.data.dateien.filter((u) => typeof u === "string" && (u.startsWith("/assets/") || SHELL.includes(u))).slice(0, 50);
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(erlaubt.map((u) => c.match(u).then((r) => r || c.add(u))))));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(erlaubt.map((u) => c.match(u).then((r) => r || c.add(u)))))
+    .then(() => (e.data.neu ? caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))) : null)));
 });
 self.addEventListener("fetch", (e) => {
   if (navigator.onLine !== false) return; // online: nicht eingreifen

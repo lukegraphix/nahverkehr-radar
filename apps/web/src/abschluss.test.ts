@@ -146,4 +146,22 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     ab.abschluesseNachpruefen(null, T0 + 36 * 60_000 + ABSCHLUSS.haltenMs + 1);
     expect(ab.abschluss("r-pubi")).toBeNull();
   });
+
+  it("Daily/Weekly: Einstieg zählt einmal je Fahrt, Abschluss belohnt nur Funken, Wiederholung zählt nichts doppelt", async () => {
+    const { ab, spiel } = await laden();
+    const ein = { art: "einstieg" as const, schluessel: "r-pubi|0", halt: { key: "Hbf@0", name: "Hbf" }, linie: { linie: "S1", vm: "tram" as const, betreiber: "DB", farbe: "#0a0" }, umstieg: false };
+    spiel.spielEreignis(ein);
+    spiel.spielEreignis(ein); // doppelt (Neustart, zweites Gerät)
+    const st = spiel.spielstand();
+    expect(st.woche.zaehler.fahrten).toBe(1);
+    expect(st.tag.zaehler.fahrten).toBe(1);
+    ab.abschlussMerken(reise(), "#ea580c");
+    ab.abschnittBestaetigen("r-pubi", 0);
+    ab.abschluesseNachpruefen(mess(ZIEL_HALT, 40), T0 + 40 * 60_000);
+    ab.abschluesseNachpruefen(mess(ZIEL_HALT, 41), T0 + 41 * 60_000);
+    const nach = spiel.spielstand();
+    expect(nach.woche.zaehler.fahrten).toBe(1);
+    expect(nach.tag.zaehler.fahrten).toBe(1);
+    expect(nach.belohnt.filter((k) => k === "abschluss|r-pubi")).toHaveLength(1);
+  });
 });

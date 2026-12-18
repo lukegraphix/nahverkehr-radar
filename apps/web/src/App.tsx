@@ -32,7 +32,7 @@ import { useGewinne } from "./spiel.ts";
 import { gemeinsamPruefen, geschenkePruefen, useMitfahrer } from "./sozial.ts";
 import { KopfBild, ProfilAnsicht } from "./ProfilAnsicht.tsx";
 import type { Zustand } from "./figur.ts";
-import { nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
+import { begleitungEnde, nachUpdate, neuLaden, useAutoUpdate } from "./version.ts";
 import { Einfuehrung, einfuehrungGesehen } from "./Einfuehrung.tsx";
 import { AppInstallieren, type GpsFehler } from "./AppInstallieren.tsx";
 import { abonnieren, aktuelleLage, direktInstallierbar, laeuftAlsApp, sollFragen, type Anlass } from "./appInstallation.ts";
@@ -162,7 +162,8 @@ export function App() {
   useState(() => { abgelaufeneBegleitungenBeenden(); return 0; });
   const [begleitung, setBegleitung] = useState<Reise | null>(() => {
     const r = lesen<Reise | null>(BEGL_KEY, null);
-    return r && Date.parse(r.ende) > Date.now() - 30 * 60_000 && gespeicherteFahrt(r.id)?.begleitet ? r : null;
+    // Ende inkl. Verspätung: eine verspätete Begleitung kommt nach Neustart/Update vollständig zurück
+    return r && begleitungEnde(r) > Date.now() - 30 * 60_000 && gespeicherteFahrt(r.id)?.begleitet ? r : null;
   });
   const [begleitungSicht, setBegleitungSicht] = useState(false);
   const [kartenHinweis, setKartenHinweis] = useState<{ lat: number; lon: number; text: string } | null>(null);
@@ -560,7 +561,8 @@ export function App() {
         {updateHinweis && <p className="update-toast" role="status">App aktualisiert ✓</p>}
         <Einblendungen />
         <KofiDank />
-        {neueVersion && (
+        {neueVersion === "fahrt" && <p className="klein update-fahrt" role="status">Update nach deiner Fahrt</p>}
+        {neueVersion === "knopf" && (
           <button className="update-leiste" onClick={() => neuLaden({ tab })}>
             <UiSymbol name="hoch" groesse={18} /><span><strong>Neue Version verfügbar</strong><span className="klein"> – jetzt laden</span></span>
           </button>

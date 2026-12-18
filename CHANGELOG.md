@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Behoben
+- App-Aktualisierung: Während einer laufenden Begleitung lädt die App weder automatisch noch per Knopf neu, sie zeigt dezent „Update nach deiner Fahrt“. Nach dem Ende der Begleitung, wenn die Ankunft verbucht ist, wird automatisch aktualisiert.
+- Eine verspätete Begleitung wird nach Neustart oder Update vollständig wiederhergestellt (Ende inkl. Verspätung).
+- Service Worker: Die Dateien der laufenden Version werden erst entfernt, wenn die neue Version geladen ist. Die neue Version wird beim Installieren vollständig vorgeladen.
+
 ## [0.3.1] – 2026-12-18
 
 ### Behoben
