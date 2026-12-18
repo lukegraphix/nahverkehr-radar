@@ -4,6 +4,8 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.3.1] – 2026-12-18
+
 ### Behoben
 - Fahrtbegleitung: Die Ankunft wird zusätzlich per GPS-Zielnähe erkannt (300 m, Genauigkeit berücksichtigt), auch nach Umstiegen, Verspätungen und beim Wiederöffnen bis 24 h später. Bestätigte Abschnitte überstehen Hintergrund und Neustart.
 - Jede begleitete Reise mit bestätigter Mitfahrt bringt einmalig Abschlussfunken, auch an bekannten Stationen. Jubel und Belohnung werden beim nächsten Öffnen nachgeholt. Das Autoende nach 2 Minuten zählt nur, solange die App sichtbar ist.
