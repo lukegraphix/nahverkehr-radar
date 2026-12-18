@@ -11,6 +11,8 @@ export interface Abschluss {
   /** Abschnitte mit GPS-bestätigter Mitfahrt (Einstieg belohnt). */
   bestaetigt: number[];
   ausgestempelt: number[];
+  /** Einstieg in die erste Fahrt erkannt oder bestätigt – übersteht Neuladen/Update, sonst führte die App wieder zum Einstieg. */
+  eingestiegen?: boolean;
   /** GPS-Verdacht: diese Reise bringt keine Funken. */
   verdacht: boolean;
   status: "offen" | "angekommen";
@@ -48,13 +50,14 @@ export function abschlussMerken(reise: Reise, farbe: string) {
   if (!h) return;
   const alt = a[reise.id];
   a[reise.id] = { reiseId: reise.id, ziel, halt: { name: h.name, lat: h.lat, lon: h.lon }, farbe,
-    bestaetigt: alt?.bestaetigt ?? [], ausgestempelt: alt?.ausgestempelt ?? [], verdacht: alt?.verdacht ?? false,
+    bestaetigt: alt?.bestaetigt ?? [], ausgestempelt: alt?.ausgestempelt ?? [], verdacht: alt?.verdacht ?? false, eingestiegen: alt?.eingestiegen ?? false,
     status: alt?.status ?? "offen", gefeiert: alt?.gefeiert ?? false };
   ablegen(a);
 }
 
 export const abschnittBestaetigen = (id: string, i: number) => aendern(id, (a) => (a.bestaetigt.includes(i) ? a : { ...a, bestaetigt: [...a.bestaetigt, i] }));
 export const abschnittAusgestempelt = (id: string, i: number) => aendern(id, (a) => (a.ausgestempelt.includes(i) ? a : { ...a, ausgestempelt: [...a.ausgestempelt, i] }));
+export const einstiegMerken = (id: string) => aendern(id, (a) => (a.eingestiegen ? a : { ...a, eingestiegen: true }));
 export const verdachtMerken = (id: string) => aendern(id, (a) => ({ ...a, verdacht: true }));
 export const gefeiertMerken = (id: string) => aendern(id, (a) => ({ ...a, gefeiert: true }));
 

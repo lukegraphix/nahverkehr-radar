@@ -164,4 +164,13 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     expect(nach.tag.zaehler.fahrten).toBe(1);
     expect(nach.belohnt.filter((k) => k === "abschluss|r-pubi")).toHaveLength(1);
   });
+
+  it("Update/Neustart mitten in der Fahrt: erkannter Einstieg bleibt gemerkt", async () => {
+    let { ab } = await laden();
+    ab.abschlussMerken(reise(), "#ea580c");
+    ab.einstiegMerken("r-pubi");
+    ({ ab } = await laden());
+    ab.abschlussMerken(reise(), "#ea580c"); // Begleitung wird nach dem Neuladen erneut angelegt
+    expect(ab.abschluss("r-pubi")?.eingestiegen).toBe(true);
+  });
 });

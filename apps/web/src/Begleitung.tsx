@@ -28,7 +28,7 @@ import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesu
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testFlag, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
 import { fundPunkte } from "./kieze.ts";
-import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, gefeiertMerken, verdachtMerken } from "./abschluss.ts";
+import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, einstiegMerken, gefeiertMerken, verdachtMerken } from "./abschluss.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
@@ -88,7 +88,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [meldenOffen, setMeldenOffen] = useState(false);
   /** Zählt jedes Zurückholen der App – löst sofortige Abfragen (Tafel, Erinnerung) aus. */
   const [wach, setWach] = useState(0);
-  const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(null);
+  // Gemerkter Einstieg (vor Neuladen/Update) gilt als bestätigt – keine erneute Einstiegsfrage
+  const [einstiegManuell, setEinstiegManuell] = useState<"drin" | "verpasst" | null>(() => (abschluss(reise.id)?.eingestiegen ? "drin" : null));
   /** Aktuelles Gleis/Prognose des Einstiegs von der Bahnhofstafel (DBF), kurz vor der Abfahrt nachgeladen. */
   const [tafelInfo, setTafelInfo] = useState<{ steig: string | null; steigGeplant: string | null; erwartet: string | null; quelle: string; um: number; hinweise?: OffiziellerHinweis[] } | null>(null);
   const [wache, setWache] = useState<{ id: string; token: string; daten: WacheAntwort } | null>(() => {
@@ -260,7 +261,11 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   // zu Fuß (Gehweg zum Einstieg, später zusteigen) bzw. wartet am Halt – auch wenn die Linie nah am eigenen Standort vorbeiführt.
   const ersteIndex = erste ? reise.abschnitte.indexOf(erste) : -1;
   const einstiegFrueh = erste ? einstiegPruefen(ersteStrecke, [erste.einstieg.lon, erste.einstieg.lat], Date.parse(erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant), messungen, jetzt, ersterFahrplan) : null;
-  const eingestiegen = einstiegFrueh?.status === "erkannt" || einstiegManuell === "drin";
+  // Nach Neuladen/Update/Neustart gilt ein schon erkannter oder bestätigter Einstieg weiter (lokal gemerkt)
+  const einstiegGemerkt = Boolean(abschlussStand?.eingestiegen || (ersteIndex >= 0 && abschlussStand?.bestaetigt.includes(ersteIndex)));
+  const eingestiegen = einstiegFrueh?.status === "erkannt" || einstiegManuell === "drin" || einstiegGemerkt;
+  const einstiegJetzt = einstiegFrueh?.status === "erkannt" || einstiegManuell === "drin";
+  useEffect(() => { if (einstiegJetzt && !einstiegGemerkt) einstiegMerken(reise.id); }, [einstiegJetzt, einstiegGemerkt]);
   const abstandEinstieg = erste && letzteM ? Math.hypot((letzteM.lon - erste.einstieg.lon) * 69_800, (letzteM.lat - erste.einstieg.lat) * 110_540) : null;
   const nochNichtDrin = phase === "fahrt" && index === ersteIndex && !eingestiegen && Boolean(letzteM && letzteM.genauigkeitM < 150);
   const amEinstiegWartend = nochNichtDrin && abstandEinstieg !== null && abstandEinstieg <= EINSTIEG.amHaltM;

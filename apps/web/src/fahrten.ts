@@ -3,6 +3,7 @@
  * Hier liegen auch die Zugangsdaten zu Erinnerungen, damit jede Fahrt jederzeit gestoppt werden kann.
  * Regel: Wird eine Fahrt gelöscht oder eine Begleitung beendet, werden Erinnerung und Live-Updates auf dem Server abgebrochen.
  */
+import { begleitungEnde } from "./version.ts";
 import type { Reise, Wegpunkt } from "@radar/contracts";
 import { wacheLoeschen, wacheLive } from "./api.ts";
 
@@ -108,7 +109,7 @@ export async function loeschen(id: string): Promise<void> {
 /** Beim Start: Fahrten, die seit über 30 min vorbei sind, gelten nicht mehr als begleitet. */
 export function abgelaufeneBegleitungenBeenden() {
   const grenze = Date.now() - 30 * 60_000;
-  for (const f of lesenRoh()) if (f.begleitet && Date.parse(f.reise.ende) < grenze) aendern(f.id, { begleitet: false });
+  for (const f of lesenRoh()) if (f.begleitet && begleitungEnde(f.reise) < grenze) aendern(f.id, { begleitet: false });
 }
 
 /** Altbestand (vor „Meine Fahrten“): einzelne Erinnerungs-Schlüssel radar.wache.<reiseId> übernehmen. */
