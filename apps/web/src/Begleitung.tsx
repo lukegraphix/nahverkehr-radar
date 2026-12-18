@@ -9,7 +9,7 @@ import { LiveLage } from "./LiveLage.tsx";
 import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EINSTIEG, RICHTUNG, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
+import { EINSTIEG, RICHTUNG, abschnittZeiten, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, melden, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { einstellungen } from "./einstellungen.ts";
@@ -28,6 +28,7 @@ import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesu
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testFlag, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
 import { fundPunkte } from "./kieze.ts";
+import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, gefeiertMerken, verdachtMerken } from "./abschluss.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
@@ -120,10 +121,13 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     return punkte.filter((x): x is typeof x & { zeit: string } => Boolean(x.zeit))
       .map((x) => ({ fortschrittM: projektion(ersteStrecke, [x.lon, x.lat]).fortschrittM, zeit: Date.parse(x.zeit) }));
   }, [erste, ersteStrecke]);
-  const abschnitteZeit = useMemo(() => reise.abschnitte.map((a) => ({
-    art: a.art, start: Date.parse(a.art === "fuss" ? a.start : a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant),
-    ende: Date.parse(a.art === "fuss" ? a.ende : a.ausstieg.zeit.erwartet ?? a.ausstieg.zeit.geplant),
-  })), [reise]);
+  // Fußwege nach einer verspäteten Fahrt rücken mit – sonst gälte die Reise zur Planzeit schon als beendet
+  const abschnitteZeit = useMemo(() => abschnittZeiten(reise), [reise]);
+  // Abschluss lokal vorhalten (Bestätigungen, offene Ankunft) – übersteht Hintergrund und Neustart
+  const zielFahrt = fahrten.at(-1);
+  useEffect(() => { abschlussMerken(reise, zielFahrt ? VM_FARBE[zielFahrt.verkehrsmittel] : "#888"); }, [reise]);
+  const [abschlussStand, setAbschlussStand] = useState(() => abschluss(reise.id));
+  useEffect(() => { setAbschlussStand(abschluss(reise.id)); return abschlussAbonnieren(() => setAbschlussStand(abschluss(reise.id))); }, [reise.id]);
 
   useEffect(() => { const i = setInterval(() => setJetzt(Date.now()), 5000); return () => clearInterval(i); }, []);
 
@@ -185,7 +189,11 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     const d = Math.hypot((m.lon - erste.einstieg.lon) * 69_800, (m.lat - erste.einstieg.lat) * 110_540);
     return d < 60 && m.genauigkeitM < 50;
   }, [messungen, erste]);
-  const { phase, index } = phaseVon(abschnitteZeit, jetzt, amEinstieg);
+  const zeitPhase = phaseVon(abschnitteZeit, jetzt, amEinstieg);
+  // Ankunft: nach Fahrplan (mit Verspätung) oder früher per plausibler GPS-Zielnähe nach bestätigter Mitfahrt
+  const gpsAngekommen = abschlussStand?.status === "angekommen";
+  const { phase, index } = gpsAngekommen ? { phase: "beendet" as const, index: reise.abschnitte.length - 1 } : zeitPhase;
+  const abschlussOffen = abschlussStand?.status === "offen" && abschlussStand.bestaetigt.length > 0 && !abschlussStand.verdacht;
   // GPS nur bei sichtbarer App und laufender Fahrt. Je Sitzung genau eine Beobachtung; eine
   // Einzelmessung nur als Rückfall, wenn nach 3 s nichts Brauchbares kam (gpsSitzung.ts).
   const fahrtBeendet = phase === "beendet";
@@ -206,7 +214,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     };
     const beenden = () => { stop?.(); stop = null; };
     if (pausiert) { setGpsStatus("pausiert"); return; }
-    if (fahrtBeendet) return;
+    // Nach der Planankunft nur weiter, solange eine bestätigte Reise noch auf ihre Zielnähe wartet (nur sichtbar, bis Autoende)
+    if (fahrtBeendet && !abschlussOffen) return;
     const sicht = () => {
       if (document.visibilityState === "hidden") { beenden(); setZuletztGesehen(Date.now()); setGpsStatus("pausiert"); }
       else { setMessungen([]); setJetzt(Date.now()); setGpsStatus("aus"); beginnen(); setWach((n) => n + 1); }
@@ -215,7 +224,9 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     if (document.visibilityState === "hidden") setGpsStatus("pausiert"); else beginnen();
     document.addEventListener("visibilitychange", sicht);
     return () => { document.removeEventListener("visibilitychange", sicht); beenden(); };
-  }, [pausiert, fahrtBeendet]);
+  }, [pausiert, fahrtBeendet, abschlussOffen]);
+  // Zielnähe mit jeder Messung prüfen (keine zusätzliche Abfrage)
+  useEffect(() => { const m = messungen.at(-1); if (m && abschlussOffen) abschluesseNachpruefen(m, Date.now(), reise.id); }, [messungen, abschlussOffen]);
 
   // Teilweg für die Richtungsprüfung: aktueller Fußweg oder aktuelle Fahrt
   const teilweg: LonLat[] = useMemo(() => {
@@ -234,7 +245,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   useEffect(() => {
     if (gpsVerdacht || testFlag()) return;
     const g = gpsPruefen(messungen, phase === "fahrt" && aktFahrt ? aktFahrt.verkehrsmittel : null);
-    if (g) setGpsVerdacht(g);
+    if (g) { setGpsVerdacht(g); verdachtMerken(reise.id); }
   }, [messungen]);
   // Wo bin ich wirklich? Laut Fahrplan „in der Bahn“, aber weit weg von ihrer Strecke -> noch zu Fuß unterwegs.
   const fahrtLinie = useMemo((): LonLat[] => {
@@ -350,21 +361,31 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   useEffect(() => () => { onFigur?.({ zustand: "frei" }); simulationStoppen(); }, []);
   // Angekommen: Simulation endet, Begleitung schließt sich nach 2 Minuten von selbst
   const [autoEnde, setAutoEnde] = useState<number | null>(null);
+  // Die 2 Minuten zählen nur, solange die Ansicht sichtbar ist – Jubel und Belohnung sieht man so beim Wiederöffnen
   useEffect(() => {
     if (phase !== "beendet") { setAutoEnde(null); return; }
     simulationStoppen(true);
     if (belohnt.current.size) void gemeinsamPruefen(null);
-    const bis = Date.now() + 120_000;
-    setAutoEnde(bis);
-    const t = setTimeout(() => { void begleitungBeenden(reise.id).then(onBeenden); }, 120_000);
-    return () => clearTimeout(t);
+    let rest = 120_000; let seit = 0; let t: ReturnType<typeof setTimeout> | undefined;
+    const sicht = () => {
+      if (document.visibilityState === "visible") {
+        if (t) return;
+        gefeiertMerken(reise.id);
+        seit = Date.now(); setAutoEnde(seit + rest);
+        t = setTimeout(() => { void begleitungBeenden(reise.id).then(onBeenden); }, rest);
+      } else if (t) { clearTimeout(t); t = undefined; rest = Math.max(0, rest - (Date.now() - seit)); }
+    };
+    sicht();
+    document.addEventListener("visibilitychange", sicht);
+    return () => { if (t) clearTimeout(t); document.removeEventListener("visibilitychange", sicht); };
   }, [phase]);
   // Funken nur mit GPS-Bestätigung: in der Fahrt und auf Kurs entlang der Strecke
-  const belohnt = useRef(new Set<number>());
-  const ausgestempelt = useRef(new Set<number>());
+  const belohnt = useRef(new Set<number>(abschluss(reise.id)?.bestaetigt ?? []));
+  const ausgestempelt = useRef(new Set<number>(abschluss(reise.id)?.ausgestempelt ?? []));
   useEffect(() => {
     if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || belohnt.current.has(index) || gpsVerdacht) return;
     belohnt.current.add(index);
+    abschnittBestaetigen(reise.id, index);
     spielEreignis({
       art: "einstieg", schluessel: `${reise.id}|${index}`,
       halt: { key: haltKey(aktFahrt.einstieg.name, aktFahrt.einstieg.lat, aktFahrt.einstieg.lon), name: aktFahrt.einstieg.name },
@@ -387,11 +408,15 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   useEffect(() => {
     const alt = vorherIndex.current;
     vorherIndex.current = index;
-    const ende = phase === "beendet" ? reise.abschnitte.map((a, i) => (a.art === "fahrt" ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1 : alt !== index ? alt : -1;
-    const a = reise.abschnitte[ende];
-    if (a?.art !== "fahrt" || !belohnt.current.has(ende) || ausgestempelt.current.has(ende)) return;
-    ausgestempelt.current.add(ende);
-    spielEreignis({ art: "ausstieg", halt: { key: haltKey(a.ausstieg.name, a.ausstieg.lat, a.ausstieg.lon), name: a.ausstieg.name }, farbe: VM_FARBE[a.verkehrsmittel] });
+    // Alle bestätigten Fahrten vor dem aktuellen Abschnitt ausstempeln – auch übersprungene (Display gesperrt)
+    const bis = phase === "beendet" ? reise.abschnitte.length : alt !== index ? index : -1;
+    for (let ende = 0; ende < bis; ende++) {
+      const a = reise.abschnitte[ende];
+      if (a?.art !== "fahrt" || !belohnt.current.has(ende) || ausgestempelt.current.has(ende)) continue;
+      ausgestempelt.current.add(ende);
+      abschnittAusgestempelt(reise.id, ende);
+      spielEreignis({ art: "ausstieg", halt: { key: haltKey(a.ausstieg.name, a.ausstieg.lat, a.ausstieg.lon), name: a.ausstieg.name }, farbe: VM_FARBE[a.verkehrsmittel] });
+    }
   }, [index, phase]);
   // „Alles gut?“: nach 2, dann je 3 per GPS passierten Halten – nur in der Fahrt, auf Kurs
   const aktStrecke = useMemo(() => (aktFahrt ? dekodiere(aktFahrt.verlauf.polyline, aktFahrt.verlauf.praezision) : []), [aktFahrt]);

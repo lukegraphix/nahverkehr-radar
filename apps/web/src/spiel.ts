@@ -13,7 +13,7 @@ import { MEILENSTEINE, regionenAusHalten, STATISTIK_LEER, type Statistik } from 
 import { GENIESSEN, haltbarTage, PRODUKTE, SAMMELBUCH_BONUS, sammelbar } from "./wirtschaft.ts";
 
 export const FUNKEN = {
-  fahrt: 10, neueStation: 5, neueLinie: 15, checkin: 3, checkinMaxJeFahrt: 5, serieJeTag: 2, serieMax: 20, wochenziel: 25,
+  fahrt: 10, abschluss: 10, neueStation: 5, neueLinie: 15, checkin: 3, checkinMaxJeFahrt: 5, serieJeTag: 2, serieMax: 20, wochenziel: 25,
 } as const;
 
 export type Zaehler = "fahrten" | "neueLinie" | "neueStation" | "checkins" | "umstiege";
@@ -234,6 +234,8 @@ export function zusammenfuehren(a: Spielstand, b: Spielstand): Spielstand {
 export type Ereignis =
   | { art: "einstieg"; schluessel: string; halt: { key: string; name: string }; linie: { linie: string; vm: Verkehrsmittel; betreiber: string; farbe: string }; umstieg: boolean }
   | { art: "ausstieg"; halt: { key: string; name: string }; farbe: string }
+  /** Begleitete Reise mit GPS-bestätigter Mitfahrt am Ziel angekommen – genau einmal je Reise. */
+  | { art: "abschluss"; schluessel: string; halt: { key: string; name: string }; farbe: string }
   | { art: "checkin"; fahrtId: string }
   /** Kasse des Kiez leeren (Betrag aus wirtschaft.kasse) */
   | { art: "einkommen"; betrag: number; neuSeit: number; kiez?: KiezId }
@@ -421,6 +423,11 @@ function ereignisKern(alt: Spielstand, e: Ereignis, jetzt: Date, geraet = "lokal
       s.serie = { letzterTag: heute, tage: s.serie.letzterTag === gestern ? s.serie.tage + 1 : 1 };
       if (s.serie.tage > 1) gib(Math.min(FUNKEN.serieMax, FUNKEN.serieJeTag * s.serie.tage), `Serie: ${s.serie.tage} Tage in Folge`);
     }
+  } else if (e.art === "abschluss") {
+    if (s.belohnt.includes(e.schluessel)) return { stand: alt, gewinne: [] };
+    s.belohnt = [...s.belohnt, e.schluessel].slice(-200);
+    gib(FUNKEN.abschluss, `Angekommen: ${e.halt.name}`);
+    if (!s.halte[e.halt.key]) { s.halte[e.halt.key] = { name: e.halt.name, um: jetzt.getTime(), farbe: e.farbe }; gib(FUNKEN.neueStation, `Neue Station: ${e.halt.name}`); zaehle("neueStation"); }
   } else if (e.art === "ausstieg") {
     if (!s.halte[e.halt.key]) { s.halte[e.halt.key] = { name: e.halt.name, um: jetzt.getTime(), farbe: e.farbe }; gib(FUNKEN.neueStation, `Neue Station: ${e.halt.name}`); zaehle("neueStation"); }
   } else {

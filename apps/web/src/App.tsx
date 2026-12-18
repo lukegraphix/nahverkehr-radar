@@ -4,6 +4,7 @@ import { KontoUebernehmen } from "./KontoUebernehmen.tsx";
 import { beidseitig, useFreunde } from "./freunde.ts";
 import type { KartenPosition } from "./Begleitung.tsx";
 import { positionMerken } from "./standort.ts";
+import { abschluesseNachpruefen, gefeiertMerken, offenUndBestaetigt, ungefeiert } from "./abschluss.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { simulation, simulationAbonnieren, simUhrzeit, testFlag, TESTPARTNER, useTestmodus, useTestpartner } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
@@ -206,6 +207,36 @@ export function App() {
     document.addEventListener("visibilitychange", pruefen);
     return () => document.removeEventListener("visibilitychange", pruefen);
   }, [konto.stand?.angemeldet]);
+  // Offene Reiseabschlüsse beim Öffnen nachprüfen: eine einzelne Standortabfrage, nur sichtbar, nur mit erteilter
+  // Freigabe (kein Dialog), nur wenn eine bestätigte Reise noch auf ihre Zielnähe wartet. Jubel einmalig nachholen.
+  const begleitungId = begleitung?.id ?? null;
+  useEffect(() => {
+    let zu = false; let jubel: ReturnType<typeof setTimeout> | undefined;
+    const feiern = () => {
+      const f = ungefeiert().find((x) => x.reiseId !== begleitungId);
+      if (!f) return;
+      gefeiertMerken(f.reiseId);
+      setIchZustand({ zustand: "ankunft" });
+      jubel = setTimeout(() => { if (!zu) setIchZustand(null); }, 8000);
+    };
+    const pruefen = async () => {
+      if (document.visibilityState !== "visible") return;
+      abschluesseNachpruefen(null);
+      const offen = offenUndBestaetigt().filter((x) => x.reiseId !== begleitungId);
+      if (offen.length && "geolocation" in navigator) {
+        const frei = await navigator.permissions?.query({ name: "geolocation" }).then((r) => r.state === "granted").catch(() => false);
+        if (frei && !zu) await new Promise<void>((fertig) => navigator.geolocation.getCurrentPosition((p) => {
+          positionMerken(p);
+          abschluesseNachpruefen({ lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp });
+          fertig();
+        }, () => fertig(), { enableHighAccuracy: true, maximumAge: 60_000, timeout: 15_000 }));
+      }
+      if (!zu) feiern();
+    };
+    void pruefen();
+    document.addEventListener("visibilitychange", pruefen);
+    return () => { zu = true; if (jubel) clearTimeout(jubel); document.removeEventListener("visibilitychange", pruefen); };
+  }, [begleitungId]);
   const [moderation, setModeration] = useState(false);
   const [betriebSicht, setBetriebSicht] = useState(false);
   const [kiezStart, setKiezStart] = useState(0);

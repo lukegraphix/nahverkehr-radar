@@ -259,3 +259,65 @@ export function einstiegPruefen(strecke: LonLat[], halt: LonLat, abfahrtMs: numb
   if (jetzt > abfahrtMs + EINSTIEG.nachlaufMs) return { ...leer, status: "unsicher" };
   return leer;
 }
+
+// ---------- Reiseabschluss (Ankunft per Zeit oder GPS-Zielnähe) ----------
+
+export const ABSCHLUSS = {
+  /** Zielradius um Ausstieg der letzten Fahrt bzw. Endziel. */
+  radiusM: 300,
+  /** Messungen mit schlechterer Genauigkeit zählen nicht. */
+  maxGenauigkeitM: 200,
+  /** Ungenauigkeit wird bis zu diesem Wert zum Radius addiert. */
+  genauigkeitZuschlagM: 100,
+  /** Frühestens so lange vor der (erwarteten) Ankunft der letzten Fahrt gilt Zielnähe als Ankunft. */
+  vorlaufMs: 3 * 60_000,
+  /** Offene Abschlüsse werden so lange nach der Ankunft lokal vorgehalten. */
+  haltenMs: 24 * 60 * 60_000,
+} as const;
+
+export interface AbschlussZiel {
+  /** Ausstieg der letzten Fahrt und Endziel (nach dem letzten Fußweg). */
+  orte: LonLat[];
+  /** Erwartete Ankunft der letzten Fahrt am Ausstieg (inkl. Verspätung). */
+  ankunftFahrtMs: number;
+}
+
+export type AbschlussPruefung = "angekommen" | "nicht_am_ziel" | "zu_frueh" | "ungenau" | "abgelaufen";
+
+/**
+ * Plausible Zielnähe: Messung nah genug an Ausstieg oder Endziel, nicht vor der Ankunft der letzten Fahrt,
+ * höchstens 24 h danach. Ob überhaupt mitgefahren wurde, entscheidet der Aufrufer (bestätigte Abschnitte).
+ */
+export function abschlussPruefen(z: AbschlussZiel, m: Messung, jetzt: number): AbschlussPruefung {
+  if (jetzt > z.ankunftFahrtMs + ABSCHLUSS.haltenMs) return "abgelaufen";
+  if (m.zeit < z.ankunftFahrtMs - ABSCHLUSS.vorlaufMs) return "zu_frueh";
+  if (m.genauigkeitM > ABSCHLUSS.maxGenauigkeitM) return "ungenau";
+  const radius = ABSCHLUSS.radiusM + Math.min(m.genauigkeitM, ABSCHLUSS.genauigkeitZuschlagM);
+  return z.orte.some((o) => meterZwischen(o, [m.lon, m.lat]) <= radius) ? "angekommen" : "nicht_am_ziel";
+}
+
+/**
+ * Zeiten für die Phasen: Fahrten mit Prognose, folgende Fußwege um die Verspätung der vorigen Fahrt verschoben,
+ * damit eine verspätete letzte Fahrt nicht schon zur geplanten Zeit als „angekommen“ gilt.
+ */
+export function abschnittZeiten(reise: Reise): PhasenAbschnitt[] {
+  let verschiebung = 0;
+  return reise.abschnitte.map((a) => {
+    if (a.art === "fuss") return { art: "fuss", start: Date.parse(a.start) + verschiebung, ende: Date.parse(a.ende) + verschiebung };
+    const geplant = Date.parse(a.ausstieg.zeit.geplant);
+    const ende = Date.parse(a.ausstieg.zeit.erwartet ?? a.ausstieg.zeit.geplant);
+    verschiebung = Math.max(0, ende - geplant);
+    return { art: "fahrt", start: Date.parse(a.einstieg.zeit.erwartet ?? a.einstieg.zeit.geplant), ende };
+  });
+}
+
+/** Ziel einer Reise für den Abschluss (null ohne Fahrt). */
+export function abschlussZiel(reise: Reise): AbschlussZiel | null {
+  const fahrten = reise.abschnitte.filter((a) => a.art === "fahrt");
+  const letzte = fahrten.at(-1);
+  if (!letzte || letzte.art !== "fahrt") return null;
+  const schluss = reise.abschnitte.at(-1)!;
+  const orte: LonLat[] = [[letzte.ausstieg.lon, letzte.ausstieg.lat]];
+  if (schluss.art === "fuss") orte.push([schluss.nach.lon, schluss.nach.lat]);
+  return { orte, ankunftFahrtMs: Date.parse(letzte.ausstieg.zeit.erwartet ?? letzte.ausstieg.zeit.geplant) };
+}
