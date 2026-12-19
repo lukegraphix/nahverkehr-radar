@@ -27,8 +27,16 @@ const pruefe = (geraet, name, ok, info = "") => { console.log(`${ok ? "✓" : "�
     let roadmapVorab = 0; p.on("request", (r) => { if (r.url().includes("/roadmap/")) roadmapVorab++; });
     await p.goto(basis, { waitUntil: "domcontentloaded" });
     await p.getByRole("button", { name: /Einstellungen/ }).first().click();
-    const gruppe = p.locator("details.einst-klapp", { hasText: "Über / Selbst hosten" });
-    await gruppe.locator("summary").click();
+    // Einstellungen als Startliste mit Unterseiten: Hilfe & Feedback, Datenschutz, Über die App
+    const unterseite = p.locator(".einst-unterseite");
+    const oeffnen = async (t) => { if (await unterseite.count()) await unterseite.locator(".zurueck").click(); await p.locator(".einst-menue-zeile", { hasText: t }).click(); };
+    const linkIn = (t) => unterseite.getByRole("link", { name: t }).getAttribute("href").catch(() => null);
+    await oeffnen("Hilfe & Feedback");
+    const fehlerHref = await linkIn(/Fehler auf GitHub melden/), vorschlagHref = await linkIn(/Verbesserung vorschlagen/);
+    await oeffnen("Datenschutz");
+    const impressumHref = await linkIn(/Impressum/);
+    await oeffnen("Über die App");
+    const gruppe = unterseite;
     const text = await gruppe.locator(".app-version").innerText();
     pruefe(name, "Version sichtbar", text.includes(`Version ${version}`), text);
     const revision = (/·\s*([0-9a-f]{7})/.exec(text) || [])[1] || null;
@@ -38,11 +46,11 @@ const pruefe = (geraet, name, ok, info = "") => { console.log(`${ok ? "✓" : "�
     pruefe(name, "Quellcode-Link auf diese Version", Boolean(quellcode && quellcode.startsWith(instanz.quellcode.replace(/\/$/, "")) && ref.test(quellcode)), quellcode);
     pruefe(name, "Was ist neu?", /\/blob\/[^/]+\/CHANGELOG\.md$/.test((await href(/Was ist neu/)) || ""));
     pruefe(name, "Selbst hosten", /\/blob\/[^/]+\/docs\/installation\.md$/.test((await href(/Selbst hosten/)) || ""));
-    pruefe(name, "Fehler melden", ((await href(/Fehler melden/)) || "").endsWith("/issues/new?template=fehler.yml"));
-    pruefe(name, "Verbesserung vorschlagen", ((await href(/Verbesserung vorschlagen/)) || "").endsWith("/issues/new?template=verbesserung.yml"));
+    pruefe(name, "Fehler melden", (fehlerHref || "").endsWith("/issues/new?template=fehler.yml"));
+    pruefe(name, "Verbesserung vorschlagen", (vorschlagHref || "").endsWith("/issues/new?template=verbesserung.yml"));
     pruefe(name, "Quellen und Lizenzen", (await href(/Quellen und Lizenzen/)) === "/quellen.html");
     pruefe(name, "Projekt unterstützen nur mit SPENDEN_URL", (await href(/Projekt unterstützen/)) === (instanz.spenden || null));
-    pruefe(name, "Impressum nur mit IMPRESSUM_URL", (await href(/Impressum/)) === (instanz.impressum || null));
+    pruefe(name, "Impressum nur mit IMPRESSUM_URL", impressumHref === (instanz.impressum || null));
     const roadmap = gruppe.getByRole("link", { name: /Roadmap & Ausblick/ });
     pruefe(name, "Roadmap-Link relativ, gleicher Tab", (await roadmap.getAttribute("href")) === "/roadmap/" && (await roadmap.getAttribute("target")) === null);
     pruefe(name, "Roadmap nicht vorab geladen", roadmapVorab === 0, String(roadmapVorab));
