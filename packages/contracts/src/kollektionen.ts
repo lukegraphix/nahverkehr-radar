@@ -313,6 +313,17 @@ export function auswerten(k: Kollektion, buch: Tagebuch, stand: KollektionStand,
   return { status: pausiert ? "pausiert" : "laeuft", start, letzterTag, etappe, offenAb, fruehestens, haken: jetzt.haken, aktiveTage: jetzt.aktiveTage, faellig };
 }
 
+/** Erfüllte Aufgaben einer bereits vergebenen Etappe (Anzeige der Haken), ausgewertet bis zu ihrem Vergabetag. */
+export function etappeHaken(k: Kollektion, buch: Tagebuch, stand: KollektionStand, i: number): Aufgabe[] {
+  const start = stand.start, tag = stand.vergeben[i];
+  if (!start || !tag) return [];
+  const e = k.etappen[i]!;
+  const offenAb = i === 0 ? start : [plusTage(start, e.abTag), plusTage(stand.vergeben[i - 1] ?? start, 1)].sort().at(-1)!;
+  const verlauf = Object.entries(buch).filter(([t]) => t >= start && t <= tag).sort(([a], [b]) => (a < b ? -1 : 1));
+  const fenster = verlauf.filter(([t]) => t >= offenAb);
+  return e.auswahl.filter((a) => erfuellt(a, fenster, verlauf));
+}
+
 /** Serverseitige Prüfung einer Vergabe: Zeitregeln, Reihenfolge und Fenster (die Aufgaben selbst wertet die App aus). */
 export function vergabePruefen(k: Kollektion, etappe: number, start: string, tag: string, vorher: { start: string; tag: string } | null, heute: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(tag)) return "Datum ungültig";

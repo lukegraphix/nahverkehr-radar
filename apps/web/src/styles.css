@@ -1681,3 +1681,4 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .figur.ko-figur { display: block; width: auto; height: auto; padding: 6px 4px 10px; cursor: default; }
 .ko-figur .f-svg { display: block; }
 .ko-gespiegelt .f-svg { transform: scaleX(-1); }
+.ko-aufgaben > li.erfuellt { color: var(--akzent); font-weight: 600; }

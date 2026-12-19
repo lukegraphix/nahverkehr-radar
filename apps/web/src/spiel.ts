@@ -611,6 +611,13 @@ export function spielEreignis(e: Ereignis, jetzt = new Date()): number {
   setTimeout(() => { letzteGewinne = letzteGewinne.filter((g) => !ids.includes(g.id)); hoerer.forEach((h) => h()); }, 5500);
   return r.gewinne.reduce((a, g) => a + g.plus, 0);
 }
+/** Hinweis oben einblenden (ohne Funken), z. B. für erreichte Kollektionsetappen. */
+export function hinweisZeigen(grund: string): void {
+  const g = { plus: 0, grund, id: ++gewinnId };
+  letzteGewinne = [...letzteGewinne, g].slice(-4);
+  hoerer.forEach((h) => h());
+  setTimeout(() => { letzteGewinne = letzteGewinne.filter((x) => x.id !== g.id); hoerer.forEach((h) => h()); }, 7000);
+}
 export const spielAbonnieren = (h: () => void) => abo(h);
 const abo = (h: () => void) => { hoerer.add(h); return () => { hoerer.delete(h); }; };
 export const useSpiel = () => useSyncExternalStore(abo, spielstand, spielstand);

@@ -8,9 +8,9 @@ import { randomUUID } from "node:crypto";
 import cookie from "@fastify/cookie";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { FREUNDES_GESCHENK_JE_TAG, textPruefen } from "@radar/contracts";
+import { FREUNDES_GESCHENK_JE_TAG, kollektion, textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
-import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, geschenkText, type MailSender } from "./mail.ts";
+import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, geschenkText, kollektionText, type MailSender } from "./mail.ts";
 import { GESCHENK_GRENZEN, type Geschenke } from "./geschenke.ts";
 import { ALLE_EXTRAS, STUFEN, stufeAus, tokenGleich, type Extras, type Stufe } from "./extras.ts";
 import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
@@ -786,6 +786,18 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       return { gegenstaende: await ex.liste(k.id, k.email, d.kofiTiers === true) };
     });
     // Kiezkollektionen: vergebene Etappen lesen und eine erfüllte Etappe vergeben (Zeitregeln prüft der Server)
+    app.get("/api/konto/benachrichtigungen", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { mailKollektion: await ex.mailKollektion(k.id), mailMoeglich: Boolean(d.mail) };
+    });
+    app.put("/api/konto/benachrichtigungen", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ mailKollektion: z.boolean() }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Einstellung ungültig"));
+      await ex.mailKollektionSetzen(k.id, p.data.mailKollektion);
+      return { mailKollektion: p.data.mailKollektion };
+    });
     app.get("/api/kollektionen", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       reply.header("cache-control", "private, no-store");
@@ -799,6 +811,12 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kollektion, Etappe, Start und Tag angeben"));
       const r = await ex.etappeVergeben(k.id, p.data.kollektion, p.data.etappe, p.data.start, p.data.tag, d.jetzt());
       if ("fehler" in r) return reply.code(409).send(fehler("ungueltige_anfrage", r.fehler));
+      // Nur bei der ersten Vergabe und nur auf Wunsch: E-Mail an das eigene Konto (ohne Ort, ohne Aktionen)
+      if (r.ergebnis === "neu" && d.mail && d.appOrigin && await ex.mailKollektion(k.id)) {
+        const kol = kollektion(p.data.kollektion)!;
+        const m = kollektionText(kol.name, p.data.etappe, kol.etappen[p.data.etappe]!.belohnung, d.appOrigin);
+        void d.mail(k.email, m.betreff, m.text).catch((e: unknown) => app.log.error({ err: { message: (e as Error).message } }, "Mail Kollektion fehlgeschlagen"));
+      }
       return r;
     });
     // Ko-fi ruft das ohne Sitzung auf (Formular mit Feld „data“ = JSON). Nur mit passendem Verification Token.

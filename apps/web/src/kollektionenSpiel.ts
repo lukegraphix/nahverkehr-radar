@@ -4,11 +4,12 @@
  * Gäste spielen lokal; erfüllte Etappen werden nach dem Anmelden mit ihrem ursprünglichen Tag nachgereicht.
  */
 import { useSyncExternalStore } from "react";
-import { auswerten, KOLLEKTIONEN, plusTage, tagBerlin, tageVereinen, type Auswertung, type Kollektion, type KollektionStand, type Tag, type Tagebuch } from "@radar/contracts";
+import { auswerten, etappeHaken, KOLLEKTIONEN, plusTage, tagBerlin, tageVereinen, type Aufgabe, type Auswertung, type Kollektion, type KollektionStand, type Tag, type Tagebuch } from "@radar/contracts";
 import type { Reise } from "@radar/contracts";
 import { ApiFehler } from "./api.ts";
 import { kontoAbonnieren, kontoStand } from "./konto.ts";
 import { testFlag } from "./testmodus.ts";
+import { hinweisZeigen } from "./spiel.ts";
 import { extrasAktualisieren, testKollektionSetzen } from "./extras.ts";
 
 export interface KollektionenDaten { buch: Tagebuch; salz: string; geaendert: number }
@@ -129,7 +130,7 @@ export const kollektionenAbonnieren = (h: () => void) => { hoerer.add(h); return
 
 // ---------- Auswertung und Vergabe ----------
 
-export interface KollektionAnsicht { k: Kollektion; a: Auswertung; vergeben: (string | null)[]; offen: { etappe: number; tag: string; start: string }[] }
+export interface KollektionAnsicht { k: Kollektion; a: Auswertung; vergeben: (string | null)[]; offen: { etappe: number; tag: string; start: string }[]; /** erfüllte Aufgaben je erledigter Etappe */ haken: Aufgabe[][] }
 
 /** Etappen nacheinander auswerten: vergebene vom Server, dazu lokal erfüllte (noch nicht gebuchte) Etappen. */
 export function kette(k: Kollektion, buch: Tagebuch, srv: ServerEtappe[], heute: string): KollektionAnsicht {
@@ -142,7 +143,8 @@ export function kette(k: Kollektion, buch: Tagebuch, srv: ServerEtappe[], heute:
     offen.push({ etappe: a.faellig.etappe, tag: a.faellig.tag, start: a.start });
     a = auswerten(k, buch, st, heute);
   }
-  return { k, a, vergeben: st.vergeben, offen };
+  const haken = [0, 1, 2].map((i) => (st.vergeben[i] ? etappeHaken(k, buch, st, i) : []));
+  return { k, a, vergeben: st.vergeben, offen, haken };
 }
 
 let cache: { v: number; s: ServerEtappe[]; tag: string; test: boolean; l: KollektionAnsicht[] } | null = null;
@@ -184,8 +186,31 @@ function serverSetzen(l: ServerEtappe[]) {
   version++;
   for (const h of hoerer) h();
 }
+/**
+ * Meldung für neu erreichte Etappen – auch nach dem Wiederöffnen (gemerkt je Gerät). Mit Konto: vergebene Etappen;
+ * als Gast: lokal erspielte (mit Hinweis aufs Anmelden). Im Testmodus getrennt gemerkt.
+ */
+function neueMelden(): void {
+  const k = testFlag() ? "radar.test.kollektionen.gemeldet" : "radar.kollektionen.gemeldet";
+  let gemeldet: string[];
+  try { gemeldet = JSON.parse(localStorage.getItem(k) ?? "[]") as string[]; } catch { gemeldet = []; }
+  const gast = !kontoStand()?.angemeldet && !testFlag();
+  const neu: string[] = [];
+  for (const v of kollektionenStand()) v.vergeben.forEach((t, i) => {
+    if (!t) return;
+    const id = `${v.k.id}|${i}`;
+    if (gemeldet.includes(id)) return;
+    neu.push(id);
+    const e = v.k.etappen[i]!;
+    hinweisZeigen(`🧭 ${v.k.name}: ${i === 2 ? "Kollektion komplett" : `Etappe ${i + 1} geschafft`} – ${e.belohnung}${gast ? " (zum Behalten anmelden)" : ""}`);
+  });
+  if (neu.length) try { localStorage.setItem(k, JSON.stringify([...gemeldet, ...neu].slice(-100))); } catch { /* privat */ }
+}
+
 export function kollektionenStarten(): void {
   testTeile();
+  kollektionenAbonnieren(() => queueMicrotask(neueMelden));
+  setTimeout(neueMelden, 1500);
   kontoAbonnieren(() => { if (!kontoStand()?.angemeldet && server.length) serverSetzen([]); void vergabenAbgleichen(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void vergabenAbgleichen(); });
 }

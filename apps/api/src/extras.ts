@@ -101,6 +101,13 @@ export class Extras {
     } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
   }
 
+  async mailKollektion(kontoId: string): Promise<boolean> {
+    return Boolean((await this.db.query<{ m: boolean }>("SELECT mail_kollektion AS m FROM konto WHERE id = $1", [kontoId])).rows[0]?.m);
+  }
+  async mailKollektionSetzen(kontoId: string, an: boolean): Promise<void> {
+    await this.db.query("UPDATE konto SET mail_kollektion = $2 WHERE id = $1", [kontoId, an]);
+  }
+
   async aufraeumen(): Promise<void> {
     await this.db.query("DELETE FROM kofi_eingang WHERE um < now() - interval '365 days'");
   }

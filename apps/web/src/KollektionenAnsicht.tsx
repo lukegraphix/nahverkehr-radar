@@ -116,7 +116,7 @@ export function KollektionenAnsicht() {
               return (
                 <li key={e.name} className={v.vergeben[i] ? "fertig" : offen ? "offen" : ""}>
                   <strong>{e.name}</strong> <span className="klein">{i === 0 ? "ab Start" : `ab Tag ${e.abTag + 1}`} · {e.anzahl === 1 ? "eine Aufgabe" : `${e.anzahl} verschiedene Aufgaben`} · 🎁 {e.belohnung}{v.vergeben[i] ? ` ✓ ${datum(v.vergeben[i]!)}` : ""}</span>
-                  <ul className="ko-aufgaben">{e.auswahl.map((x) => <li key={x}>{offen && v.a.haken.includes(x) ? "✓" : "○"} {AUFGABE_TEXT[x]}</li>)}</ul>
+                  <ul className="ko-aufgaben">{e.auswahl.map((x) => <li key={x} className={(offen ? v.a.haken : v.haken[i] ?? []).includes(x) ? "erfuellt" : ""}>{(offen ? v.a.haken : v.haken[i] ?? []).includes(x) ? "✓" : "○"} {AUFGABE_TEXT[x]}</li>)}</ul>
                 </li>);
             })}</ol>
           </details>

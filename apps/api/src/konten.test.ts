@@ -156,7 +156,11 @@ describe.skipIf(!URL)("Konten und Meldungen (PostGIS)", () => {
     const a = await app("invite");
     const k = new Konten(db);
     const code = await k.einladungErstellen({ maxNutzungen: 2 });
-    await anmelden(a, "sammler@example.org", code);
+    const su = await anmelden(a, "sammler@example.org", code);
+    // E-Mail-Benachrichtigung: Standard aus, eigene Einstellung schaltbar
+    expect((await a.inject({ url: "/api/konto/benachrichtigungen", headers: { cookie: su.cookie } })).json()).toMatchObject({ mailKollektion: false });
+    expect((await a.inject({ method: "PUT", url: "/api/konto/benachrichtigungen", headers: { cookie: su.cookie, origin: ORIGIN }, payload: { mailKollektion: true } })).json()).toEqual({ mailKollektion: true });
+    expect((await a.inject({ url: "/api/konto/benachrichtigungen", headers: { cookie: su.cookie } })).json()).toMatchObject({ mailKollektion: true });
     const kid = (await db.query<{ id: string }>("SELECT id FROM konto WHERE email = 'sammler@example.org'")).rows[0]!.id;
     const ex = new Extras(db);
     await ex.vergeben(kid, ["hut.linienmuetze"], "kofi"); // Teilbestand aus Ko-fi

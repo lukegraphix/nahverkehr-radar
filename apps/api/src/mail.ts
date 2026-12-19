@@ -81,6 +81,20 @@ Der Quellcode ist frei verfügbar – du kannst die App auch selbst betreiben.
 }
 
 /** Funken-Geschenk der Verwaltung. */
+export function kollektionText(kollektion: string, etappe: number, belohnung: string, app: string): { betreff: string; text: string } {
+  const komplett = etappe === 2;
+  return { betreff: komplett ? `Kollektion „${kollektion}“ komplett` : `Etappe ${etappe + 1} geschafft: ${kollektion}`, text: `Hallo,
+
+${komplett ? `du hast die Kollektion „${kollektion}“ vollständig erspielt.` : `du hast Etappe ${etappe + 1} der Kollektion „${kollektion}“ geschafft.`}
+Neu für deine Figur: ${belohnung}
+
+Öffne die App, die Teile liegen im Laden unter „Geschenke“ zum Abholen bereit:
+${app}
+
+Diese E-Mail kannst du in der App unter Einstellungen → Benachrichtigungen abschalten.
+` };
+}
+
 export function geschenkText(anzahl: number, grund: string | null, app: string): { betreff: string; text: string } {
   return { betreff: `Du hast ${anzahl} Funken geschenkt bekommen`, text: `Hallo,
 
