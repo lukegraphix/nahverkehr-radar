@@ -5,7 +5,8 @@ import { figurSvg, useAussehen, type Ansicht, type Aussehen } from "./figur.ts";
 import { useExtras } from "./extras.ts";
 import { useInstanz } from "./instanz.tsx";
 import { useKonto } from "./konto.ts";
-import { useKollektionen, type KollektionAnsicht } from "./kollektionenSpiel.ts";
+import { heuteKollektion, merken, testTag, testTagSetzen, testZuruecksetzen, useKollektionen, type KollektionAnsicht } from "./kollektionenSpiel.ts";
+import { testmodusAktiv } from "./testmodus.ts";
 import { GESCHICHTE, KollektionMotiv, zwischenstaende } from "./kollektionenBilder.tsx";
 
 const datum = (t: string, jahr = false) => new Date(`${t}T12:00:00Z`).toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(jahr ? { year: "numeric" } : {}), timeZone: "UTC" });
@@ -53,14 +54,44 @@ function Anprobe({ k }: { k: Kollektion }) {
   </div>;
 }
 
+/** Nur Admin-Testmodus: Testdatum stellen und Aktionen eintragen. Eigenes Tagebuch, keine Vergabe im Konto. */
+function TestFeld() {
+  const tag = testTag() ?? tagBerlin();
+  const plus = (n: number) => testTagSetzen(new Date(Date.parse(`${tag}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
+  const id = () => Math.random().toString(36).slice(2, 8);
+  const hin = Number(tag.slice(8)) % 2 === 0;
+  return <div className="einst-karte ko-test">
+    <strong>🧪 Kollektionen testen</strong>
+    <span className="klein">Eigenes Test-Tagebuch, nichts geht ins Konto. Erspielte Teile sind im Testmodus tragbar.</span>
+    <label className="feld">Testdatum <input type="date" value={tag} onChange={(e) => e.target.value && testTagSetzen(e.target.value)} /></label>
+    <div className="ed-chips">
+      <button className="ed-chip" onClick={() => plus(1)}>+1 Tag</button>
+      <button className="ed-chip" onClick={() => plus(7)}>+7 Tage</button>
+      <button className="ed-chip" onClick={() => testTagSetzen("2027-01-01")}>1. Jan. 2027</button>
+      <button className="ed-chip" onClick={() => testTagSetzen("2027-04-04")}>Ostern 2027</button>
+    </div>
+    <div className="ed-chips">
+      <button className="ed-chip" onClick={() => merken({ f: [id()], h: [`H${id()}`], z: [`Z${id()}`], l: ["S1|Test|sbahn"], v: ["sbahn"] })}>🚆 Fahrt</button>
+      <button className="ed-chip" onClick={() => merken({ f: [id()], h: [`H${id()}`], z: [`Z${id()}`], l: [`RE${id().slice(0, 2)}|Test|regio`], v: ["regio"], u: 1 })}>🔁 Fahrt mit Umstieg</button>
+      <button className="ed-chip" onClick={() => merken(hin ? { p: ["A>B"], g: ["B>A"], d: [`A>B|${id()}`] } : { p: ["B>A"], g: ["A>B"], d: [`B>A|${id()}`] })}>🗺️ Planen + Verlauf</button>
+      <button className="ed-chip" onClick={() => merken({ w: 1, p: ["A>C"], g: ["C>A"] })}>🔀 Umstiegsverbindung</button>
+      <button className="ed-chip" onClick={() => merken({ t: 1 })}>🚉 Tafel</button>
+      <button className="ed-chip" onClick={() => merken({ s: 1 })}>⭐ Favorit</button>
+      <button className="ed-chip" onClick={() => merken({ k: 1 })}>🏘️ Kiez</button>
+    </div>
+    <button className="link-knopf" onClick={testZuruecksetzen}>Test zurücksetzen</button>
+  </div>;
+}
+
 export function KollektionenAnsicht() {
   const instanz = useInstanz();
   const angemeldet = Boolean(useKonto().stand?.angemeldet);
   const liste = useKollektionen();
-  const heute = tagBerlin();
+  const heute = heuteKollektion();
   const extras = useExtras();
   if (!instanz.kollektionen) return <p className="leer">Kollektionen sind auf dieser Instanz ausgeschaltet. Bereits erhaltene Teile bleiben in deinem Konto.</p>;
   return <>
+    {testmodusAktiv() && <TestFeld />}
     <p className="klein">Kostenlos erspielbar: drei Etappen, mindestens 14 Tage und drei aktive Tage. Du bestimmst das Tempo – jede Etappe hat mehrere Wege, auch ohne Standort.</p>
     {!angemeldet && <p className="hinweis info">Als Gast zählt dein Fortschritt auf diesem Gerät. Erspielte Teile behältst du dauerhaft, sobald du dich anmeldest.</p>}
     <ul className="ko-liste">{liste.filter((v) => v.a.status !== "vorbei" || v.vergeben.some(Boolean)).map((v) => {

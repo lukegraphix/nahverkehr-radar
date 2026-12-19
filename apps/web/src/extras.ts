@@ -14,9 +14,12 @@ export const TEST_EXTRAS_KEY = "radar.test.extras";
 const lesen = (k: string) => { try { return new Set(JSON.parse(localStorage.getItem(k) ?? "[]") as string[]); } catch { return new Set<string>(); } };
 let roh: ReadonlySet<string> = lesen(KEY);
 let testFrei: ReadonlySet<string> = lesen(TEST_EXTRAS_KEY);
+let testKollektion: ReadonlySet<string> = new Set();
 let ids: ReadonlySet<string> = roh;
 const hoerer = new Set<() => void>();
-const neuBerechnen = () => { ids = testFlag() ? new Set([...roh].filter((id) => testFrei.has(id))) : roh; hoerer.forEach((h) => h()); };
+const neuBerechnen = () => { ids = testFlag() ? new Set([...[...roh].filter((id) => testFrei.has(id)), ...testKollektion]) : roh; hoerer.forEach((h) => h()); };
+/** Testmodus: im Kollektionen-Test erspielte Teile tragbar machen (nur auf diesem Gerät, nie im Konto). */
+export function testKollektionSetzen(l: string[]): void { testKollektion = new Set(l); neuBerechnen(); }
 neuBerechnen();
 const setzen = (l: string[]) => { roh = new Set(l); try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* privat */ } neuBerechnen(); };
 /** Testmodus: diese Stücke gelten ab jetzt als abgeholt. */

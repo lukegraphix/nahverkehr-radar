@@ -9,7 +9,7 @@ import type { Reise } from "@radar/contracts";
 import { ApiFehler } from "./api.ts";
 import { kontoAbonnieren, kontoStand } from "./konto.ts";
 import { testFlag } from "./testmodus.ts";
-import { extrasAktualisieren } from "./extras.ts";
+import { extrasAktualisieren, testKollektionSetzen } from "./extras.ts";
 
 export interface KollektionenDaten { buch: Tagebuch; salz: string; geaendert: number }
 interface ServerEtappe { kollektion: string; etappe: number; start: string; tag: string }
@@ -45,14 +45,34 @@ export function pseudonym(salz: string, text: string): string {
 export const haltZaehlKey = (name: string, lat: number, lon: number) => `${name}@${(Math.round(lat * 50) / 50).toFixed(2)},${(Math.round(lon * 50) / 50).toFixed(2)}`;
 const ort = (lat: number, lon: number) => `${lat.toFixed(2)},${lon.toFixed(2)}`;
 
+// ---------- Testmodus: eigenes Testdatum, eigenes Tagebuch, keine Vergabe im Konto ----------
+const TEST_TAG = "radar.test.kollektionen.tag";
+export const testTag = (): string | null => { if (!testFlag()) return null; try { return localStorage.getItem(TEST_TAG); } catch { return null; } };
+/** Heutiger Tag für die Kollektionen (im Testmodus das gewählte Testdatum). */
+export const heuteKollektion = () => testTag() ?? tagBerlin();
+export function testTagSetzen(t: string | null): void {
+  try { if (t) localStorage.setItem(TEST_TAG, t); else localStorage.removeItem(TEST_TAG); } catch { /* privat */ }
+  version++; testTeile(); for (const h of hoerer) h();
+}
+export function testZuruecksetzen(): void {
+  try { localStorage.removeItem("radar.test.kollektionen"); localStorage.removeItem(TEST_TAG); } catch { /* privat */ }
+  version++; testTeile(); for (const h of hoerer) h();
+}
+/** Im Testmodus erspielte Teile auf diesem Gerät tragbar machen. */
+function testTeile(): void {
+  if (!testFlag()) { testKollektionSetzen([]); return; }
+  testKollektionSetzen(kollektionenStand().flatMap((v) => v.vergeben.flatMap((t, i) => (t ? v.k.etappen[i]!.teile : []))));
+}
+
 /** Eine Aktion für den heutigen Tag eintragen (idempotent: Mengen werden vereinigt). */
 export function merken(teil: Tag, jetzt = new Date()): void {
   const d = lesen();
-  const t = tagBerlin(jetzt);
+  const t = testTag() ?? tagBerlin(jetzt);
   const grenze = plusTage(t, -HALTEN_TAGE);
   const buch = Object.fromEntries(Object.entries(tageVereinen(d.buch, { [t]: teil })).filter(([x]) => x >= grenze));
   if (JSON.stringify(buch[t]) === JSON.stringify(d.buch[t])) return;
   schreiben({ ...d, buch, geaendert: Date.now() });
+  testTeile();
   void vergabenAbgleichen();
 }
 
@@ -125,12 +145,12 @@ export function kette(k: Kollektion, buch: Tagebuch, srv: ServerEtappe[], heute:
   return { k, a, vergeben: st.vergeben, offen };
 }
 
-let cache: { v: number; s: ServerEtappe[]; tag: string; l: KollektionAnsicht[] } | null = null;
-export function kollektionenStand(heute = tagBerlin()): KollektionAnsicht[] {
-  if (cache && cache.v === version && cache.s === server && cache.tag === heute) return cache.l;
+let cache: { v: number; s: ServerEtappe[]; tag: string; test: boolean; l: KollektionAnsicht[] } | null = null;
+export function kollektionenStand(heute = heuteKollektion()): KollektionAnsicht[] {
+  if (cache && cache.v === version && cache.s === server && cache.tag === heute && cache.test === testFlag()) return cache.l;
   const buch = lesen().buch;
-  const l = KOLLEKTIONEN.map((k) => kette(k, buch, server, heute));
-  cache = { v: version, s: server, tag: heute, l };
+  const l = KOLLEKTIONEN.map((k) => kette(k, buch, testFlag() ? [] : server, heute));
+  cache = { v: version, s: server, tag: heute, test: testFlag(), l };
   return l;
 }
 export const useKollektionen = () => useSyncExternalStore(kollektionenAbonnieren, () => kollektionenStand(), () => kollektionenStand());
@@ -165,6 +185,7 @@ function serverSetzen(l: ServerEtappe[]) {
   for (const h of hoerer) h();
 }
 export function kollektionenStarten(): void {
+  testTeile();
   kontoAbonnieren(() => { if (!kontoStand()?.angemeldet && server.length) serverSetzen([]); void vergabenAbgleichen(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void vergabenAbgleichen(); });
 }
