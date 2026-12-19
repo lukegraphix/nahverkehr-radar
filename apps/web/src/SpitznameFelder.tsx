@@ -17,10 +17,11 @@ function useNamePruefung(text: string, angemeldet: boolean, eigener: string | nu
   useEffect(() => {
     setFrei(null);
     if (!t || format || !angemeldet || t === eigener) return;
-    const z = setTimeout(() => { spitznameFrei(t).then((r) => setFrei({ ok: r.frei, text: r.frei ? "✓ frei" : r.grund ?? "Diesen Spitznamen gibt es schon" })).catch(() => {}); }, 400);
+    const z = setTimeout(() => { spitznameFrei(t).then((r) => setFrei({ ok: r.frei, text: r.frei ? "✓ frei" : r.grund ?? "Diesen Spitznamen gibt es schon" })).catch(() => setFrei({ ok: false, text: "Prüfung gerade nicht möglich – bitte erneut versuchen" })); }, 400);
     return () => clearTimeout(z);
   }, [t, angemeldet]);
-  return { t, fehler: format ?? (frei && !frei.ok ? frei.text : null), hinweis: frei?.ok ? frei.text : null, bereit: Boolean(t) && !format && (!angemeldet || frei?.ok === true) };
+  const eigen = Boolean(t && eigener && t.toLowerCase() === eigener.toLowerCase() && t === eigener);
+  return { t, fehler: format ?? (eigen ? "Das ist schon dein Spitzname." : frei && !frei.ok ? frei.text : null), hinweis: frei?.ok ? frei.text : null, bereit: Boolean(t) && !format && !eigen && (!angemeldet || frei?.ok === true) };
 }
 
 /** Profil / Mein Kiez: erstmals festlegen; danach Tipp auf den Namen → Ändern in den Einstellungen. */
@@ -92,11 +93,3 @@ export function SpitznameEinstellung() {
   );
 }
 
-/** Namensschild unter der Figurvorschau: Tipp → „Spitzname ändern?“ → Einstellungen. */
-export function SpitznameSchild({ name }: { name: string }) {
-  const [frage, setFrage] = useState(false);
-  if (!frage) return <button type="button" className="ed-name ed-name-knopf" onClick={() => setFrage(true)} aria-label={`Spitzname ${name} – ändern?`}>{name}</button>;
-  return <span className="fk-frage ed-name-frage" role="group" aria-label="Spitzname ändern?"><span className="klein">Spitzname ändern?</span>
-    <button type="button" className="knopf ed-klein" onClick={() => { setFrage(false); springe({ ziel: "konto", seite: "spitzname" }); }}>Ja</button>
-    <button type="button" className="knopf ed-klein" onClick={() => setFrage(false)}>Nein</button></span>;
-}

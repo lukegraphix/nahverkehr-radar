@@ -1704,5 +1704,3 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .spitzname-frage { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .spitzname-frage p { flex-basis: 100%; margin: 0.2rem 0; }
 .einst-spitzname { display: grid; gap: 0.35rem; padding-bottom: 0.5rem; }
-.ed-name-knopf { border: 0; cursor: pointer; font: inherit; }
-.ed-name-frage { display: inline-flex; gap: 0.3rem; align-items: center; }

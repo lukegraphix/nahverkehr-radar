@@ -3,7 +3,7 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { kiezSzene, ORTSCHAFTEN, type Ortschaft } from "./kiez.ts";
-import { SpitznameProfil, SpitznameSchild } from "./SpitznameFelder.tsx";
+import { SpitznameProfil } from "./SpitznameFelder.tsx";
 import { kollektion } from "@radar/contracts";
 import { SCHNITT_NACH_ID, schnittFarben } from "./schnitte.ts";
 import { InfoKnopf } from "./InfoKnopf.tsx";
@@ -406,7 +406,6 @@ function Editor({ onFertig, kofi }: { onFertig: () => void; kofi?: KofiStufe[] }
           </button>
         </div>
         <span className="klein ed-blick" aria-live="polite">360° · {BLICK_NAME[blick]}</span>
-        {a.spitzname && !kompakt && <SpitznameSchild name={a.spitzname} />}
       </div>
       {outfits && <OutfitsDialog key={konto} konto={Boolean(konto)} schliessen={() => { setOutfits(false); requestAnimationFrame(() => outfitKnopf.current?.focus()); }} />}
       {kofiMeldung && <p className="klein kofi-meldung" role="status">{kofiMeldung}</p>}
