@@ -4,6 +4,8 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.4.0] – 2026-12-19
+
 ### Neu
 - Haltestellenfavoriten: Stern neben dem Haltnamen (Abfahrtsliste und Bahnhofsansicht), Liste „★ Favoriten“ unter „In der Nähe“. Ein Tipp öffnet die Abfahrtstafel, auch ohne Standort. Favoriten bleiben privat, sind unabhängig von den Heimathalten und werden mit „Mein Radar mit Konto sichern“ auf andere Geräte übernommen.
 - Kiezkollektionen 2027: sieben kostenlos erspielbare Sets (Frühschicht, Regenlinie, Nachtzug, Osterfahrt, Seebrise, Geisterbahn, Winterdorf) mit je drei Etappen über mindestens 14 Tage und drei aktive Tage. Mehrere Wege je Etappe, auch ohne Standort. Saisonale Sets laufen 45 Tage ab deinem Start. Neuer Reiter „Kollektionen“ im Laden mit Geschichten und Zwischenständen. Details: [Kiezkollektionen](docs/kollektionen.md).
