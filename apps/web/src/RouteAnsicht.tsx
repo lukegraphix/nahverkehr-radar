@@ -1,5 +1,5 @@
 import { positionHolen } from "./standort.ts";
-import { useFavoriten } from "./Favoriten.tsx";
+import { FavoritVm, useFavoriten } from "./Favoriten.tsx";
 import { useEinstellungen } from "./einstellungen.ts";
 import { aktion } from "./kollektionenSpiel.ts";
 import { useEffect, useRef, useState } from "react";
@@ -95,7 +95,7 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
             <li key={`fav-${f.schluessel}`}><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => {
               onWahl({ art: "ort", ort: { typ: "halt", haltId: null, name: f.name, zusatz: null, lat: f.lat, lon: f.lon, verkehrsmittel: [] } as unknown as Ort }); setOffen(false);
             }}>
-              <span className="vs-heimat" aria-hidden>★</span><span>{f.name}<span className="klein"> · Favorit</span></span>
+              <span className="vs-heimat" aria-hidden>★</span><span>{f.name}<FavoritVm vm={f.vm} /><span className="klein"> · Favorit</span></span>
             </button></li>
           ))}
           {vorschlaege.map((o, i) => (

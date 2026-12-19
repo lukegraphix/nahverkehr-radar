@@ -20,7 +20,7 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 - Hut und Editor-Mütze bzw. Schnitt und Kleid schließen sich aus, das zuletzt Gewählte gilt. Das Kopftuch bleibt mit jedem Hut kombinierbar.
 
 ### Aktualisierung
-- Datenbank: neue Migration `028_kollektionen.sql` (additiv; läuft beim Start des Workers).
+- Datenbank: neue Migration `028_kollektionen.sql` (additiv; läuft beim Start des Workers), inklusive Spalte für die E-Mail-Benachrichtigung (Standard aus).
 - Ko-fi-Mitgliedsstufen sind jetzt standardmäßig aus. Wer die automatische Zuordnung weiter nutzen möchte, setzt `KOFI_TIERS_AKTIV=true`. Bereits vergebene Gegenstände bleiben in jedem Fall erhalten.
 
 ## [0.3.3] – 2026-12-19

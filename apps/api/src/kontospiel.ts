@@ -33,6 +33,7 @@ export const FAVORITEN_SYNC = z.object({
     lon: z.number().min(5.5).max(15.5),
     um: z.number().int().positive(),
     weg: z.literal(true).optional(),
+    vm: z.array(z.string().max(20)).max(10).optional(),
   }).strict()).max(400),
   geaendert: z.number().int().min(0),
 }).strict();

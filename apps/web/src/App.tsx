@@ -10,6 +10,7 @@ import { simulation, simulationAbonnieren, simUhrzeit, testFlag, TESTPARTNER, us
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
 import { aktion } from "./kollektionenSpiel.ts";
+import { favoritVmAuffrischen } from "./favoriten.ts";
 import { ApiFehler, board, FAVORIT_PREFIX, fahrt as ladeFahrt, nearby } from "./api.ts";
 import { statusHinweise, uhrzeit, VM_NAME } from "./format.ts";
 import { inDeutschland, Karte } from "./Karte.tsx";
@@ -333,6 +334,7 @@ export function App() {
     setLaedt(true);
     try {
       const d = await nearby(punkt.lat, punkt.lon, radius, minuten, vm, ac.signal);
+      for (const h of d.halte) if (h.schluessel) favoritVmAuffrischen(h.schluessel, h.verkehrsmittel); // gleichnamige Favoriten unterscheidbar machen
       setDaten(d); setFehler(null); setGeladenUm(Date.now());
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
@@ -359,7 +361,7 @@ export function App() {
   useEffect(() => {
     if (!haltAuswahl) { setTafel(null); return; }
     const ac = new AbortController();
-    board(haltAuswahl, ac.signal).then((t) => { setTafel(t); aktion.tafel(); }).catch((e) => { if ((e as Error).name !== "AbortError") setFehler((e as Error).message); });
+    board(haltAuswahl, ac.signal).then((t) => { setTafel(t); aktion.tafel(); favoritVmAuffrischen(t.halt.schluessel, t.halt.verkehrsmittel); }).catch((e) => { if ((e as Error).name !== "AbortError") setFehler((e as Error).message); });
     return () => ac.abort();
   }, [haltAuswahl]);
 

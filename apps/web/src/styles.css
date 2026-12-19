@@ -1699,3 +1699,4 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .einst-menue-zeile .ui-symbol:last-child, .einst-konto-karte .ui-symbol:last-child, .einst-unterstuetzen .ui-symbol:last-child { color: var(--leise); }
 .einst-version { text-align: center; color: var(--leise); margin: 0.25rem 0 0; }
 .einst-seitentitel { margin: 0.4rem 0.2rem 0; font-size: 1.25rem; }
+.favorit-vm { display: inline-flex; gap: 2px; margin-left: 0.35rem; vertical-align: middle; }

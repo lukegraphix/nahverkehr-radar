@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { aktion } from "./kollektionenSpiel.ts";
+import type { Verkehrsmittel } from "@radar/contracts";
+import { VM_NAME } from "./format.ts";
+import { VmSymbol } from "./symbole.tsx";
 import { favoritEntfernen, favoriten, favoritenAbonnieren, favoritSetzen, istFavorit, type Favorit } from "./favoriten.ts";
 
 const stand = () => favoriten().map((f) => f.schluessel).join("\n");
@@ -38,6 +41,12 @@ export function FavoritStern({ halt }: { halt: HaltFuerStern }) {
   );
 }
 
+/** Verkehrsmittel als kleine Symbole – unterscheidet gleichnamige Stationen (z. B. „Leipzig Hbf“ und den S-Bahn-Tunnel). */
+export function FavoritVm({ vm }: { vm?: string[] }) {
+  if (!vm?.length) return null;
+  return <span className="favorit-vm" aria-label={vm.map((v) => VM_NAME[v as Verkehrsmittel] ?? v).join(", ")}>{vm.slice(0, 4).map((v) => <VmSymbol key={v} vm={v as Verkehrsmittel} groesse={14} />)}</span>;
+}
+
 const entfernung = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
   const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r;
   const m = Math.sqrt(x * x + y * y) * 6_371_000;
@@ -55,7 +64,7 @@ export function FavoritenListe({ punkt, onWahl }: { punkt: { lat: number; lon: n
         : <ul className="favoriten-liste">{liste.map((f) => (
           <li key={f.schluessel}>
             <button className="favorit-eintrag" onClick={() => { aktion.stern(); onWahl(f); }}>
-              <span>{f.name}</span>{punkt && <span className="klein">{entfernung(punkt, f)}</span>}
+              <span className="favorit-name">{f.name}<FavoritVm vm={f.vm} /></span>{punkt && <span className="klein">{entfernung(punkt, f)}</span>}
             </button>
           </li>))}</ul>}
     </details>

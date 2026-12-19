@@ -3,7 +3,7 @@
  * Schlüssel ist der stabile Halt-Schlüssel (Name + Koordinate der Station, Gleise zusammengeführt).
  * Löschmarken verhindern, dass ein entfernter Favorit nach einem Offline-Abgleich wieder auftaucht.
  */
-export interface Favorit { schluessel: string; name: string; lat: number; lon: number; um: number; weg?: true }
+export interface Favorit { schluessel: string; name: string; lat: number; lon: number; um: number; weg?: true; /** Verkehrsmittel der Station (unterscheidet gleichnamige, z. B. Hbf und Hbf tief) */ vm?: string[] }
 export interface FavoritenSync { eintraege: Favorit[]; geaendert: number }
 
 const KEY = "radar.favoriten";
@@ -37,13 +37,20 @@ export function favoriten(): Favorit[] {
 export const istFavorit = (schluessel: string) => { const f = lesen()[schluessel]; return Boolean(f && !f.weg); };
 
 /** Favorit setzen; gibt false zurück, wenn der Speicher voll/gesperrt ist. `neu` = erstmals gespeichert (für Aufgaben). */
-export function favoritSetzen(h: { schluessel: string; name: string; lat: number; lon: number }, jetzt = Date.now()): { ok: boolean; neu: boolean } {
+export function favoritSetzen(h: { schluessel: string; name: string; lat: number; lon: number; verkehrsmittel?: string[] }, jetzt = Date.now()): { ok: boolean; neu: boolean } {
   const d = { ...lesen() };
   const vorher = d[h.schluessel];
   if (vorher && !vorher.weg) return { ok: true, neu: false };
   if (favoriten().length >= MAX) return { ok: false, neu: false };
-  d[h.schluessel] = { schluessel: h.schluessel, name: h.name.slice(0, 120), lat: h.lat, lon: h.lon, um: Math.max(jetzt, (vorher?.um ?? 0) + 1) };
+  d[h.schluessel] = { schluessel: h.schluessel, name: h.name.slice(0, 120), lat: h.lat, lon: h.lon, um: Math.max(jetzt, (vorher?.um ?? 0) + 1), ...(h.verkehrsmittel?.length ? { vm: h.verkehrsmittel.slice(0, 10) } : {}) };
   return { ok: schreiben(d), neu: !vorher };
+}
+/** Verkehrsmittel eines Favoriten nachtragen (beim Öffnen seiner Tafel), ohne die Reihenfolge zu ändern. */
+export function favoritVmAuffrischen(schluessel: string, vm: string[]): void {
+  const d = { ...lesen() }; const f = d[schluessel];
+  if (!f || f.weg || !vm.length || (f.vm && f.vm.join() === vm.join())) return;
+  d[schluessel] = { ...f, vm: vm.slice(0, 10) };
+  schreiben(d);
 }
 export function favoritEntfernen(schluessel: string, jetzt = Date.now()): boolean {
   const d = { ...lesen() };
@@ -67,7 +74,7 @@ export function favoritenUebernehmen(s: Partial<FavoritenSync> | null | undefine
   for (const f of s.eintraege) {
     if (!gueltig(f)) continue;
     const lokal = d[f.schluessel];
-    if (!lokal || f.um > lokal.um) { d[f.schluessel] = f.weg ? { ...f, weg: true } : { schluessel: f.schluessel, name: f.name, lat: f.lat, lon: f.lon, um: f.um }; geaendert = true; }
+    if (!lokal || f.um > lokal.um) { d[f.schluessel] = f.weg ? { ...f, weg: true } : { schluessel: f.schluessel, name: f.name, lat: f.lat, lon: f.lon, um: f.um, ...(Array.isArray(f.vm) ? { vm: f.vm.filter((x) => typeof x === "string").slice(0, 10) } : {}) }; geaendert = true; }
   }
   if (geaendert) schreiben(d);
   return geaendert;
