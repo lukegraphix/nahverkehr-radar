@@ -12,7 +12,7 @@ import { FREUNDES_GESCHENK_JE_TAG, textPruefen } from "@radar/contracts";
 import { Begrenzer, LINK_MIN, SITZUNG_TAGE, type Konten, type Konto } from "./konten.ts";
 import { anfrageAbgelehntText, anfrageAdminText, anfrageAngenommenText, anmeldeText, fehlerberichtText, geschenkText, type MailSender } from "./mail.ts";
 import { GESCHENK_GRENZEN, type Geschenke } from "./geschenke.ts";
-import { EXTRAS, STUFEN, stufeAus, tokenGleich, type Extras, type Stufe } from "./extras.ts";
+import { ALLE_EXTRAS, STUFEN, stufeAus, tokenGleich, type Extras, type Stufe } from "./extras.ts";
 import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
 import { FEHLER_GRENZEN, type Fehlerberichte } from "./fehlerberichte.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
@@ -40,6 +40,8 @@ export interface KontoDeps {
   kofiToken?: string | null;
   /** Ko-fi-Mitgliedsstufen zuordnen (KOFI_TIERS_AKTIV). Aus: keine neue Zuordnung, vorhandene Extras bleiben. */
   kofiTiers?: boolean;
+  /** Kiezkollektionen: neue Etappen vergeben (KOLLEKTIONEN_AKTIV). Aus: keine neuen Vergaben, Bestand bleibt. */
+  kollektionen?: boolean;
   heimatOrte?: HeimatOrte;
   zugangsAnfragen?: ZugangsAnfragen;
   fehlerberichte?: Fehlerberichte;
@@ -783,6 +785,22 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       reply.header("cache-control", "private, no-store");
       return { gegenstaende: await ex.liste(k.id, k.email, d.kofiTiers === true) };
     });
+    // Kiezkollektionen: vergebene Etappen lesen und eine erfüllte Etappe vergeben (Zeitregeln prüft der Server)
+    app.get("/api/kollektionen", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return { aktiv: d.kollektionen !== false, etappen: await ex.etappen(k.id) };
+    });
+    app.post("/api/kollektionen/etappe", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      if (d.kollektionen === false) return reply.code(409).send(fehler("ungueltige_anfrage", "Kollektionen sind ausgeschaltet"));
+      const datum = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+      const p = z.object({ kollektion: z.string().min(1).max(40), etappe: z.number().int().min(0).max(2), start: datum, tag: datum }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Kollektion, Etappe, Start und Tag angeben"));
+      const r = await ex.etappeVergeben(k.id, p.data.kollektion, p.data.etappe, p.data.start, p.data.tag, d.jetzt());
+      if ("fehler" in r) return reply.code(409).send(fehler("ungueltige_anfrage", r.fehler));
+      return r;
+    });
     // Ko-fi ruft das ohne Sitzung auf (Formular mit Feld „data“ = JSON). Nur mit passendem Verification Token.
     app.post("/api/kofi/webhook", { logLevel: "warn" }, async (req, reply) => {
       if (!d.kofiToken) return reply.code(503).send(fehler("quelle_ausgefallen", "Ko-fi ist nicht eingerichtet"));
@@ -829,7 +847,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const p = z.object({
         freund: z.uuid().optional(), email: z.string().trim().email().max(200).optional(),
         stufe: z.enum(Object.keys(STUFEN) as [Stufe, ...Stufe[]]).optional(),
-        gegenstaende: z.array(z.enum(EXTRAS)).max(EXTRAS.length).optional(),
+        gegenstaende: z.array(z.string().refine((g) => ALLE_EXTRAS.includes(g))).max(ALLE_EXTRAS.length).optional(),
       }).strict().refine((v) => Boolean(v.freund) !== Boolean(v.email) && Boolean(v.stufe || v.gegenstaende?.length), "Empfänger und Stufe/Teile").safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund oder E-Mail-Adresse und eine Stufe oder Teile angeben"));
       if (p.data.stufe && d.kofiTiers !== true) return reply.code(409).send(fehler("ungueltige_anfrage", "Ko-fi-Stufen sind ausgeschaltet – einzelne Teile auswählen"));

@@ -152,6 +152,33 @@ describe.skipIf(!URL)("Konten und Meldungen (PostGIS)", () => {
     expect((await a.inject({ url: "/api/status" })).headers["strict-transport-security"]).toBeUndefined();
   });
 
+  it("Kollektionen: Etappe einmalig und transaktional, Reihenfolge und Zeitregeln, Teilbestand nur ergänzen", async () => {
+    const a = await app("invite");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 2 });
+    await anmelden(a, "sammler@example.org", code);
+    const kid = (await db.query<{ id: string }>("SELECT id FROM konto WHERE email = 'sammler@example.org'")).rows[0]!.id;
+    const ex = new Extras(db);
+    await ex.vergeben(kid, ["hut.linienmuetze"], "kofi"); // Teilbestand aus Ko-fi
+    const jan = (t: string) => new Date(`${t}T12:00:00Z`);
+    // vor Veröffentlichung und vor Etappe 1: abgelehnt
+    expect(await ex.etappeVergeben(kid, "fruehschicht", 0, "2026-12-30", "2026-12-30", jan("2026-12-30"))).toHaveProperty("fehler");
+    expect(await ex.etappeVergeben(kid, "fruehschicht", 1, "2027-01-04", "2027-01-11", jan("2027-01-11"))).toHaveProperty("fehler");
+    // zwei Geräte gleichzeitig: genau eine Buchung
+    const rs = await Promise.all([0, 1].map(() => ex.etappeVergeben(kid, "fruehschicht", 0, "2027-01-04", "2027-01-04", jan("2027-01-04"))));
+    expect(rs.map((r) => ("ergebnis" in r ? r.ergebnis : r.fehler)).sort()).toEqual(["neu", "schon"]);
+    expect(rs.map((r) => ("neu" in r ? r.neu : -1)).sort()).toEqual([0, 0]); // Mütze war schon da
+    // Etappe 2 zu früh (vor D+7) und am selben Tag wie Etappe 1 abgelehnt, dann gültig
+    expect(await ex.etappeVergeben(kid, "fruehschicht", 1, "2027-01-04", "2027-01-10", jan("2027-01-12"))).toHaveProperty("fehler");
+    expect(await ex.etappeVergeben(kid, "fruehschicht", 1, "2027-01-04", "2027-01-11", jan("2027-01-12"))).toMatchObject({ ergebnis: "neu", neu: 2 });
+    const liste = await ex.liste(kid, "sammler@example.org", false);
+    expect(liste.sort()).toEqual(["frisur-kupferstraehne", "hut.linienmuetze", "oberteil.weichenjacke"]);
+    expect((await ex.etappen(kid)).map((e) => e.etappe)).toEqual([0, 1]);
+    // Saisonfenster: Osterstart 25.04., Vergabe nach dem 08.06. abgelehnt
+    await ex.etappeVergeben(kid, "osterfahrt", 0, "2027-04-25", "2027-04-25", jan("2027-04-25"));
+    expect(await ex.etappeVergeben(kid, "osterfahrt", 1, "2027-04-25", "2027-06-09", jan("2027-06-10"))).toMatchObject({ fehler: expect.stringMatching(/Saisonfenster/) });
+  });
+
   it("Extras: Ko-fi-Stufen aus – Webhook speichert nichts, keine Zuordnung, Bestand bleibt, Einzelteile per Verwaltung", async () => {
     const a = await app("invite", undefined, false);
     const k = new Konten(db);
