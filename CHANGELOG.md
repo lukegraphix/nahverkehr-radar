@@ -7,10 +7,17 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 ## [0.4.0] – 2026-12-19
 
 ### Neu
+- Favoriten als Vorschläge für Von und Nach in der Routensuche, abschaltbar unter Einstellungen → Reise & Begleitung (mit dem Konto gesichert).
+- Kollektionen: Meldung beim Erreichen einer Etappe, auch beim nächsten Öffnen. Auf Wunsch zusätzlich per E-Mail (Einstellungen → Benachrichtigungen, Standard aus). Erledigte Etappen zeigen ihre erfüllten Aufgaben.
+- Einstellungen neu geordnet: kurze Startliste mit Konto und Unterstützen oben, Unterseiten für Benachrichtigungen, Darstellung, Karte, Reise & Begleitung, Konto & Sicherung, Datenschutz, Hilfe & Feedback, Über die App und (nur für Berechtigte) Verwaltung.
 - Haltestellenfavoriten: Stern neben dem Haltnamen (Abfahrtsliste und Bahnhofsansicht), Liste „★ Favoriten“ unter „In der Nähe“. Ein Tipp öffnet die Abfahrtstafel, auch ohne Standort. Favoriten bleiben privat, sind unabhängig von den Heimathalten und werden mit „Mein Radar mit Konto sichern“ auf andere Geräte übernommen.
 - Kiezkollektionen 2027: sieben kostenlos erspielbare Sets (Frühschicht, Regenlinie, Nachtzug, Osterfahrt, Seebrise, Geisterbahn, Winterdorf) mit je drei Etappen über mindestens 14 Tage und drei aktive Tage. Mehrere Wege je Etappe, auch ohne Standort. Saisonale Sets laufen 45 Tage ab deinem Start. Neuer Reiter „Kollektionen“ im Laden mit Geschichten und Zwischenständen. Details: [Kiezkollektionen](docs/kollektionen.md).
 - Neue Kleidung in sieben Schnitten mit frei wählbaren Farben für Stoff und Besatz, neue Kopfbedeckungen mit Blütenband sowie Tag- und Nachtkulissen für den Kiez.
 - Schalter `KOLLEKTIONEN_AKTIV` (Standard an) und `KOFI_TIERS_AKTIV` (Standard aus), siehe [Ko-fi-Mitgliedschaften](docs/kofi-mitgliedschaften.md).
+
+### Behoben
+- Figur: Unter Hüten und Mützen fehlten vorne die Haare. Frisuren bleiben jetzt sichtbar, passend zu Profil und Rücken. Schirmmützen ohne Spalt und hinten ohne Schirm, Kürbis sitzt auf der Frisur, Hexenhut-Schnalle und Zipfelmütze stimmen in jeder Richtung.
+- Hut und Editor-Mütze bzw. Schnitt und Kleid schließen sich aus, das zuletzt Gewählte gilt. Das Kopftuch bleibt mit jedem Hut kombinierbar.
 
 ### Aktualisierung
 - Datenbank: neue Migration `028_kollektionen.sql` (additiv; läuft beim Start des Workers).

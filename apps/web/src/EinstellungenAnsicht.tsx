@@ -35,7 +35,7 @@ const SEITEN: { id: Seite; symbol: string; titel: string; info: string }[] = [
   { id: "benachrichtigungen", symbol: "🔔", titel: "Benachrichtigungen", info: "E-Mail, Live-Updates, Erinnerungen" },
   { id: "darstellung", symbol: "🎨", titel: "Darstellung", info: "Hell, Dunkel, große Bedienelemente" },
   { id: "karte", symbol: "🗺️", titel: "Karte", info: "Fahrzeuge, Kamera, Legende" },
-  { id: "reise", symbol: "🚆", titel: "Reise & Begleitung", info: "Umstiegs- und Zugangszeiten, Reserve" },
+  { id: "reise", symbol: "🚆", titel: "Reise & Begleitung", info: "Umstiegs- und Zugangszeiten, Reserve, Favoriten" },
   { id: "konto", symbol: "👤", titel: "Konto & Sicherung", info: "Anmelden, Fahrten und Mein Radar sichern" },
   { id: "datenschutz", symbol: "🔒", titel: "Datenschutz", info: "Standort, gespeicherte Daten, Datenschutzerklärung" },
   { id: "hilfe", symbol: "💬", titel: "Hilfe & Feedback", info: "Anleitung, Fehler melden, Wünsche" },
@@ -177,6 +177,9 @@ export function EinstellungenAnsicht({ konto, verwaltung, onAnleitung, onInstall
         </Zeile>
         <Zeile titel="Persönliche Reserve" info="Wird von der Losgehzeit abgezogen">
           <Auswahl label="Persönliche Reserve" wert={e.reserveMin} werte={[0, 2, 3, 5, 10]} onChange={(n) => setzen({ reserveMin: n })} />
+        </Zeile>
+        <Zeile titel="Favoriten vorschlagen" info="Gespeicherte Haltestellen als Vorschläge für Von und Nach">
+          <Schalter label="Favoriten vorschlagen" an={e.favoritenVorschlagen} onChange={(b) => setzen({ favoritenVorschlagen: b })} />
         </Zeile>
       </Gruppe>}
       {seite === "konto" && konto && <Gruppe titel="Konto">{konto}</Gruppe>}

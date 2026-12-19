@@ -17,8 +17,10 @@ export interface Einstellungen {
   /** Spielstand (Funken, Stempel, Kiez) und Figur mit dem Konto sichern (Opt-in). */
   spielSync: boolean;
   fahrzeugKamera: FahrzeugKamera;
+  /** Haltestellenfavoriten als Vorschläge für Von/Nach in der Routensuche (Standard an). */
+  favoritenVorschlagen: boolean;
 }
-const STANDARD: Einstellungen = { thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false, spielSync: false, fahrzeugKamera: "linie" };
+const STANDARD: Einstellungen = { favoritenVorschlagen: true, thema: "system", fahrzeuge: true, umstiegsreserveMin: 2, zugangMin: 2, reserveMin: 3, liveStandard: false, grosseZiele: false, fahrtenSync: false, spielSync: false, fahrzeugKamera: "linie" };
 const KEY = "radar.einstellungen";
 const hoerer = new Set<() => void>();
 
@@ -46,7 +48,7 @@ export function setzen(teil: Partial<Einstellungen>, um: number | null = Date.no
  * Mit „Mein Radar mit Konto sichern“ gesicherte Einstellungen. „Fahrten mit Konto sichern“ geht mit (an/aus gilt dann auf
  * allen Geräten mit „Mein Radar“); „Mein Radar mit Konto sichern“ selbst bleibt je Gerät – es ist die Einwilligung für dieses Gerät.
  */
-const KONTO_SCHLUESSEL = ["thema", "fahrzeuge", "umstiegsreserveMin", "zugangMin", "reserveMin", "liveStandard", "grosseZiele", "fahrzeugKamera", "fahrtenSync"] as const;
+const KONTO_SCHLUESSEL = ["thema", "fahrzeuge", "umstiegsreserveMin", "zugangMin", "reserveMin", "liveStandard", "grosseZiele", "fahrzeugKamera", "fahrtenSync", "favoritenVorschlagen"] as const;
 type KontoWerte = Pick<Einstellungen, (typeof KONTO_SCHLUESSEL)[number]>;
 const UM_KEY = "radar.einstellungen.um";
 export function einstellungenUm(): number { try { return Number(localStorage.getItem(UM_KEY)) || 0; } catch { return 0; } }

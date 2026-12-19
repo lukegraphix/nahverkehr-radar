@@ -1,4 +1,6 @@
 import { positionHolen } from "./standort.ts";
+import { useFavoriten } from "./Favoriten.tsx";
+import { useEinstellungen } from "./einstellungen.ts";
 import { aktion } from "./kollektionenSpiel.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
@@ -47,6 +49,11 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
   const [offen, setOffen] = useState(false);
   const id = useRef(`feld-${Math.random().toString(36).slice(2, 8)}`);
   const heimat = heimatListe(useHeimat());
+  // Favoriten als Vorschläge (abschaltbar): leer = die neuesten, beim Tippen passende Namen
+  const alleFav = useFavoriten();
+  const favAn = useEinstellungen().favoritenVorschlagen;
+  const such = text.trim().toLowerCase();
+  const favs = !favAn ? [] : (such.length < 2 ? alleFav : alleFav.filter((f) => f.name.toLowerCase().includes(such) && f.name !== zielName(wert))).slice(0, 5);
   useEffect(() => { setText(zielName(wert)); }, [wert]);
   useEffect(() => {
     if (!offen || text.trim().length < 2 || text === zielName(wert)) { setVorschlaege([]); return; }
@@ -70,7 +77,7 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
       )}
       </span>
       {(ortet || gpsFehler) && <p className={`ortfeld-hinweis klein${gpsFehler ? " warn" : ""}`} role="status">{ortet ? "Standort wird bestimmt …" : gpsFehler}</p>}
-      {offen && ((standort || gps) || heimat.length > 0 || vorschlaege.length > 0) && (text.length < 2 || vorschlaege.length > 0) && (
+      {offen && ((standort || gps) || heimat.length > 0 || favs.length > 0 || vorschlaege.length > 0) && (text.length < 2 || vorschlaege.length > 0 || favs.length > 0) && (
         <ul className="vorschlaege" id={`${id.current}-liste`} role="listbox">
           {(standort || gps) && text.length < 2 && (
             <li><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => void meinStandort()}>
@@ -82,6 +89,13 @@ export function OrtFeld({ label, wert, onWahl, bias, standort, autoFokus = false
             }}>
               <span className="vs-heimat" aria-hidden>{platz === "temp" ? "🧳" : "🏠"}</span>
               <span>{halt.name}{halt.zusatz && <span className="klein"> · {halt.zusatz}</span>}</span>
+            </button></li>
+          ))}
+          {favs.map((f) => (
+            <li key={`fav-${f.schluessel}`}><button role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => {
+              onWahl({ art: "ort", ort: { typ: "halt", haltId: null, name: f.name, zusatz: null, lat: f.lat, lon: f.lon, verkehrsmittel: [] } as unknown as Ort }); setOffen(false);
+            }}>
+              <span className="vs-heimat" aria-hidden>★</span><span>{f.name}<span className="klein"> · Favorit</span></span>
             </button></li>
           ))}
           {vorschlaege.map((o, i) => (
