@@ -13,6 +13,7 @@
  */
 import KANAL_NACHT from "./kulissen/kanallichter-nacht.svg?raw";
 import KANAL_TAG from "./kulissen/kanallichter-tag.svg?raw";
+import { KULISSE } from "./kulissen.ts";
 import type { Sport } from "./figur.ts";
 import { ANTENNE, PLATZ_FAKTOR, sortiment, type Effekt, type KiezKontext, type SaisonId } from "./wirtschaft.ts";
 
@@ -309,7 +310,7 @@ export function sportArten(gekauft: Record<string, unknown>): Sport[] {
 
 /** Szene (viewBox 360×200): Himmel, Gehweg und alle gebauten Teile an ihren festen Plätzen. */
 // ---------- Ortschaften: Hintergrund je Kiez, freigeschaltet durch Errungenschaften ----------
-export type Ortschaft = "stadt" | "berge" | "ostsee" | "nordsee" | "land" | "kanallichter";
+export type Ortschaft = "stadt" | "berge" | "ostsee" | "nordsee" | "land" | "kanallichter" | "fruehschicht" | "regenlinie" | "osterfahrt" | "seebrise" | "geisterbahn" | "winterdorf";
 /** extra: Ko-fi-Dankeschön, freigeschaltet über das Konto statt über einen Meilenstein. */
 export const ORTSCHAFTEN: { id: Ortschaft; name: string; meilenstein: string | null; extra?: string; text: string }[] = [
   { id: "stadt", name: "Stadt", meilenstein: null, text: "Häuserzeile im Hintergrund – von Anfang an." },
@@ -317,6 +318,12 @@ export const ORTSCHAFTEN: { id: Ortschaft; name: string; meilenstein: string | n
   { id: "berge", name: "In den Bergen", meilenstein: "berge", text: "Gipfel mit Schnee – für eine begleitete Fahrt in den Alpen (südlich von 47,8° N)." },
   { id: "ostsee", name: "An der Ostsee", meilenstein: "ostsee", text: "Strand, Strandkorb, ruhiges Meer – für eine begleitete Fahrt an der Ostseeküste." },
   { id: "nordsee", name: "An der Nordsee", meilenstein: "nordsee", text: "Deich, Leuchtturm, Wellen – für eine begleitete Fahrt an der Nordseeküste." },
+  { id: "fruehschicht", name: "Bahnsteig Frühschicht", meilenstein: null, extra: "kulisse.fruehschicht", text: "Bahnsteig im ersten Licht mit einfahrender Bahn – Kollektion „Frühschicht“." },
+  { id: "regenlinie", name: "Regenlinie", meilenstein: null, extra: "kulisse.regenlinie", text: "Regen am Bahnsteig mit Pfützen – Kollektion „Regenlinie“." },
+  { id: "osterfahrt", name: "Blütenkulisse", meilenstein: null, extra: "kulisse.osterfahrt", text: "Frühlingsbahnsteig voller Blüten – Kollektion „Osterfahrt“." },
+  { id: "seebrise", name: "Seebrise am Wasser", meilenstein: null, extra: "kulisse.seebrise", text: "Bahnsteig am See – Kollektion „Seebrise“." },
+  { id: "geisterbahn", name: "Geisterbahn", meilenstein: null, extra: "kulisse.geisterbahn", text: "Laternen, Nebel und die Geisterbahn – Kollektion „Geisterbahn“." },
+  { id: "winterdorf", name: "Winterdorf", meilenstein: null, extra: "kulisse.winterdorf", text: "Verschneites Dorf mit Markt und beleuchteter Tram – Kollektion „Winterdorf“." },
   { id: "kanallichter", name: "Kanallichter", meilenstein: null, extra: "kulisse.kanallichter", text: "Kanal mit Speichern, Uferweg und Tram auf dem Viadukt, tagsüber und nachts – Ko-fi-Dankeschön ab „Kiezatelier“." },
 ];
 /** Ortschaft frei? Meilenstein erreicht, Ko-fi-Extra im Konto oder Testmodus. */
@@ -445,7 +452,9 @@ export function kiezSzene(gekauft: Record<string, unknown>, k: Pick<KiezKontext,
   const teile = KIEZ.filter((w) => sichtbar(w, gekauft, platziert, k.saisons))
     .filter((w) => schicht === "alles" || (schicht === "vorne") === VORNE.has(w.id)).sort((a, b) => a.ebene - b.ebene);
   const winter = k.saisons.includes("winter");
-  const hintergrund = schicht === "vorne" ? "" : o.ort === "kanallichter" ? kanallichterSvg(nacht) : `<defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient></defs>
+  const neu = o.ort ? KULISSE[o.ort] : undefined;
+  // Kollektionskulissen als eigenes Bild: getrennte IDs/Animationen, reduzierte Bewegung gilt im Bild
+  const hintergrund = schicht === "vorne" ? "" : o.ort === "kanallichter" ? kanallichterSvg(nacht) : neu ? `<image href="${nacht ? neu.nacht : neu.tag}" x="0" y="0" width="360" height="200" preserveAspectRatio="xMidYMid slice"/>` : `<defs><linearGradient id="kz-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${nacht ? "#1e1b4b" : "#7dd3fc"}"/><stop offset="1" stop-color="${nacht ? "#4338ca" : "#e0f2fe"}"/></linearGradient></defs>
   <rect width="360" height="160" fill="url(#kz-himmel)"/>
   ${nacht ? `<circle cx="320" cy="26" r="10" fill="#fef9c3"/><circle cx="316" cy="23" r="10" fill="#312e81"/>${[[40, 20], [90, 40], [200, 18], [250, 36], [150, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="#fff"/>`).join("")}` : `<circle cx="36" cy="30" r="13" fill="#fde047"/>`}
   ${kulisse(o.ort ?? "stadt", nacht, winter)}

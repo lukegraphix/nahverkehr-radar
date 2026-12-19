@@ -26,6 +26,13 @@ export const KOFI_PAKETE: Record<KofiStufe, string[]> = {
 export const EXTRA_NAME: Record<string, string> = {
   "hut.linienmuetze": "Linienmütze", "oberteil.weichenjacke": "Weichenjacke", "umhang.linienumhang": "Linienumhang",
   "begleiter.fiete": "Fiete, der Bahnsteigfuchs", "frisur-kupferstraehne": "Frisur Kupfersträhne", "kulisse.kanallichter": "Kulisse Kanallichter",
+  // Kiezkollektionen 2027
+  "hut.regenkappe": "Regenkappe", "hut.schirmmuetze": "Schirmmütze", "hut.bluetenband": "Blütenband", "hut.seebrise": "Strohhut Seebrise",
+  "hut.geisterbahn": "Hexenhut Geisterbahn", "hut.zipfelmuetze": "Zipfelmütze", "oberteil.regenparka": "Regenparka",
+  "oberteil.schaffnermantel": "Schaffnermantel", "oberteil.latzhose": "Latzhose", "oberteil.matrosenshirt": "Matrosenshirt",
+  "oberteil.fledermausfrack": "Fledermausfrack", "oberteil.steppjacke": "Steppjacke", "begleiter.dackel": "Bahnhofsdackel",
+  "kulisse.fruehschicht": "Bahnsteig Frühschicht", "kulisse.regenlinie": "Regenkulisse", "kulisse.osterfahrt": "Blütenkulisse",
+  "kulisse.seebrise": "Seebrise am Wasser", "kulisse.geisterbahn": "Geisterbahn", "kulisse.winterdorf": "Winterdorf",
 };
 
 // ---------- Gesehen-Merker (auf dem Gerät): neue Stücke und abgeholte Dankeschöns ----------

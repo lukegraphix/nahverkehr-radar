@@ -25,6 +25,8 @@ import { UiSymbol } from "./symbole.tsx";
 import { useInstanz } from "./instanz.tsx";
 import { KofiLink } from "./KofiLink.tsx";
 import { KollektionenAnsicht } from "./KollektionenAnsicht.tsx";
+import { KOLLEKTION_TEILE } from "@radar/contracts";
+const EXTRAS_KOFI = new Set(Object.values(KOFI_PAKETE).flat());
 import { angebot, figurArtVon, istKiezTeil, saisonReiter, stueckVon, teilName, WARE, type Abteilung, type Angebot } from "./ladenAngebot.ts";
 import { WareBild } from "./WareBild.tsx";
 import { useFreunde } from "./freunde.ts";
@@ -286,7 +288,7 @@ export function LadenAnsicht({ onZurueck, onKiez, onEditor, start }: { onZurueck
         <ul className="laden-raster">{geschenke.map((g) => <GeschenkAbholen key={g.id} g={g} kieze={kieze} />)}</ul></>}
       {abholen.length > 0 && (
         <div className="einst-karte laden-abholen" role="status">
-          <strong>💛 Ko-fi-Dankeschön eingetroffen</strong>
+          <strong>{abholen.every((id) => KOLLEKTION_TEILE.includes(id) && !EXTRAS_KOFI.has(id)) ? "🧭 Aus deinen Kollektionen" : "🎁 Neu freigeschaltet"}</strong>
           <span className="klein">{abholen.map((id) => EXTRA_NAME[id] ?? id).join(", ")}</span>
           <button className="primaer" onClick={() => kofiAbholen(abholen)}>Abholen & anziehen</button>
         </div>

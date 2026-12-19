@@ -3,6 +3,8 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { kiezSzene, ORTSCHAFTEN, type Ortschaft } from "./kiez.ts";
+import { kollektion } from "@radar/contracts";
+import { SCHNITT_NACH_ID, schnittFarben } from "./schnitte.ts";
 import { InfoKnopf } from "./InfoKnopf.tsx";
 import { KofiLink } from "./KofiLink.tsx";
 import type { Sprungziel } from "./sprung.ts";
@@ -142,10 +144,20 @@ function Inventar() {
                 <strong>{h.name}</strong>
                 <span className="klein" style={{ color: SELTENHEIT[h.seltenheit].farbe }}>{SELTENHEIT[h.seltenheit].name}{h.saison ? ` · ${SAISONS[h.saison].name}` : ""}</span>
                 {hat ? <button className="knopf" aria-pressed={auf} onClick={() => aussehenSetzen({ [feld]: auf ? null : h.id })}>{auf ? (reiter === "begleiter" ? "Nach Hause" : "Abnehmen") : (reiter === "hut" ? "Aufsetzen" : reiter === "umhang" || reiter === "kleidung" ? "Anziehen" : "Mitnehmen")}</button>
+                  : h.kollektion ? <span className="klein hut-ziel">🧭 Kollektion<br />„{kollektion(h.kollektion)?.name ?? h.kollektion}“</span>
                   : h.kofi ? <span className="klein hut-ziel">💛 Ko-fi-Dankeschön<br />ab „{KOFI_STUFE_NAME[h.kofi]}“</span>
                   : m ? <span className="klein hut-ziel">🏅 {m.text}<br />{Math.min(m.ziel, meilensteinWert(sp, m.id))}/{m.ziel}</span>
                   : saisonZu ? <span className="klein hut-ziel">{NUR_IN[h.saison!]}</span>
                   : <button className="knopf kl-kaufen" disabled={fehlt > 0} onClick={() => { const f = spielKaufen(h.id, h.preis!); setMeldung(f); if (!f) aussehenSetzen({ [feld]: h.id }); }}>{fehlt > 0 ? `noch ${fehlt} ✦` : `${h.preis} ✦`}</button>}
+                {hat && auf && reiter === "kleidung" && SCHNITT_NACH_ID.has(h.id) && (() => {
+                  const sch = SCHNITT_NACH_ID.get(h.id)!; const f = schnittFarben(sch, a.schnittFarben);
+                  const setze = (teil: Partial<{ stoff: string; besatz: string }>) => aussehenSetzen({ schnittFarben: { ...(a.schnittFarben ?? {}), [h.id]: { ...f, ...teil } } });
+                  return <span className="schnitt-farben">
+                    <label>Stoff <input type="color" value={f.stoff} onChange={(e) => setze({ stoff: e.target.value })} /></label>
+                    <label>Besatz <input type="color" value={f.besatz} onChange={(e) => setze({ besatz: e.target.value })} /></label>
+                    <button className="link-knopf" onClick={() => setze({ stoff: sch.stoff, besatz: sch.besatz })}>Standard</button>
+                  </span>;
+                })()}
               </li>
             );
           }}

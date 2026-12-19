@@ -1675,3 +1675,5 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .ko-meilensteine { list-style: none; margin: 0.25rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem; font-size: 0.8rem; }
 .ko-meilensteine > li { padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--hg2); opacity: 0.45; }
 .ko-meilensteine > li.an { opacity: 1; outline: 1.5px solid var(--akzent); }
+.schnitt-farben { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.8rem; }
+.schnitt-farben input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--linie, #8884); border-radius: 6px; background: none; vertical-align: middle; }
