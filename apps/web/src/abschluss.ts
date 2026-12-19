@@ -2,6 +2,7 @@
 // Wiederöffnen hinweg (höchstens 24 h). Keine Standorte gespeichert – nur Ziel der Reise und Abschnittsnummern.
 import { ABSCHLUSS, abschlussPruefen, abschlussZiel, type AbschlussZiel, type Messung, type Reise } from "@radar/contracts";
 import { haltKey, spielEreignis } from "./spiel.ts";
+import { aktion } from "./kollektionenSpiel.ts";
 
 export interface Abschluss {
   reiseId: string;
@@ -63,8 +64,10 @@ export const gefeiertMerken = (id: string) => aendern(id, (a) => ({ ...a, gefeie
 
 /** Als angekommen markieren und – nur mit bestätigter Mitfahrt und ohne Verdacht – einmalig belohnen. */
 function abschliessen(a: Abschluss): Abschluss {
-  if (a.bestaetigt.length && !a.verdacht)
+  if (a.bestaetigt.length && !a.verdacht) {
     spielEreignis({ art: "abschluss", schluessel: `abschluss|${a.reiseId}`, halt: { key: haltKey(a.halt.name, a.halt.lat, a.halt.lon), name: a.halt.name }, farbe: a.farbe });
+    aktion.fahrt(a.reiseId, a.halt);
+  }
   return { ...a, status: "angekommen" };
 }
 

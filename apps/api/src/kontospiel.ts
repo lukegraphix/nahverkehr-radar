@@ -37,6 +37,13 @@ export const FAVORITEN_SYNC = z.object({
   geaendert: z.number().int().min(0),
 }).strict();
 
+/** Kiezkollektionen: Tagebuch mit pseudonymen Schlüsseln je Kalendertag (kein Standortverlauf). */
+export const KOLLEKTIONEN_SYNC = z.object({
+  buch: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.record(z.string().max(2), z.unknown())),
+  salz: z.string().min(1).max(40),
+  geaendert: z.number().int().min(0),
+}).strict();
+
 /** Geräte-Einstellungen, die mit „Mein Radar“ gesichert werden. Unbekannte Werte fallen weg (ältere/neuere App). */
 export const EINSTELLUNGEN_SYNC = z.object({
   werte: z.object({
@@ -53,7 +60,7 @@ export const EINSTELLUNGEN_SYNC = z.object({
   geaendert: z.number().int().min(0),
 }).strict();
 
-export const SPIEL_MAX_BYTES = 200_000;
+export const SPIEL_MAX_BYTES = 400_000;
 /**
  * Plausibilität: Funken entstehen nur durch begleitete Fahrten, Kasse, Ziele und Verkäufe – alles gedeckelt.
  * Mehr als 400 ✦ Zuwachs je Tag seit der letzten Sicherung ist mit normalem Spiel nicht erreichbar (Funde ≤ 10/Tag,

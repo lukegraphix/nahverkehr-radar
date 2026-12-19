@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { aktion } from "./kollektionenSpiel.ts";
 import { favoritEntfernen, favoriten, favoritenAbonnieren, favoritSetzen, istFavorit, type Favorit } from "./favoriten.ts";
 
 const stand = () => favoriten().map((f) => f.schluessel).join("\n");
@@ -18,6 +19,7 @@ export function FavoritStern({ halt }: { halt: HaltFuerStern }) {
   const setzen = () => {
     const r = favoritSetzen(halt);
     if (!r.ok) { setMeldung({ text: "Favorit konnte nicht gespeichert werden (Speicher voll)" }); return; }
+    if (r.neu) aktion.stern();
     setMeldung({ text: `${halt.name} gespeichert` });
   };
   return (
@@ -52,7 +54,7 @@ export function FavoritenListe({ punkt, onWahl }: { punkt: { lat: number; lon: n
         ? <p className="klein">Tippe bei einer Haltestelle auf ☆, um sie hier zu speichern.</p>
         : <ul className="favoriten-liste">{liste.map((f) => (
           <li key={f.schluessel}>
-            <button className="favorit-eintrag" onClick={() => onWahl(f)}>
+            <button className="favorit-eintrag" onClick={() => { aktion.stern(); onWahl(f); }}>
               <span>{f.name}</span>{punkt && <span className="klein">{entfernung(punkt, f)}</span>}
             </button>
           </li>))}</ul>}

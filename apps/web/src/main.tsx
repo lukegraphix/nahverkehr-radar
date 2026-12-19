@@ -15,6 +15,7 @@ import { auraSetzen } from "./figur.ts";
 import { kiezBesuchStarten } from "./kiezBesuch.ts";
 import { kontoBindungStarten } from "./kontoBindung.ts";
 import { extrasStarten } from "./extras.ts";
+import { kollektionenStarten } from "./kollektionenSpiel.ts";
 import { installationBeobachten } from "./appInstallation.ts";
 
 /** Jeden Startschritt einzeln absichern: ein defekter lokaler Datensatz darf den Start nicht verhindern. */
@@ -33,6 +34,7 @@ sicher("geo", geoUmhuellen);
 sicher("aura", () => { const st = () => Math.floor(fundPunkte(spielstand().gekauft)); auraSetzen(st()); spielAbonnieren(() => auraSetzen(st())); });
 sicher("kiezBesuch", kiezBesuchStarten);
 sicher("extras", extrasStarten);
+sicher("kollektionen", kollektionenStarten);
 
 /** Letzte Sicherung: ein Fehler beim Zeichnen zeigt eine verständliche Seite statt einer leeren Fläche. */
 class Fehlerfaenger extends Component<{ children: ReactNode }, { fehler: Error | null }> {

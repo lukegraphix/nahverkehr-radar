@@ -1,4 +1,5 @@
 import { positionHolen } from "./standort.ts";
+import { aktion } from "./kollektionenSpiel.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Ort, Reise, ReiseAntwort, Wegpunkt } from "@radar/contracts";
 import { ApiFehler, orte, reisen, type MeldungKurz } from "./api.ts";
@@ -260,7 +261,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
         ...(modus !== "jetzt" ? { zeit: new Date(zeit).toISOString(), ankunft: modus === "an" } : {}),
       });
       setAntwort(d);
-      if (d.reisen[0]) { setGewaehlt(d.reisen[0].id); onReise(d.reisen[0]); }
+      if (d.reisen[0]) { setGewaehlt(d.reisen[0].id); onReise(d.reisen[0]); aktion.plan(d.reisen); }
     } catch (e) {
       setFehler(e instanceof ApiFehler ? e.message : "Suche fehlgeschlagen");
     } finally {
@@ -325,7 +326,7 @@ export function RouteAnsicht({ standort, bias, jetzt, onReise, onFahrt, onBeglei
               const kandidat = l.length > 1 ? [...l].sort((a, b) => zugangsweg(a) - zugangsweg(b) || Date.parse(a.ende) - Date.parse(b.ende))[0] : null;
               const hinweis = kandidat && erste && kandidat.id !== erste.id && zugangsweg(kandidat) <= zugangsweg(erste) - 4 && Date.parse(kandidat.ende) - frueh <= 10 * 60_000
                 ? `Weniger laufen: ${zugangsweg(kandidat)} statt ${zugangsweg(erste)} min bis zur Haltestelle${Date.parse(kandidat.ende) > frueh ? `, ${Math.round((Date.parse(kandidat.ende) - frueh) / 60_000)} min später da` : ""}` : null;
-              return l.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} meldungen={meldungen} wenigerLaufen={r.id === kandidat?.id ? hinweis : null} onWahl={() => { setGewaehlt(r.id); onReise(r); }} />);
+              return l.map((r) => <ReiseKarte key={r.id} r={r} aktiv={r.id === gewaehlt} meldungen={meldungen} wenigerLaufen={r.id === kandidat?.id ? hinweis : null} onWahl={() => { setGewaehlt(r.id); onReise(r); aktion.details(r); }} />);
             })()}
           </ul>
           {gemerkt && (

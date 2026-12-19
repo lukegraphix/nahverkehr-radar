@@ -8,6 +8,7 @@
  * - Abgleich beim Start, beim Einschalten/Anmelden, beim Sichtbarwerden; Änderungen gehen gebündelt hoch.
  */
 import { kontoSpiel, kontoSpielSpeichern } from "./api.ts";
+import { kollektionenAbonnieren, kollektionenFuerKonto, kollektionenUebernehmen } from "./kollektionenSpiel.ts";
 import { favoritenAbonnieren, favoritenFuerKonto, favoritenUebernehmen } from "./favoriten.ts";
 import { einstellungen, einstellungenAbonnieren, einstellungenFuerKonto, einstellungenUebernehmen, einstellungenUm } from "./einstellungen.ts";
 import { kontoAbonnieren, kontoStand } from "./konto.ts";
@@ -29,11 +30,11 @@ export function spielSyncText(): string {
 }
 
 function paket() {
-  return { spiel: spielstand(), figur: { aussehen: aussehen(), um: aussehenUm() }, heimat: heimatFuerKonto(), einstellungen: einstellungenFuerKonto(), favoriten: favoritenFuerKonto() };
+  return { spiel: spielstand(), figur: { aussehen: aussehen(), um: aussehenUm() }, heimat: heimatFuerKonto(), einstellungen: einstellungenFuerKonto(), favoriten: favoritenFuerKonto(), kollektionen: kollektionenFuerKonto() };
 }
 async function hoch() {
   const p = paket();
-  await kontoSpielSpeichern(p, Math.max(p.spiel.geaendert, p.figur.um, p.heimat.geaendert, p.einstellungen.geaendert, p.favoriten.geaendert, 1));
+  await kontoSpielSpeichern(p, Math.max(p.spiel.geaendert, p.figur.um, p.heimat.geaendert, p.einstellungen.geaendert, p.favoriten.geaendert, p.kollektionen.geaendert, 1));
 }
 
 let laeuft: Promise<void> | null = null;
@@ -46,6 +47,7 @@ export function spielAbgleichen(): Promise<void> {
       if (s.daten?.figur) aussehenUebernehmen(s.daten.figur.aussehen as Partial<Aussehen>, s.daten.figur.um);
       if (s.daten?.heimat) heimatUebernehmen(s.daten.heimat as HeimatSync);
       favoritenUebernehmen((s.daten as { favoriten?: Parameters<typeof favoritenUebernehmen>[0] } | undefined)?.favoriten);
+      kollektionenUebernehmen((s.daten as { kollektionen?: Parameters<typeof kollektionenUebernehmen>[0] } | undefined)?.kollektionen);
       einstellungenUebernehmen(s.daten?.einstellungen); // Einstellungen: neuere Änderung gewinnt
       // Halte, die der Server noch nicht kennt (z. B. mit einer älteren Version gesetzt), zuerst melden – sonst verwirft er sie
       await heimatAnKontoMelden();
@@ -68,6 +70,7 @@ export function spielSyncStarten() {
   aussehenAbonnieren(spaeterHoch);
   heimatAbonnieren(spaeterHoch);
   favoritenAbonnieren(spaeterHoch);
+  kollektionenAbonnieren(spaeterHoch);
   let einstUm = einstellungenUm();
   einstellungenAbonnieren(() => { const um = einstellungenUm(); if (um !== einstUm) { einstUm = um; spaeterHoch(); } });
   let vorher = spielSyncAktiv();

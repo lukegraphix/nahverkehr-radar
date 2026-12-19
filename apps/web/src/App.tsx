@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { simulation, simulationAbonnieren, simUhrzeit, testFlag, TESTPARTNER, useTestmodus, useTestpartner } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
+import { aktion } from "./kollektionenSpiel.ts";
 import { ApiFehler, board, FAVORIT_PREFIX, fahrt as ladeFahrt, nearby } from "./api.ts";
 import { statusHinweise, uhrzeit, VM_NAME } from "./format.ts";
 import { inDeutschland, Karte } from "./Karte.tsx";
@@ -358,7 +359,7 @@ export function App() {
   useEffect(() => {
     if (!haltAuswahl) { setTafel(null); return; }
     const ac = new AbortController();
-    board(haltAuswahl, ac.signal).then(setTafel).catch((e) => { if ((e as Error).name !== "AbortError") setFehler((e as Error).message); });
+    board(haltAuswahl, ac.signal).then((t) => { setTafel(t); aktion.tafel(); }).catch((e) => { if ((e as Error).name !== "AbortError") setFehler((e as Error).message); });
     return () => ac.abort();
   }, [haltAuswahl]);
 

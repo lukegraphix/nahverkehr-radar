@@ -3,6 +3,7 @@
  * Bedienung nur über Knöpfe (kein Ziehen). Funken gibt es nur fürs Mitfahren, nie für Geld.
  */
 import { useFreunde } from "./freunde.ts";
+import { aktion } from "./kollektionenSpiel.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Ort } from "@radar/contracts";
 import { nearby, orte, stadtVon, umgebungLesen } from "./api.ts";
@@ -269,6 +270,8 @@ function KiezInventar({ besitz, kiez, saisons, onLaden }: { besitz: Record<strin
 const NUR_IN_KURZ: Partial<Record<SaisonId, string>> = { weihnachten: "zur Weihnachtszeit", halloween: "zu Halloween", ostern: "zu Ostern", sommer: "im Sommer", winter: "im Winter" };
 
 export function KiezAnsicht({ onZurueck, onLaden }: { onZurueck: () => void; onLaden?: (reiter?: Reiter) => void }) {
+  // Kiezkollektionen: bewusst geöffneter Kiez zählt als Kiezaktion (einmal je Tag)
+  useEffect(() => { aktion.kiez(); }, []);
   useExtras(); // Ko-fi-Kulisse erscheint, sobald das Konto sie meldet
   const sp = useSpiel();
   const freundeLokal = useFreunde();

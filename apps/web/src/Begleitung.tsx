@@ -20,6 +20,7 @@ import { UiSymbol, VmSymbol } from "./symbole.tsx";
 import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
+import { aktion } from "./kollektionenSpiel.ts";
 import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
 import { gemeinsamPruefen, mitfahrerBekannt, mitfahrerEnde } from "./sozial.ts";
 import { abstandM, ANTENNE, fundOrte, fundePruefen, fundWert } from "./wirtschaft.ts";
@@ -397,6 +398,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       linie: { linie: aktFahrt.linie, vm: aktFahrt.verkehrsmittel, betreiber: aktFahrt.betreiber, farbe: VM_FARBE[aktFahrt.verkehrsmittel] },
       umstieg: fahrten.indexOf(aktFahrt) > 0,
     });
+    aktion.einstieg(aktFahrt.einstieg, aktFahrt.linie, aktFahrt.betreiber, aktFahrt.verkehrsmittel, fahrten.indexOf(aktFahrt) > 0);
     // Gemeinsam gefahren – nur mit GPS-bestätigtem Einstieg; später einsteigende Freunde fängt das Nachsehen nach der Fahrt
     void gemeinsamPruefen(aktFahrt.fahrtId);
   }, [phase, kurs, index]);
