@@ -6,9 +6,12 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ### Neu
 - Haltestellenfavoriten: Stern neben dem Haltnamen (Abfahrtsliste und Bahnhofsansicht), Liste „★ Favoriten“ unter „In der Nähe“. Ein Tipp öffnet die Abfahrtstafel, auch ohne Standort. Favoriten bleiben privat, sind unabhängig von den Heimathalten und werden mit „Mein Radar mit Konto sichern“ auf andere Geräte übernommen.
+- Kiezkollektionen 2027: sieben kostenlos erspielbare Sets (Frühschicht, Regenlinie, Nachtzug, Osterfahrt, Seebrise, Geisterbahn, Winterdorf) mit je drei Etappen über mindestens 14 Tage und drei aktive Tage. Mehrere Wege je Etappe, auch ohne Standort. Saisonale Sets laufen 45 Tage ab deinem Start. Neuer Reiter „Kollektionen“ im Laden mit Geschichten und Zwischenständen. Details: [Kiezkollektionen](docs/kollektionen.md).
+- Neue Kleidung in sieben Schnitten mit frei wählbaren Farben für Stoff und Besatz, neue Kopfbedeckungen mit Blütenband sowie Tag- und Nachtkulissen für den Kiez.
 - Schalter `KOLLEKTIONEN_AKTIV` (Standard an) und `KOFI_TIERS_AKTIV` (Standard aus), siehe [Ko-fi-Mitgliedschaften](docs/kofi-mitgliedschaften.md).
 
 ### Aktualisierung
+- Datenbank: neue Migration `028_kollektionen.sql` (additiv; läuft beim Start des Workers).
 - Ko-fi-Mitgliedsstufen sind jetzt standardmäßig aus. Wer die automatische Zuordnung weiter nutzen möchte, setzt `KOFI_TIERS_AKTIV=true`. Bereits vergebene Gegenstände bleiben in jedem Fall erhalten.
 
 ## [0.3.3] – 2026-12-19

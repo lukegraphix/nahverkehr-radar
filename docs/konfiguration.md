@@ -58,7 +58,7 @@ Wer eine Instanz öffentlich betreibt, ist selbst Anbieter. Diese Texte gehören
 | `QUELLCODE_URL` | Quellcode der laufenden Version (AGPL-3.0 § 13). Leer = Projekt-Repository. Mit eigenen Änderungen auf den eigenen Fork zeigen |
 | `RADAR_REVISION` | Commit des Builds für den versionsgenauen Quellcode-Link (Build-Zeit). Leer = `SOURCE_COMMIT` (z. B. von Coolify) oder Git; ohne beides verlinkt die App den Release-Tag `v<version>` |
 | `SPENDEN_URL` | Optional: Spendenseite für die Serverkosten (https, z. B. Ko-fi). Leer = kein Spendenhinweis |
-| `KOLLEKTIONEN_AKTIV` | Kiezkollektionen mit Etappen (Standard `true`). `false` beendet neue Etappen und Vergaben; erspielte Gegenstände bleiben |
+| `KOLLEKTIONEN_AKTIV` | [Kiezkollektionen](kollektionen.md) mit Etappen (Standard `true`). `false` beendet neue Etappen und Vergaben; erspielte Gegenstände bleiben |
 | `KOFI_TIERS_AKTIV` | Ko-fi-Mitgliedsstufen automatisch zuordnen (Standard `false`), siehe [Ko-fi-Mitgliedschaften](kofi-mitgliedschaften.md) |
 | `KOFI_VERIFICATION_TOKEN` | Optional, nur mit `KOFI_TIERS_AKTIV=true`: Ko-fi-Webhook (Dankeschön-Gegenstände im Spiel), Adresse `https://<domain>/api/kofi/webhook` |
 
