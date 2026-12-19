@@ -44,8 +44,11 @@ const d = (hex: string, f = 0.8) => {
 /** Schirmmütze-Grundform (Schaffner, Lokführer, Kapitän …) */
 const schirm = (krone: string, band: string, schirmF: string, abzeichen: string) =>
   `<path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="${krone}" ${K}/><path d="M27 3.5 Q34 4 34.5 12 L29 12 Z" fill="${d(krone)}"/><path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="none" ${K}/>
-   <rect x="13.2" y="9.5" width="21.6" height="3.4" fill="${band}" ${K}/><path d="M12 12.6 Q24 17 36 12.6 Q30 15.5 24 15.6 Q18 15.5 12 12.6 Z" fill="${schirmF}" ${K}/><g class="hv">${abzeichen}</g>`;
+   <rect x="13.2" y="9.5" width="21.6" height="3.4" fill="${band}" ${K}/><path d="M12 12.6 Q24 13.4 36 12.6 Q30 15.5 24 15.6 Q18 15.5 12 12.6 Z" fill="${schirmF}" ${K}/><g class="hv">${abzeichen}</g>`;
 
+/** Rückansicht der Schirmmützen: Krone und durchgehendes Band, der Schirm liegt vorne und ist verdeckt. */
+const schirmHinten = (krone: string, band: string) =>
+  `<path d="M13.5 12 Q13 3 24 2.5 Q35 3 34.5 12 Z" fill="${krone}" ${K}/><rect x="13.2" y="9.5" width="21.6" height="3.4" fill="${band}" ${K}/>`;
 const COWBOY_RUECKEN = `<path d="M17 9 Q16.5 -2 21 -1 Q24 1 27 -1 Q31.5 -2 31 9 Z" fill="#a16207" ${K}/><path d="M17.5 6.5 H30.5" stroke="#451a03" stroke-width="2"/><path d="M7 7 Q12 12 24 11.5 Q36 12 41 7 Q38 13.5 24 13.6 Q10 13.5 7 7 Z" fill="#854d0e" ${K}/>`;
 
 export const HUETE: Hut[] = [
@@ -62,9 +65,9 @@ export const HUETE: Hut[] = [
     svg: `<path d="M7 7 Q13 10.1 17 8.8 Q24 7.65 31 8.8 Q35 10.1 41 7 Q36 12.35 24 12.55 Q12 12.35 7 7Z" fill="#94601d"/>${COWBOY_RUECKEN}`,
     svgHinten: COWBOY_RUECKEN },
   { id: "hut.schaffner", name: "Schaffnermütze", seltenheit: "episch", preis: 280,
-    svg: schirm("#1e3a8a", "#dc2626", "#111827", `<circle cx="24" cy="7" r="2.3" fill="#fbbf24" ${K}/>`) },
+    svgHinten: schirmHinten("#1e3a8a", "#dc2626"), svg: schirm("#1e3a8a", "#dc2626", "#111827", `<circle cx="24" cy="7" r="2.3" fill="#fbbf24" ${K}/>`) },
   { id: "hut.kapitaen", name: "Kapitänsmütze", seltenheit: "episch", preis: 300,
-    svg: schirm("#ffffff", "#111827", "#111827", `<path d="M24 4.5 v4.5 M22 6 h4 M21.5 8.2 q2.5 2 5 0" stroke="#fbbf24" stroke-width="1.1" fill="none"/>`) },
+    svgHinten: schirmHinten("#ffffff", "#111827"), svg: schirm("#ffffff", "#111827", "#111827", `<path d="M24 4.5 v4.5 M22 6 h4 M21.5 8.2 q2.5 2 5 0" stroke="#fbbf24" stroke-width="1.1" fill="none"/>`) },
   // ---- Saison (nur in der Saison im Laden) ----
   { id: "hut.weihnachtsmuetze", name: "Weihnachtsmütze", seltenheit: "selten", preis: 120, saison: "weihnachten",
     svg: `<path d="M13 12 Q14 0 25 -1 Q35 -1 38 9 Q36 6 34 5 Q35 9 35 12 Z" fill="#dc2626" ${K}/><path d="M29 0 Q35 1 38 9 Q35 5 33 5 Z" fill="${d("#dc2626")}"/><rect x="12" y="10.5" width="24" height="4.2" rx="2.1" fill="#fff" ${K}/><circle cx="38" cy="10" r="2.8" fill="#fff" ${K}/>` },
@@ -80,9 +83,10 @@ export const HUETE: Hut[] = [
     svg: `<path d="M17 9.5 Q17 0.5 24 0.5 Q31 0.5 31 9.5 Z" fill="#fde68a" ${K}/><rect x="17" y="5.5" width="14" height="3" fill="#ef4444"/><ellipse cx="24" cy="10" rx="17" ry="3" fill="#fcd34d" ${K}/>` },
   // ---- Nur als Auszeichnung (nie im Laden) ----
   { id: "hut.lokfuehrer", name: "Lokführermütze", seltenheit: "selten", preis: null, meilenstein: "fahrten50",
-    svg: `<path d="M13 12.5 Q12.5 2 24 2 Q35.5 2 35 12.5 Z" fill="#60a5fa" ${K}/><path d="M16 4 V12 M20 2.6 V12 M24 2.2 V12 M28 2.6 V12 M32 4 V12" stroke="#fff" stroke-width="1"/><path d="M13 12.5 Q12.5 2 24 2 Q35.5 2 35 12.5 Z" fill="none" ${K}/><path d="M12 12.4 Q24 16.5 36 12.4 Q30 15 24 15 Q18 15 12 12.4 Z" fill="#1e3a8a" ${K}/>` },
+    svgHinten: `<path d="M13 12.5 Q12.5 2 24 2 Q35.5 2 35 12.5 Z" fill="#60a5fa" ${K}/><path d="M16 4 V12 M20 2.6 V12 M24 2.2 V12 M28 2.6 V12 M32 4 V12" stroke="#fff" stroke-width="1"/><path d="M13 12.5 Q12.5 2 24 2 Q35.5 2 35 12.5 Z" fill="none" ${K}/><rect x="12.8" y="10.6" width="22.4" height="2.4" rx=".8" fill="#1e3a8a" ${K}/>`,
+    svg: `<path d="M13 12.5 Q12.5 2 24 2 Q35.5 2 35 12.5 Z" fill="#60a5fa" ${K}/><path d="M16 4 V12 M20 2.6 V12 M24 2.2 V12 M28 2.6 V12 M32 4 V12" stroke="#fff" stroke-width="1"/><path d="M13 12.5 Q12.5 2 24 2 Q35.5 2 35 12.5 Z" fill="none" ${K}/><path d="M12 12.4 Q24 13.3 36 12.4 Q30 15 24 15 Q18 15 12 12.4 Z" fill="#1e3a8a" ${K}/>` },
   { id: "hut.goldschaffner", name: "Goldene Schaffnermütze", seltenheit: "legendaer", preis: null, meilenstein: "linien100",
-    svg: schirm("#f59e0b", "#7c2d12", "#78350f", `<circle cx="24" cy="7" r="2.4" fill="#fff7ed" ${K}/><path d="M22.8 7 h2.4" stroke="#b45309" stroke-width="1"/>`) },
+    svgHinten: schirmHinten("#f59e0b", "#7c2d12"), svg: schirm("#f59e0b", "#7c2d12", "#78350f", `<circle cx="24" cy="7" r="2.4" fill="#fff7ed" ${K}/><path d="M22.8 7 h2.4" stroke="#b45309" stroke-width="1"/>`) },
   { id: "hut.entdecker", name: "Entdeckerhut", seltenheit: "episch", preis: null, meilenstein: "stationen100",
     svg: `<path d="M15 10 Q15 -1 24 -1 Q33 -1 33 10 Z" fill="#d6b98c" ${K}/><path d="M28 0 Q33 2 33 10 L29 10 Z" fill="${d("#d6b98c")}"/><rect x="15" y="6" width="18" height="2.6" fill="#78350f"/><ellipse cx="24" cy="10.4" rx="15" ry="2.8" fill="#c8a873" ${K}/>` },
   { id: "hut.krone", name: "Krone", seltenheit: "legendaer", preis: null, meilenstein: "serie30",

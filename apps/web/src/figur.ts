@@ -225,7 +225,8 @@ function haarVorne(a: Aussehen, f: string): string {
  */
 function haarUnterHut(a: Aussehen, f: string): string {
   if (a.kopf === "kopftuch") return haarVorne(a, f);
-  const deckt = a.hut ? !hutOffen(a.hut) : a.kopf !== "keins";
+  // Kleine Hüte, die nur oben aufsitzen (Kürbis), lassen die ganze Frisur sichtbar
+  const deckt = a.hut ? !hutOffen(a.hut) && !AUFSITZEND.has(a.hut) : a.kopf !== "keins";
   if (!deckt) return haarVorne(a.hut ? { ...a, kopf: "keins" } : a, f);
   if (a.frisur === "frisur-kupferstraehne") return haarVorne(a.hut ? { ...a, kopf: "muetze" } : a, f);
   const kante = a.hut ? HUT_KANTE[a.hut] ?? 11.5 : a.kopf === "cap" ? 11 : 13;
@@ -233,6 +234,7 @@ function haarUnterHut(a: Aussehen, f: string): string {
 }
 /** Unterkante deckender Hüte in der Vorderansicht (Haar darunter sichtbar); Standard 11,5. */
 const HUT_KANTE: Record<string, number> = {};
+const AUFSITZEND = new Set(["hut.kuerbis"]);
 function kopfbedeckung(a: Aussehen): string {
   const c = farbe(a, "kopf");
   switch (a.kopf) {
