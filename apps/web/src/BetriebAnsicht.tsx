@@ -10,6 +10,7 @@ import { Schalter } from "./EinstellungenAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { uhrzeit } from "./format.ts";
 import { useInstanz } from "./instanz.tsx";
+import { EXTRA_NAME } from "./katalog.ts";
 
 const gb = (b: number | null) => (b == null ? "–" : `${(b / 1024 ** 3).toFixed(1)} GB`);
 const pz = (teil: number, ganz: number) => (ganz > 0 ? Math.round((teil / ganz) * 100) : 0);
@@ -142,10 +143,8 @@ function FunkenSchenken() {
   );
 }
 
-const EXTRA_NAMEN: Record<string, string> = {
-  "hut.linienmuetze": "Linienmütze", "oberteil.weichenjacke": "Weichenjacke", "umhang.linienumhang": "Linienumhang",
-  "begleiter.fiete": "Fiete (Bahnsteigfuchs)", "frisur-kupferstraehne": "Frisur Kupfersträhne", "kulisse.kanallichter": "Kulisse Kanallichter",
-};
+/** Alle von Hand vergebbaren Teile (Ko-fi-Extras und Kollektionen). */
+const EXTRA_NAMEN: Record<string, string> = EXTRA_NAME;
 /** Ko-fi-Extras vergeben – ganze Stufe oder einzelne Teile, an einen Freund oder per E-Mail-Adresse. */
 function ExtrasVergeben() {
   const tiers = useInstanz().kofiTiers;
