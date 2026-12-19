@@ -31,12 +31,12 @@ describe.skipIf(!URL)("Konten und Meldungen (PostGIS)", () => {
   let db: pg.Pool;
   const post: { an: string; text: string; betreff?: string; html?: string }[] = [];
   const apps: FastifyInstance[] = [];
-  async function app(zugang: "invite" | "offen", betrieb?: Betrieb) {
+  async function app(zugang: "invite" | "offen", betrieb?: Betrieb, kofiTiers = true) {
     const halte = { aktiverStand: async () => ({ name: "t", prefix: "de_", gueltigBis: "2099-01-01", feedQuelle: "", feedLizenz: "" }), imUmkreis: async () => [], steigeVon: async () => new Map(), steigeLaden: async () => {}, steig: () => null } as unknown as HalteIndex;
     const motis = { istGesund: async () => true, abfahrten: async () => [] } as unknown as Motis;
     const a = buildApp({ halte, motis, dbf: new DbfClient(null), logger: false });
     betrieb?.registrieren(a);
-    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), geschenke: new Geschenke(db), kontoOutfits: new KontoOutfits(db), extras: new Extras(db), kofiToken: "kofi-test-token", heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, betreff, text, html) => { post.push({ an, text, betreff, html }); }, zugang, betrieb, appOrigin: ORIGIN, jetzt: () => new Date() });
+    await kontoRoutenRegistrieren(a, { konten: new Konten(db), meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kiezBesuche: new KiezBesuche(db), umgebung: new Umgebung(db), freunde: new Freunde(db), geschenke: new Geschenke(db), kontoOutfits: new KontoOutfits(db), extras: new Extras(db), kofiToken: "kofi-test-token", kofiTiers, heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), mail: async (an, betreff, text, html) => { post.push({ an, text, betreff, html }); }, zugang, betrieb, appOrigin: ORIGIN, jetzt: () => new Date() });
     apps.push(a);
     return a;
   }
@@ -150,6 +150,34 @@ describe.skipIf(!URL)("Konten und Meldungen (PostGIS)", () => {
     // HSTS nur bei HTTPS (hinter dem Proxy per X-Forwarded-Proto)
     expect((await a.inject({ url: "/api/status", headers: { "x-forwarded-proto": "https" } })).headers["strict-transport-security"]).toBe("max-age=15552000");
     expect((await a.inject({ url: "/api/status" })).headers["strict-transport-security"]).toBeUndefined();
+  });
+
+  it("Extras: Ko-fi-Stufen aus – Webhook speichert nichts, keine Zuordnung, Bestand bleibt, Einzelteile per Verwaltung", async () => {
+    const a = await app("invite", undefined, false);
+    const k = new Konten(db);
+    const kofi = (daten: Record<string, unknown>) => a.inject({ method: "POST", url: "/api/kofi/webhook", headers: { "content-type": "application/x-www-form-urlencoded" }, payload: new URLSearchParams({ data: JSON.stringify({ verification_token: "kofi-test-token", type: "Subscription", ...daten }) }).toString() });
+    expect((await a.inject({ method: "POST", url: "/api/kofi/webhook", headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "data=" + encodeURIComponent(JSON.stringify({ verification_token: "falsch" })) })).statusCode).toBe(401);
+    const code = await k.einladungErstellen({ maxNutzungen: 3 });
+    const u = await anmelden(a, "aus-fan@example.org", code);
+    const vorher = (await db.query("SELECT count(*)::int n FROM kofi_eingang")).rows[0].n;
+    expect((await kofi({ message_id: "aus-1", email: "aus-fan@example.org", tier_name: "Kiezatelier" })).statusCode).toBe(200);
+    expect((await db.query("SELECT count(*)::int n FROM kofi_eingang")).rows[0].n).toBe(vorher);
+    const liste = async (c: string) => (await a.inject({ url: "/api/extras", headers: { cookie: c } })).json().gegenstaende as string[];
+    expect(await liste(u.cookie)).toEqual([]);
+    // Wartender Eingang aus der Zeit mit Stufen: wird bei ausgeschalteten Stufen nicht zugeordnet
+    await db.query("INSERT INTO kofi_eingang (nachricht_id, email, stufe) VALUES ('aus-alt', 'aus-fan@example.org', 'fruehschicht')");
+    expect(await liste(u.cookie)).toEqual([]);
+    await db.query("DELETE FROM kofi_eingang WHERE nachricht_id = 'aus-alt'");
+    // Vorhandener Bestand bleibt nutzbar
+    const kid = (await db.query<{ id: string }>("SELECT id FROM konto WHERE email = 'aus-fan@example.org'")).rows[0]!.id;
+    await new Extras(db).vergeben(kid, ["begleiter.fiete"], "kofi");
+    expect(await liste(u.cookie)).toEqual(["begleiter.fiete"]);
+    // Verwaltung: ganze Stufe gesperrt, einzelne Teile erlaubt; Simulation gesperrt
+    await k.adminSicherstellen("chef-aus@example.org");
+    const chef = await anmelden(a, "chef-aus@example.org");
+    expect((await a.inject({ method: "POST", url: "/api/admin/extras", headers: { cookie: chef.cookie, origin: ORIGIN }, payload: { email: "aus-fan@example.org", stufe: "kiezatelier" } })).statusCode).toBe(409);
+    expect((await a.inject({ method: "POST", url: "/api/admin/extras", headers: { cookie: chef.cookie, origin: ORIGIN }, payload: { email: "aus-fan@example.org", gegenstaende: ["hut.linienmuetze", "begleiter.fiete"] } })).json()).toMatchObject({ neu: 1 });
+    expect((await a.inject({ method: "POST", url: "/api/admin/kofi/simulieren", headers: { cookie: chef.cookie, origin: ORIGIN }, payload: { email: "aus-fan@example.org", stufe: "fruehschicht" } })).statusCode).toBe(409);
   });
 
   it("Extras: Ko-fi-Webhook mit Token, Stufen einmalig, späte Zuordnung, Upgrade ohne Dopplung, Vergabe durch die Verwaltung", async () => {

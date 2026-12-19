@@ -67,6 +67,8 @@ services:
       SPENDEN_URL: ${SPENDEN_URL:-}
       # Ko-fi-Mitgliedschaft: Verification Token aus Ko-fi → Settings → API; leer = Webhook aus
       KOFI_VERIFICATION_TOKEN: ${KOFI_VERIFICATION_TOKEN:-}
+      KOLLEKTIONEN_AKTIV: ${KOLLEKTIONEN_AKTIV:-true}
+      KOFI_TIERS_AKTIV: ${KOFI_TIERS_AKTIV:-false}
       # SMTP für Anmeldelinks (nur in .env): Einzelwerte SMTP_HOST/PORT/USER/PASS oder SMTP_URL
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

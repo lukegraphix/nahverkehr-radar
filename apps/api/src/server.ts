@@ -57,14 +57,14 @@ betrieb.registrieren(app);
 betrieb.starten();
 // Erstes Verwaltungskonto ohne Einladung (docs/installation.md); Adresse nie ins Protokoll
 if (process.env.ADMIN_EMAIL) { await konten.adminSicherstellen(process.env.ADMIN_EMAIL); app.log.info("Verwaltungskonto aus ADMIN_EMAIL bereit"); }
+const instanz = instanzAusUmgebung(process.env);
 await kontoRoutenRegistrieren(app, {
-  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kontoOutfits: new KontoOutfits(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), geschenke: new Geschenke(db), extras: new Extras(db), kofiToken: process.env.KOFI_VERIFICATION_TOKEN || null, heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail,
+  konten, meldungen: new Meldungen(db), kontoFahrten: new KontoFahrten(db), kontoSpiel: new KontoSpiel(db), kontoOutfits: new KontoOutfits(db), kiezBesuche: new KiezBesuche(db), freunde: new Freunde(db), geschenke: new Geschenke(db), extras: new Extras(db), kofiToken: process.env.KOFI_VERIFICATION_TOKEN || null, kofiTiers: instanz.kofiTiers, heimatOrte: new HeimatOrte(db), zugangsAnfragen: new ZugangsAnfragen(db), fehlerberichte: new Fehlerberichte(db), umgebung: new Umgebung(db), mail,
   zugang, betrieb, appOrigin: process.env.APP_ORIGIN || null, jetzt: () => new Date(),
 });
 app.log.info({ zugang: betrieb.zugang(), mail: Boolean(smtpOptionen(process.env)), bericht: Boolean(process.env.BERICHT_EMAIL) }, "Zugang");
 
-// Angaben der eigenen Instanz (Impressum, Datenschutz, Quellcode) – auch ohne Anmeldung lesbar
-const instanz = instanzAusUmgebung(process.env);
+// Angaben der eigenen Instanz (Impressum, Datenschutz, Quellcode, Schalter) – auch ohne Anmeldung lesbar
 app.get("/api/instanz", async (_req, reply) => { reply.header("cache-control", "public, max-age=300"); return instanz; });
 
 // Web-App, Kacheln und Schriften vom selben Ursprung (keine Drittanbieter, docs/architektur.md).

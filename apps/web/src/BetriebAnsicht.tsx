@@ -9,6 +9,7 @@ import { kontoAktualisieren, useKonto } from "./konto.ts";
 import { Schalter } from "./EinstellungenAnsicht.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { uhrzeit } from "./format.ts";
+import { useInstanz } from "./instanz.tsx";
 
 const gb = (b: number | null) => (b == null ? "–" : `${(b / 1024 ** 3).toFixed(1)} GB`);
 const pz = (teil: number, ganz: number) => (ganz > 0 ? Math.round((teil / ganz) * 100) : 0);
@@ -147,6 +148,7 @@ const EXTRA_NAMEN: Record<string, string> = {
 };
 /** Ko-fi-Extras vergeben – ganze Stufe oder einzelne Teile, an einen Freund oder per E-Mail-Adresse. */
 function ExtrasVergeben() {
+  const tiers = useInstanz().kofiTiers;
   const fr = useFreunde();
   const [an, setAn] = useState<"freund" | "email">("freund");
   const [freund, setFreund] = useState("");
@@ -165,9 +167,9 @@ function ExtrasVergeben() {
       {an === "freund"
         ? <label className="feld">Freund<select value={freund} onChange={(e) => setFreund(e.target.value)}><option value="">– auswählen –</option>{fr.freunde.map((f) => <option key={f.id} value={f.id}>{f.spitzname}</option>)}</select></label>
         : <label className="feld">E-Mail-Adresse eines bestehenden Kontos<input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
-      <label className="feld">Ganze Stufe<select value={stufe} onChange={(e) => setStufe(e.target.value as typeof stufe)}>
+      {tiers && <label className="feld">Ganze Stufe<select value={stufe} onChange={(e) => setStufe(e.target.value as typeof stufe)}>
         <option value="">– keine –</option><option value="fruehschicht">Frühschicht (2 Teile)</option><option value="liniencrew">Liniencrew (4 Teile)</option><option value="kiezatelier">Kiezatelier (alle 6)</option>
-      </select></label>
+      </select></label>}
       <fieldset className="feld"><legend>oder einzelne Teile</legend>
         {Object.entries(EXTRA_NAMEN).map(([id, n]) => <label key={id} className="einst-zeile"><input type="checkbox" checked={teile.includes(id)} onChange={(e) => setTeile(e.target.checked ? [...teile, id] : teile.filter((x) => x !== id))} /> {n}</label>)}
       </fieldset>
@@ -180,7 +182,7 @@ function ExtrasVergeben() {
         } catch (e) { setMeldung({ text: (e as Error).message, gut: false }); } finally { setSendet(false); }
       }}>{sendet ? "Vergebe …" : "Freischalten"}</button>
       {meldung && <p className={`klein${meldung.gut ? "" : " fehler"}`} role="status">{meldung.text}</p>}
-      <p className="klein">Ko-fi-Mitgliedschaften werden automatisch über die E-Mail-Adresse zugeordnet. Hier vergibst du Extras von Hand, z. B. wenn bei Ko-fi eine andere Adresse verwendet wurde.</p>
+      <p className="klein">{tiers ? "Ko-fi-Mitgliedschaften werden automatisch über die E-Mail-Adresse zugeordnet. " : "Ko-fi-Stufen sind ausgeschaltet (KOFI_TIERS_AKTIV): keine automatische Zuordnung. "}Hier vergibst du Extras von Hand, z. B. wenn bei Ko-fi eine andere Adresse verwendet wurde.</p>
     </div>
   );
 }
@@ -212,6 +214,7 @@ function KofiSimulieren() {
 }
 
 export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
+  const tiers = useInstanz().kofiTiers;
   const [d, setD] = useState<BetriebAntwort | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [stunden, setStunden] = useState(24);
@@ -300,10 +303,10 @@ export function BetriebAnsicht({ onZurueck }: { onZurueck: () => void }) {
           <h3>Funken schenken</h3>
           <FunkenSchenken />
 
-          <h3>Ko-fi-Extras vergeben</h3>
+          <h3>Extras vergeben</h3>
           <ExtrasVergeben />
-          <h3>Ko-fi testen</h3>
-          <KofiSimulieren />
+          {tiers && <><h3>Ko-fi testen</h3>
+          <KofiSimulieren /></>}
 
           <h3>Bericht per E-Mail</h3>
           <div className="einst-karte">

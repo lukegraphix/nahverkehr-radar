@@ -38,6 +38,8 @@ export interface KontoDeps {
   extras?: Extras;
   /** Ko-fi Verification Token (KOFI_VERIFICATION_TOKEN); leer = Webhook aus */
   kofiToken?: string | null;
+  /** Ko-fi-Mitgliedsstufen zuordnen (KOFI_TIERS_AKTIV). Aus: keine neue Zuordnung, vorhandene Extras bleiben. */
+  kofiTiers?: boolean;
   heimatOrte?: HeimatOrte;
   zugangsAnfragen?: ZugangsAnfragen;
   fehlerberichte?: Fehlerberichte;
@@ -779,7 +781,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.get("/api/extras", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       reply.header("cache-control", "private, no-store");
-      return { gegenstaende: await ex.liste(k.id, k.email) };
+      return { gegenstaende: await ex.liste(k.id, k.email, d.kofiTiers === true) };
     });
     // Ko-fi ruft das ohne Sitzung auf (Formular mit Feld „data“ = JSON). Nur mit passendem Verification Token.
     app.post("/api/kofi/webhook", { logLevel: "warn" }, async (req, reply) => {
@@ -793,6 +795,8 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     /** Ein Weg für echte und simulierte Ko-fi-Nachrichten: Token prüfen, nur Mitgliedschaften mit bekannter Stufe zählen. */
     const kofiNachricht = async (x: Record<string, unknown> | null) => {
       if (!x || typeof x.verification_token !== "string" || !tokenGleich(x.verification_token, d.kofiToken ?? "")) return "token" as const;
+      // Stufen aus: Nachricht annehmen (Ko-fi wiederholt sonst), aber nichts speichern und nichts zuordnen – auch keine Adresse
+      if (d.kofiTiers !== true) return "aus" as const;
       const stufe = stufeAus(x.tier_name);
       if (x.type === "Subscription" && stufe && typeof x.email === "string" && typeof x.message_id === "string" && x.message_id.length <= 100) {
         const r = await ex.kofiEingang(x.message_id, x.email, stufe);
@@ -806,6 +810,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const k = brauchtKonto(req, reply); if (!k) return reply;
       if (k.rolle !== "admin") return reply.code(403).send(fehler("ungueltige_anfrage", "Nur für Admins"));
       if (!d.kofiToken) return reply.code(503).send(fehler("quelle_ausgefallen", "Ko-fi ist nicht eingerichtet (KOFI_VERIFICATION_TOKEN fehlt)"));
+      if (d.kofiTiers !== true) return reply.code(409).send(fehler("ungueltige_anfrage", "Ko-fi-Stufen sind ausgeschaltet (KOFI_TIERS_AKTIV)"));
       const p = z.object({ email: z.string().trim().email().max(200), stufe: z.enum(Object.keys(STUFEN) as [Stufe, ...Stufe[]]) }).strict().safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "E-Mail-Adresse und Stufe angeben"));
       const name = { fruehschicht: "Frühschicht", liniencrew: "Liniencrew", kiezatelier: "Kiezatelier" }[p.data.stufe];
@@ -827,6 +832,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
         gegenstaende: z.array(z.enum(EXTRAS)).max(EXTRAS.length).optional(),
       }).strict().refine((v) => Boolean(v.freund) !== Boolean(v.email) && Boolean(v.stufe || v.gegenstaende?.length), "Empfänger und Stufe/Teile").safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Freund oder E-Mail-Adresse und eine Stufe oder Teile angeben"));
+      if (p.data.stufe && d.kofiTiers !== true) return reply.code(409).send(fehler("ungueltige_anfrage", "Ko-fi-Stufen sind ausgeschaltet – einzelne Teile auswählen"));
       const an = d.geschenke ? await d.geschenke.empfaenger(k.id, p.data) : null;
       if (!an) return reply.code(404).send(fehler("ungueltige_anfrage", "Kein passendes Konto gefunden"));
       const teile = [...new Set([...(p.data.stufe ? STUFEN[p.data.stufe] : []), ...(p.data.gegenstaende ?? [])])];

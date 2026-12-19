@@ -55,8 +55,8 @@ export class Extras {
     for (const z of r.rows) if (STUFEN[z.stufe]) await this.vergeben(kontoId, STUFEN[z.stufe], "kofi");
   }
 
-  async liste(kontoId: string, email: string): Promise<string[]> {
-    await this.zuordnen(kontoId, email);
+  async liste(kontoId: string, email: string, stufenAktiv = true): Promise<string[]> {
+    if (stufenAktiv) await this.zuordnen(kontoId, email);
     return (await this.db.query<{ gegenstand: string }>("SELECT gegenstand FROM extra_freischaltung WHERE konto_id = $1 ORDER BY um", [kontoId])).rows.map((z) => z.gegenstand);
   }
 

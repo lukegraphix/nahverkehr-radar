@@ -290,13 +290,16 @@ export function LadenAnsicht({ onZurueck, onKiez, onEditor, start }: { onZurueck
         </div>
       )}
       {geschenke.length === 0 && abholen.length === 0 && <p className="leer">Nichts eingetroffen. Verschenken: 🎁 beim Angebot.</p>}
+      {instanz.kofiTiers ? <>
       <h3 className="pr-titel">💛 Ko-fi-Dankeschön<KofiLink /><InfoKnopf titel="Ko-fi-Dankeschön"><ul><li>Ko-fi-Mitglieder bekommen je Stufe einmalig diese Stücke.</li><li>Rein optisch, unverkäuflich, nicht verschenkbar.</li><li>Zuordnung über die E-Mail-Adresse deines Kontos.</li><li>Im Laden selbst gibt es kein Echtgeld.</li></ul></InfoKnopf></h3>
       {(Object.keys(KOFI_PAKETE) as KofiStufe[]).map((st) => (
         <div key={st} className="einst-karte laden-stufe">
           <strong>{KOFI_STUFE_NAME[st]}</strong>
           <ul className="laden-teile">{KOFI_PAKETE[st].map((id) => <li key={id}>{extras.has(id) ? "✓" : "○"} {EXTRA_NAME[id] ?? id}</li>)}</ul>
         </div>
-      ))}
+      ))}</> : instanz.spenden ? <>
+      <h3 className="pr-titel">💛 Unterstützen<KofiLink /></h3>
+      <p className="klein">Freiwillig für die Serverkosten. Eine Zahlung bringt keine Spielvorteile – alle Kollektionen sind kostenlos erspielbar.</p></> : null}
     </>;
   };
 

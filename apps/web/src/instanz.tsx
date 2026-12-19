@@ -5,8 +5,8 @@
 import { useEffect, useState } from "react";
 import { projektLinks } from "./appVersion.ts";
 
-export interface Instanz { impressum: string | null; datenschutz: string | null; quellcode: string; spenden: string | null }
-const STANDARD: Instanz = { impressum: null, datenschutz: null, quellcode: "https://github.com/lukegraphix/nahverkehr-radar", spenden: null };
+export interface Instanz { impressum: string | null; datenschutz: string | null; quellcode: string; spenden: string | null; kollektionen: boolean; kofiTiers: boolean }
+const STANDARD: Instanz = { impressum: null, datenschutz: null, quellcode: "https://github.com/lukegraphix/nahverkehr-radar", spenden: null, kollektionen: true, kofiTiers: false };
 
 let cache: Promise<Instanz> | null = null;
 function laden(): Promise<Instanz> {

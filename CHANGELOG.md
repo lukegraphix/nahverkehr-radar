@@ -4,6 +4,13 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+### Neu
+- Haltestellenfavoriten: Stern neben dem Haltnamen (Abfahrtsliste und Bahnhofsansicht), Liste „★ Favoriten“ unter „In der Nähe“. Ein Tipp öffnet die Abfahrtstafel, auch ohne Standort. Favoriten bleiben privat, sind unabhängig von den Heimathalten und werden mit „Mein Radar mit Konto sichern“ auf andere Geräte übernommen.
+- Schalter `KOLLEKTIONEN_AKTIV` (Standard an) und `KOFI_TIERS_AKTIV` (Standard aus), siehe [Ko-fi-Mitgliedschaften](docs/kofi-mitgliedschaften.md).
+
+### Aktualisierung
+- Ko-fi-Mitgliedsstufen sind jetzt standardmäßig aus. Wer die automatische Zuordnung weiter nutzen möchte, setzt `KOFI_TIERS_AKTIV=true`. Bereits vergebene Gegenstände bleiben in jedem Fall erhalten.
+
 ## [0.3.3] – 2026-12-19
 
 ### Behoben
