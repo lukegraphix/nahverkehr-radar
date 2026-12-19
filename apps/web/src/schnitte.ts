@@ -12,7 +12,7 @@ import MATROSENSHIRT from "./kleidung/matrosenshirt.svg?raw";
 import FLEDERMAUSFRACK from "./kleidung/fledermausfrack.svg?raw";
 import STEPPJACKE from "./kleidung/steppjacke.svg?raw";
 
-export interface SchnittEbenen { torso: string; armL: string; armR: string; armProfil: string }
+export interface SchnittEbenen { torso: string; armL: string; armR: string; armProfil: string; /** Unterkante des Ärmels (vorne/hinten), für Hand und Unterarm */ aermelEnde: number }
 export interface Schnitt { id: string; name: string; stoff: string; besatz: string; faerbtBeine: boolean; ansicht: Record<"vorne" | "seite" | "hinten", SchnittEbenen> }
 
 /** Inhalt des ersten <g …> mit passendem Attribut ab `ab` (verschachtelte Gruppen werden mitgezählt). */
@@ -35,7 +35,9 @@ function ebenen(svg: string, view: string): SchnittEbenen {
   const v = gruppe(svg, `data-view="${view}"`);
   const innen = v?.innen ?? "";
   const slot = (s: string) => gruppe(innen, `data-slot="${s}"`)?.innen ?? "";
-  return { torso: slot("torso"), armL: slot("arm-11"), armR: slot("arm-31"), armProfil: slot("arm-21") };
+  const armL = slot("arm-11");
+  const ende = Number(/M\s*[\d.]+\s+([\d.]+)/.exec(armL)?.[1] ?? 46);
+  return { torso: slot("torso"), armL, armR: slot("arm-31"), armProfil: slot("arm-21"), aermelEnde: ende };
 }
 function schnitt(id: string, name: string, svg: string, stoff: string, besatz: string, faerbtBeine = false): Schnitt {
   return { id, name, stoff, besatz, faerbtBeine, ansicht: { vorne: ebenen(svg, "vorne"), seite: ebenen(svg, "rechts"), hinten: ebenen(svg, "hinten") } };

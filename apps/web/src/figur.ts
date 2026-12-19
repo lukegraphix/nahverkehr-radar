@@ -160,7 +160,22 @@ function ablegen(a: Aussehen, zeit: number, lokal: boolean) {
   hoerer.forEach((h) => h());
   if (lokal) aenderung.forEach((h) => h());
 }
-export function aussehenSetzen(a: Partial<Aussehen>) { ablegen(bereinigen({ ...aktuell, ...a }), Date.now(), true); }
+export function aussehenSetzen(a: Partial<Aussehen>) { ablegen(bereinigen(vertraeglich(aktuell, a)), Date.now(), true); }
+/**
+ * Nur eins von beiden, wo es sich stört: Hut aus dem Inventar ↔ Mütze/Cap aus dem Editor, Schnitt (Jacke, Mantel,
+ * Latzhose …) ↔ Kleid (bei der Latzhose auch Rock). Das zuletzt Gewählte gewinnt. Das Kopftuch bleibt mit jedem Hut
+ * kombinierbar. Ganze Outfits (Hut und Kopf gleichzeitig gesetzt) werden ebenso bereinigt.
+ */
+export function vertraeglich(alt: Aussehen, neu: Partial<Aussehen>): Aussehen {
+  const r = { ...alt, ...neu };
+  const kopfStoert = (k: Aussehen["kopf"]) => k === "muetze" || k === "cap";
+  if ("hut" in neu && neu.hut && kopfStoert(r.kopf) && !("kopf" in neu && kopfStoert(neu.kopf!))) r.kopf = "keins";
+  else if ("kopf" in neu && kopfStoert(neu.kopf!) && r.hut) r.hut = null;
+  const untenStoert = (u: Aussehen["unten"], k: string | null | undefined) => u === "kleid" || (u === "rock" && k === "oberteil.latzhose");
+  if ("kleidung" in neu && neu.kleidung && SCHNITT_NACH_ID.has(neu.kleidung) && untenStoert(r.unten, neu.kleidung)) r.unten = "hose";
+  else if ("unten" in neu && r.kleidung && SCHNITT_NACH_ID.has(r.kleidung) && untenStoert(neu.unten!, r.kleidung)) r.kleidung = null;
+  return r;
+}
 /** Eigene Farbe setzen (null = zurück zur Palette). */
 export function eigeneFarbe(f: Farbfeld, hex: string | null) {
   const e = { ...(aktuell.eigene ?? {}) };
@@ -332,14 +347,22 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const aermel = (klasse: string, [vonX, vonY]: readonly [number, number], [endX, endY]: readonly [number, number]) => {
     if (!jacke) return `<path d="M${vonX} ${vonY} L${endX} ${endY}" stroke="${armFarbe}"/>`;
     // eigene Gruppe: .f-arm > path gilt nur für Strich-Arme
-    if (ansicht !== "seite") return `<g class="f-aermel"${sv}>${klasse.includes("f-arm-l") ? eb!.armL : eb!.armR}</g>`;
+    if (ansicht !== "seite") {
+      // Ärmel hängen gerade (Mitte x 14/34); Kurzarm: nackter Unterarm bis zur Hand
+      const links = klasse.includes("f-arm-l"), x = links ? 14 : 34;
+      const unterarm = eb!.aermelEnde < 45 ? `<path d="M${x} ${eb!.aermelEnde - 1} V46.6" stroke="${haut}" stroke-width="4.4" stroke-linecap="round" fill="none"/>` : "";
+      return `<g class="f-aermel"${sv}>${unterarm}${links ? eb!.armL : eb!.armR}</g>`;
+    }
     return `<g class="f-aermel"${sv}>${eb!.armProfil}</g>`;
   };
   // V5: geschlossener Umhang verdeckt Arme, Ärmel (auch der Weichenjacke) und Hände in jeder Pose;
   // der Herzballon bleibt am ursprünglichen Griffpunkt unter dem Stoff
   const cape = geschlossenerUmhang(a.umhang, ansicht);
-  const arm = ([vonX, vonY]: [number, number], [handX, handY]: [number, number],
-    klasse: string, traegt: boolean, uhr = false, aermelende = [handX, handY - .5]) => {
+  const arm = ([vonX, vonY]: [number, number], [handX0, handY0]: [number, number],
+    klasse: string, traegt: boolean, uhr = false, aermelende = [handX0, handY0 - .5]) => {
+    // Schnitte (vorne/hinten): Hand am Ende des gerade hängenden Ärmels
+    const amAermel = Boolean(eb);
+    const handX = amAermel ? (ansicht === "seite" ? 24 : klasse.includes("f-arm-l") ? 14 : 34) : handX0, handY = amAermel ? 47.4 : handY0;
     const mitBallon = traegt && a.begleiter === HERZBALLON;
     if (cape) return mitBallon ? handBallon(handX, handY, ansicht, true) : "";
     const anker = mitBallon ? ` style="--f-schulter-x:${vonX}px;--f-schulter-y:${vonY}px"` : "";
@@ -347,7 +370,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
       ${aermel(klasse, [vonX, vonY], [aermelende[0]!, aermelende[1]!])}
       ${mitBallon ? handBallon(handX, handY, ansicht) : ""}
       <circle class="f-handflaeche" cx="${handX}" cy="${handY}" r="2.6" fill="${haut}" stroke="#1f2937" stroke-width="1"/>
-      ${uhr ? `<circle cx="11" cy="41.6" r="1.6" class="f-uhr"/>` : ""}</g>`;
+      ${uhr ? `<circle cx="${amAermel ? 14 : 11}" cy="${amAermel ? 44.6 : 41.6}" r="1.6" class="f-uhr"/>` : ""}</g>`;
   };
   const hals = a.schal ? halsSchal(ansicht, schal, dunkler(schal, .79), a.schalMuster === "fan") : "";
   const begleiter = a.begleiter && a.begleiter !== HERZBALLON ? BEGLEITER_NACH_ID.get(a.begleiter)?.svg ?? "" : "";
