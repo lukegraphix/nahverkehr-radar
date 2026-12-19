@@ -1,5 +1,8 @@
 /** Laden → Kollektionen: Karten mit Motiv, Zeitraum, Etappen, erfüllten Aufgaben und nächstem möglichen Tag. */
+import { useState } from "react";
 import { AUFGABE_TEXT, tagBerlin, type Kollektion } from "@radar/contracts";
+import { figurSvg, useAussehen, type Ansicht, type Aussehen } from "./figur.ts";
+import { useExtras } from "./extras.ts";
 import { useInstanz } from "./instanz.tsx";
 import { useKonto } from "./konto.ts";
 import { useKollektionen, type KollektionAnsicht } from "./kollektionenSpiel.ts";
@@ -30,11 +33,32 @@ function statusText(v: KollektionAnsicht, heute: string): string {
   }
 }
 
+/** Anprobieren: eigene Figur mit allen Teilen der Kollektion, drehbar. Nur Vorschau – das Outfit bleibt unverändert. */
+function Anprobe({ k }: { k: Kollektion }) {
+  const a = useAussehen();
+  const [ansicht, setAnsicht] = useState<Ansicht | "links">("vorne");
+  const probe: Aussehen = { ...a };
+  for (const t of k.etappen.flatMap((e) => e.teile)) {
+    if (t.startsWith("hut.")) probe.hut = t;
+    else if (t.startsWith("oberteil.")) probe.kleidung = t;
+    else if (t.startsWith("umhang.")) probe.umhang = t;
+    else if (t.startsWith("begleiter.")) probe.begleiter = t;
+    else if (t === "frisur-kupferstraehne") probe.frisur = t as Aussehen["frisur"];
+  }
+  const svg = figurSvg(probe, 92, ansicht === "links" ? "seite" : ansicht, 0);
+  return <div className="ko-anprobe">
+    <span className={`figur ko-figur${ansicht === "links" ? " ko-gespiegelt" : ""}`} aria-label={`Vorschau ${k.name}`} dangerouslySetInnerHTML={{ __html: svg }} />
+    <div className="ed-chips" role="group" aria-label="Drehen">{(["vorne", "seite", "hinten", "links"] as const).map((v) =>
+      <button key={v} className="ed-chip" aria-pressed={ansicht === v} onClick={() => setAnsicht(v)}>{{ vorne: "Vorne", seite: "Rechts", hinten: "Hinten", links: "Links" }[v]}</button>)}</div>
+  </div>;
+}
+
 export function KollektionenAnsicht() {
   const instanz = useInstanz();
   const angemeldet = Boolean(useKonto().stand?.angemeldet);
   const liste = useKollektionen();
   const heute = tagBerlin();
+  const extras = useExtras();
   if (!instanz.kollektionen) return <p className="leer">Kollektionen sind auf dieser Instanz ausgeschaltet. Bereits erhaltene Teile bleiben in deinem Konto.</p>;
   return <>
     <p className="klein">Kostenlos erspielbar: drei Etappen, mindestens 14 Tage und drei aktive Tage. Du bestimmst das Tempo – jede Etappe hat mehrere Wege, auch ohne Standort.</p>
@@ -48,8 +72,10 @@ export function KollektionenAnsicht() {
           <div className="ko-kopf"><strong>{v.k.name}</strong><span className="ko-etappen" aria-label={`${geschafft} von 3 Etappen`}>{[0, 1, 2].map((i) => <span key={i} className={v.vergeben[i] ? "an" : ""} />)} {geschafft} von 3</span></div>
           <span className="klein">{zeitraum(v.k)}</span>
           <span className="klein ko-status" role="status">{statusText(v, heute)}{nurLokal ? ` · ${nurLokal} erspielt (anmelden zum Behalten)` : ""}</span>
+          {v.k.etappen.every((e) => e.teile.every((t) => extras.has(t))) && <span className="klein">✓ Alle Teile hast du schon – die Etappen kannst du trotzdem spielen.</span>}
           <details className="ko-details">
             <summary>{GESCHICHTE[v.k.id]?.titel ?? v.k.geschichte} · Etappen und Wege</summary>
+            <Anprobe k={v.k} />
             {GESCHICHTE[v.k.id] && <p className="klein ko-geschichte">{GESCHICHTE[v.k.id]!.texte[Math.min(geschafft, 3)]}</p>}
             {GESCHICHTE[v.k.id]?.meilensteine && (() => { const n = zwischenstaende(v); return (
               <ul className="ko-meilensteine" aria-label={`${n} von ${GESCHICHTE[v.k.id]!.meilensteine!.length} Zwischenständen`}>

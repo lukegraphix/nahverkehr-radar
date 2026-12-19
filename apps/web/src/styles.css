@@ -1677,3 +1677,7 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .ko-meilensteine > li.an { opacity: 1; outline: 1.5px solid var(--akzent); }
 .schnitt-farben { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.8rem; }
 .schnitt-farben input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--linie, #8884); border-radius: 6px; background: none; vertical-align: middle; }
+.ko-anprobe { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; margin: 0.4rem 0; }
+.ko-figur { display: block; padding: 6px 4px 10px; }
+.ko-figur .f-svg { display: block; }
+.ko-gespiegelt .f-svg { transform: scaleX(-1); }
