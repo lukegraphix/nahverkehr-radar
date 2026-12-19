@@ -1704,3 +1704,14 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .spitzname-frage { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .spitzname-frage p { flex-basis: 100%; margin: 0.2rem 0; }
 .einst-spitzname { display: grid; gap: 0.35rem; padding-bottom: 0.5rem; }
+
+/* Symbol-Aussparungen (Fenster, Räder, „S“/„U“) in der Farbe des Untergrunds – sonst sind helle Symbole im Dunkelmodus nur Umrisse */
+:root[data-thema="dunkel"] { --symbol-loch: var(--hg2); }
+@media (prefers-color-scheme: dark) { :root:not([data-thema="hell"]) { --symbol-loch: var(--hg2); } }
+.karten-knoepfe .knopf-fahrzeug .vm-symbol { --symbol-loch: var(--hg2, #fff); }
+.karten-knoepfe .knopf-fahrzeug.aktiv .vm-symbol { --symbol-loch: var(--akzent); }
+.chip[aria-pressed="true"] .vm-symbol { --symbol-loch: var(--chip-hg, #64748b); }
+.chip.vm-fernzug { --chip-hg: #e11d48; } .chip.vm-regionalzug { --chip-hg: #64748b; } .chip.vm-s_bahn { --chip-hg: #16a34a; } .chip.vm-u_bahn { --chip-hg: #2563eb; }
+.chip.vm-tram { --chip-hg: #ea580c; } .chip.vm-bus { --chip-hg: #9333ea; } .chip.vm-faehre { --chip-hg: #0891b2; }
+.primaer .vm-symbol { --symbol-loch: #3552e6; }
+.status-chip .vm-symbol { --symbol-loch: var(--hg); }

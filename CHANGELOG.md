@@ -18,6 +18,7 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 - Schalter `KOLLEKTIONEN_AKTIV` (Standard an) und `KOFI_TIERS_AKTIV` (Standard aus), siehe [Ko-fi-Mitgliedschaften](docs/kofi-mitgliedschaften.md).
 
 ### Behoben
+- Dunkelmodus: Verkehrsmittel-Symbole (z. B. das „S“ der S-Bahn, Fenster und Räder) waren nur als weiße Fläche zu sehen – auch beim Knopf „Fahrzeug folgen“ und bei gewählten Filtern. Die Innenzeichnung ist jetzt überall sichtbar.
 - Figur: Unter Hüten und Mützen fehlten vorne die Haare. Frisuren bleiben jetzt sichtbar, passend zu Profil und Rücken. Schirmmützen ohne Spalt und hinten ohne Schirm, Kürbis sitzt auf der Frisur, Hexenhut-Schnalle und Zipfelmütze stimmen in jeder Richtung.
 - Hut und Editor-Mütze bzw. Schnitt und Kleid schließen sich aus, das zuletzt Gewählte gilt. Das Kopftuch bleibt mit jedem Hut kombinierbar.
 
