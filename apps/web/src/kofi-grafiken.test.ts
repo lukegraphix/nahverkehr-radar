@@ -5,15 +5,18 @@ import { kiezSzene, ORTSCHAFTEN, ortFrei } from "./kiez.ts";
 const kontext = { saisons: [], ortsMerkmale: [], heimat: null };
 
 describe("Ko-fi-Grafiken", () => {
-  it("Weichenjacke: Rumpf in allen Ansichten, Ärmel vorne und hinten aus der Vorlage", () => {
+  it("Weichenjacke (V4-Schnitt): Rumpf in allen Ansichten, Ärmel vorne und hinten aus der Vorlage, Farben je Schnitt", () => {
     const a = bereinigen({ kleidung: "oberteil.weichenjacke" });
     expect(a.kleidung).toBe("oberteil.weichenjacke");
     for (const ansicht of ["vorne", "seite", "hinten"] as const) expect(figurSvg(a, 46, ansicht, 0)).toContain("f-jacke");
     const vorne = figurSvg(a, 46, "vorne", 0);
-    expect(vorne.match(/M15 30\.3 Q17\.4 29\.6/g)?.length).toBe(2); // linker und gespiegelter rechter Ärmel
+    expect(vorne.match(/class="f-aermel"/g)?.length).toBe(2); // linker und rechter Ärmel
     // Hand nach dem Ärmel in derselben Armgruppe (Hände zuletzt)
-    const armL = /<g class="f-arm f-arm-l[^>]*>([\s\S]*?)<\/g>\s*<g class="f-arm f-arm-r/.exec(vorne)![1]!;
-    expect(armL.indexOf("M15 30.3")).toBeLessThan(armL.indexOf("f-handflaeche"));
+    const armL = vorne.slice(vorne.indexOf('<g class="f-arm f-arm-l'));
+    expect(armL.indexOf("f-aermel")).toBeLessThan(armL.indexOf("f-handflaeche"));
+    expect(vorne).toContain("--stoff:#253f60");
+    expect(figurSvg(bereinigen({ kleidung: "oberteil.weichenjacke", schnittFarben: { "oberteil.weichenjacke": { stoff: "#112233", besatz: "#abcdef" } } }), 46, "vorne", 0)).toContain("--stoff:#112233;--besatz:#abcdef");
+    expect(bereinigen({ schnittFarben: { "oberteil.weichenjacke": { stoff: "rot\"/><script>", besatz: "#abcdef" } } }).schnittFarben?.["oberteil.weichenjacke"]?.stoff).toBe("#253f60");
     expect(bereinigen({ kleidung: "oberteil.unbekannt" }).kleidung).toBeNull();
     expect(figurSvg(bereinigen({}), 46, "vorne", 0)).not.toContain("f-jacke");
   });

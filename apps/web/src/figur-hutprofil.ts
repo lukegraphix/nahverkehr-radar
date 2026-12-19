@@ -1,3 +1,4 @@
+import { KOLLEKTION_HUETE } from "./kollektionTeile.ts";
 /** Eigenständige Profilzeichnungen im Figurenraster 48 × 62. Die Blickrichtung ist rechts. */
 const KONTUR = 'stroke="#1f2937" stroke-width=".95" stroke-linejoin="round"';
 const pfad = (d: string, fill: string) => `<path d="${d}" fill="${fill}" ${KONTUR}/>`;
@@ -130,9 +131,10 @@ export const HUT_PROFILE: Readonly<Record<string, string>> = {
     ${linie("M12.3 12.9 Q23.9 10.2 35.3 12.4 M12.3 15 Q24 13.4 35.4 14.6", "#192d40", .85)}`,
 };
 
-export const hutOffen = (id: string) => OFFEN.has(id);
+const KOLLEKTION_PROFIL = new Map(KOLLEKTION_HUETE.map((h) => [h.id, h]));
+export const hutOffen = (id: string) => OFFEN.has(id) || Boolean(KOLLEKTION_PROFIL.get(id)?.offen);
 
 export function hutProfil(id: string): string {
-  const zeichnung = HUT_PROFILE[id];
+  const zeichnung = HUT_PROFILE[id] ?? KOLLEKTION_PROFIL.get(id)?.profil;
   return zeichnung ? `<g class="f-hut f-hut-seite">${zeichnung}</g>` : "";
 }

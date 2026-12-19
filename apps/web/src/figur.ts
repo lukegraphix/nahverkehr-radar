@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { handBallon, halsSchal, HERZBALLON, umhangProfil } from "./figur-accessoires.ts";
 import { BEGLEITER_NACH_ID, HUT_NACH_ID, KLEIDUNG_NACH_ID, UMHANG_NACH_ID } from "./hute.ts";
-import { WEICHENJACKE } from "./kofi-extras.ts";
+import { SCHNITT_NACH_ID, schnittFarben, schnittFarbenBereinigen } from "./schnitte.ts";
 import { geschlossenerUmhang } from "./figur-umhang.ts";
 import { freieFrisur, profilHaar, rueckenHaar } from "./figur-haare.ts";
 import { hutOffen, hutProfil } from "./figur-hutprofil.ts";
@@ -79,6 +79,8 @@ export interface Aussehen {
   begleiter?: string | null;
   /** Kleidung über dem Oberteil, z. B. Weichenjacke – reine Optik */
   kleidung?: string | null;
+  /** Eigene Farben je Schnitt (Stoff und Besatz, #rrggbb); fehlt = Standard des Schnitts */
+  schnittFarben?: Record<string, { stoff: string; besatz: string }>;
 }
 /** 2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich, Unterstrich. */
 export const SPITZNAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u;
@@ -103,6 +105,7 @@ export function bereinigen(roh: unknown): Aussehen {
     schalMuster: r.schalMuster === "fan" ? "fan" : "uni",
     umhang: typeof r.umhang === "string" && UMHANG_NACH_ID.has(r.umhang) ? r.umhang : null,
     kleidung: typeof r.kleidung === "string" && KLEIDUNG_NACH_ID.has(r.kleidung) ? r.kleidung : null,
+    ...(schnittFarbenBereinigen(r.schnittFarben) ? { schnittFarben: schnittFarbenBereinigen(r.schnittFarben)! } : {}),
     begleiter: typeof r.begleiter === "string" && BEGLEITER_NACH_ID.has(r.begleiter) ? r.begleiter : null,
   };
 }
@@ -300,14 +303,20 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const haut = farbe(a, "haut"), haarFarbe = farbe(a, "haar"), ob = farbe(a, "oberteil"), un = farbe(a, "unten"), schal = farbe(a, "schal");
   const haar = haarFuellung(a, haarFarbe);
   const hose = a.unten === "hose";
-  const beinFarbe = hose ? un : "#1e293b";
+  const schnitt = a.kleidung ? SCHNITT_NACH_ID.get(a.kleidung) : undefined;
+  const sf = schnitt ? schnittFarben(schnitt, a.schnittFarben) : null;
+  // Latzhose: Hosenbeine im Stoff des Schnitts
+  const beinFarbe = schnitt?.faerbtBeine && sf ? sf.stoff : hose ? un : "#1e293b";
   const armFarbe = dunkler(ob, 0.82);
-  const jacke = a.kleidung === "oberteil.weichenjacke";
+  const jacke = Boolean(schnitt);
+  const sv = sf ? ` style="--stoff:${sf.stoff};--besatz:${sf.besatz};--haut:${haut}"` : "";
+  const eb = schnitt?.ansicht[ansicht];
   // Weichenjacke: Ärmel aus der Vorlage (vorne/hinten gleiche Armlage), in der Seitenansicht als Stoffbahn mit Bündchen
   const aermel = (klasse: string, [vonX, vonY]: readonly [number, number], [endX, endY]: readonly [number, number]) => {
     if (!jacke) return `<path d="M${vonX} ${vonY} L${endX} ${endY}" stroke="${armFarbe}"/>`;
-    if (ansicht !== "seite") return `<g class="f-aermel">${klasse.includes("f-arm-l") ? WEICHENJACKE.aermel : `<g transform="translate(48) scale(-1 1)">${WEICHENJACKE.aermel}</g>`}</g>`; // eigene Gruppe: .f-arm > path gilt nur für Strich-Arme
-    return `<path d="M${vonX} ${vonY} L${endX} ${endY}" stroke="${WEICHENJACKE.stoff}"/><path class="f-jacke-buendchen" d="M${endX - 2} ${endY - 1.6} l4 .4" stroke="${WEICHENJACKE.kante}" stroke-width=".65" fill="none"/>`;
+    // eigene Gruppe: .f-arm > path gilt nur für Strich-Arme
+    if (ansicht !== "seite") return `<g class="f-aermel"${sv}>${klasse.includes("f-arm-l") ? eb!.armL : eb!.armR}</g>`;
+    return `<g class="f-aermel"${sv}>${eb!.armProfil}</g>`;
   };
   // V5: geschlossener Umhang verdeckt Arme, Ärmel (auch der Weichenjacke) und Hände in jeder Pose;
   // der Herzballon bleibt am ursprünglichen Griffpunkt unter dem Stoff
@@ -330,9 +339,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
   const kupferOffen = kupferHutOffen(a.kopf, a.hut);
   const umhangSvg = !cape && a.umhang ? UMHANG_NACH_ID.get(a.umhang)?.svg ?? "" : "";
   // Rumpf der Jacke je Ansicht (vorne aus der Vorlage), über Hüfte und Rock, unter Gurten und Anstecker
-  const jackeRumpf = !jacke ? "" : `<g class="f-jacke">${ansicht === "vorne" ? WEICHENJACKE.rumpf
-    : ansicht === "hinten" ? `<path d="M15.4 29.8 Q24 28.2 32.6 29.8 L32.8 48.5 Q24 50 15.1 48.5Z" fill="${WEICHENJACKE.stoff}" stroke="#192d40" stroke-width=".85" stroke-linejoin="round"/><path d="M24 30 V48.8 M16.3 46.8 Q24 48.2 31.8 46.8" fill="none" stroke="${WEICHENJACKE.kante}" stroke-width=".5"/>`
-    : `<path d="M17.9 30 Q24 28.4 30.6 30 L31 48.6 Q24.5 49.8 17.6 48.6Z" fill="${WEICHENJACKE.stoff}" stroke="#192d40" stroke-width=".85" stroke-linejoin="round"/><path d="M28.4 29.6 L27.2 34.4 L30.4 33.4" fill="#56718a" stroke="#192d40" stroke-width=".55" stroke-linejoin="round"/><path d="M17.9 46.8 Q24.4 48.1 30.9 46.8" fill="none" stroke="${WEICHENJACKE.kante}" stroke-width=".5"/><path d="M25.5 40 H29.8 L29.7 43.4 Q27.8 44.4 25.6 43.4Z" fill="#243b54" stroke="#d4ae7b" stroke-width=".45" stroke-linejoin="round"/>`}</g>`;
+  const jackeRumpf = !eb ? "" : `<g class="f-jacke"${sv}>${eb.torso}</g>`;
   const bein = (x: number, k: string) => `<g class="f-bein ${k}"><rect x="${x}" y="46" width="5.4" height="11" rx="2.2" fill="${beinFarbe}" stroke="#1f2937" stroke-width=".7"/><path d="M${x - 0.4} 56 h6.4 v1.2 q0 1.6 -1.6 1.6 h-3.2 q-1.6 0 -1.6 -1.6 Z" fill="#1f2937"/></g>`;
   const huefte = (x0: number, x1: number) => (hose ? `<path d="M${x0} 43 H${x1} V47.5 Q${x1} 50.2 ${x1 - 2.8} 50.2 H${x0 + 2.8} Q${x0} 50.2 ${x0} 47.5 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");
   const rock = (x0: number, x1: number) => (a.unten === "rock" ? `<path d="M${x0 + 1} 45 L${x1 - 1} 45 L${x1 + 2} 53 L${x0 - 2} 53 Z" fill="${un}" stroke="#1f2937" stroke-width="1"/>` : "");

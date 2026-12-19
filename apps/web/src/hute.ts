@@ -7,7 +7,10 @@
  * - Erweiterbar: neuer Eintrag in HUETE (+ ggf. Meilenstein in MEILENSTEINE). Umhänge/Haustiere folgen derselben Struktur.
  */
 import type { SaisonId } from "./wirtschaft.ts";
-import { FIETE_SVG, LINIENMUETZE_SVG, LINIENUMHANG_SVG, WEICHENJACKE, type KofiStufe } from "./kofi-extras.ts";
+import { KOLLEKTIONEN } from "@radar/contracts";
+import { KOLLEKTION_HUETE } from "./kollektionTeile.ts";
+import { SCHNITTE } from "./schnitte.ts";
+import { FIETE_SVG, LINIENMUETZE_SVG, LINIENUMHANG_SVG, type KofiStufe } from "./kofi-extras.ts";
 
 export type Seltenheit = "normal" | "selten" | "episch" | "legendaer";
 export const SELTENHEIT: Record<Seltenheit, { name: string; farbe: string }> = {
@@ -26,6 +29,8 @@ export interface Hut {
   meilenstein?: string;
   /** Ko-fi-Dankeschön ab dieser Stufe (Freischaltung über das Konto) */
   kofi?: KofiStufe;
+  /** Kiezkollektion, deren Etappe das Teil freischaltet (Freischaltung über das Konto) */
+  kollektion?: string;
   svg: string;
   svgHinten?: string;
 }
@@ -158,12 +163,17 @@ export const BEGLEITER: Hut[] = [
   { id: "begleiter.herzballon", name: "Herzballon", seltenheit: "episch", preis: null, meilenstein: "partner30",
     svg: `<path d="M40 58 Q42.5 48 41.5 40.5" stroke="#6b7280" stroke-width=".7" fill="none"/><g class="f-ballon"><path d="M41.5 40.5 C35 35.5 34.5 29 38.4 27.8 C40.2 27.3 41.2 28.6 41.5 29.6 C41.8 28.6 42.8 27.3 44.6 27.8 C48.5 29 48 35.5 41.5 40.5 Z" fill="#f43f5e" ${K}/><path d="M38.2 30.4 Q38.8 29 40 29.2" stroke="#fff" stroke-width=".9" fill="none" stroke-linecap="round" opacity=".8"/><path d="M40.8 40.6 l.7 1.2 l.7 -1.2 Z" fill="#be123c"/></g>` },
 ];
+/** Kollektion je Teil (aus dem gemeinsamen Modell). */
+const KOLLEKTION_VON: Record<string, string> = Object.fromEntries(KOLLEKTIONEN.flatMap((k) => k.etappen.flatMap((e) => e.teile.map((t) => [t, k.id]))));
 /** Kleidung über dem Oberteil: Rumpf in der Vorderansicht, Ärmel in den bewegten Armgruppen. */
 export const KLEIDUNG: Hut[] = [];
 export const AUSSTATTUNG: Record<AusstattungsArt, Hut[]> = { hut: HUETE, kleidung: KLEIDUNG, umhang: UMHAENGE, begleiter: BEGLEITER };
 // Ko-fi-Extras der Kiezkollektion (nur Freischaltung über das Konto)
 HUETE.push({ id: "hut.linienmuetze", name: "Linienmütze", seltenheit: "episch", preis: null, kofi: "fruehschicht", svg: LINIENMUETZE_SVG });
-KLEIDUNG.push({ id: "oberteil.weichenjacke", name: "Weichenjacke", seltenheit: "episch", preis: null, kofi: "fruehschicht", svg: WEICHENJACKE.rumpf });
+// Schnitte der Kiezkollektionen (Weichenjacke auch Ko-fi-Dankeschön): Vorschau = Rumpf vorne in Standardfarben
+for (const s of SCHNITTE) KLEIDUNG.push({ id: s.id, name: s.name, seltenheit: "episch", preis: null, kollektion: KOLLEKTION_VON[s.id],
+  ...(s.id === "oberteil.weichenjacke" ? { kofi: "fruehschicht" as const } : {}), svg: `<g style="--stoff:${s.stoff};--besatz:${s.besatz}">${s.ansicht.vorne.torso}</g>` });
+for (const h of KOLLEKTION_HUETE) HUETE.push({ id: h.id, name: h.name, seltenheit: "episch", preis: null, kollektion: h.kollektion, svg: h.vorne, svgHinten: h.hinten });
 UMHAENGE.push({ id: "umhang.linienumhang", name: "Linienumhang", seltenheit: "episch", preis: null, kofi: "liniencrew", svg: LINIENUMHANG_SVG });
 BEGLEITER.push({ id: "begleiter.fiete", name: "Fiete, der Bahnsteigfuchs", seltenheit: "legendaer", preis: null, kofi: "liniencrew", svg: FIETE_SVG });
 export const HUT_NACH_ID = new Map(HUETE.map((h) => [h.id, h]));

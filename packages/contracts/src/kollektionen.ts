@@ -87,12 +87,12 @@ export const KOLLEKTIONEN: Kollektion[] = [
     E("Der Frühling zieht ein", 14, 3, 1, ["sechs", "fuenf", "wochenende", "planung"], "Blütenkulisse", ["kulisse.osterfahrt"]),
   ] },
   { id: "seebrise", name: "Seebrise", ab: "2027-06-01", startBis: "2027-07-01", fensterTage: 45, modus: "seasonal", geschichte: "Ausflug ans Wasser", regeln: 1, etappen: [
-    E("Wohin geht’s?", 0, 1, 2, ["fahrt", "tafel", "plan", "stern", "details"], "Strohhut", ["hut.strohhut"]),
+    E("Wohin geht’s?", 0, 1, 2, ["fahrt", "tafel", "plan", "stern", "details"], "Strohhut", ["hut.seebrise"]),
     E("Hin und zurück", 7, 2, 2, ["weiter", "ziel", "rueck", "vergleich", "tafel", "details"], "Matrosenshirt", ["oberteil.matrosenshirt"]),
     E("Am Ufer", 14, 3, 1, ["fuenf", "sechs", "wochenende", "planung"], "Seebrise am Wasser", ["kulisse.seebrise"]),
   ] },
   { id: "geisterbahn", name: "Geisterbahn", ab: "2027-10-01", startBis: "2027-11-01", fensterTage: 45, modus: "seasonal", geschichte: "Das Geisterticket", regeln: 1, etappen: [
-    E("Die Laterne", 0, 1, 2, ["fahrt", "kiez", "plan", "details"], "Hexenhut", ["hut.hexenhut"]),
+    E("Die Laterne", 0, 1, 2, ["fahrt", "kiez", "plan", "details"], "Hexenhut", ["hut.geisterbahn"]),
     E("Spuk am Gleis", 7, 2, 2, ["weiter", "linie", "vergleich", "rueck", "tafel", "details"], "Fledermausfrack", ["oberteil.fledermausfrack"]),
     E("Das ganze Ticket", 14, 3, 1, ["stamm", "fuenf", "wochenende", "planung"], "Geisterbahn", ["kulisse.geisterbahn"]),
   ] },

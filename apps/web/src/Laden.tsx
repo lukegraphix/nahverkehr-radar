@@ -24,6 +24,7 @@ import { MehrListe } from "./MehrAnzeigen.tsx";
 import { UiSymbol } from "./symbole.tsx";
 import { useInstanz } from "./instanz.tsx";
 import { KofiLink } from "./KofiLink.tsx";
+import { KollektionenAnsicht } from "./KollektionenAnsicht.tsx";
 import { angebot, figurArtVon, istKiezTeil, saisonReiter, stueckVon, teilName, WARE, type Abteilung, type Angebot } from "./ladenAngebot.ts";
 import { WareBild } from "./WareBild.tsx";
 import { useFreunde } from "./freunde.ts";
@@ -31,7 +32,7 @@ import { useKonto } from "./konto.ts";
 import { geschenkEinloesen, teilSchenken, type Geschenk } from "./api.ts";
 import { geschenkePruefen, teilGeschenkeSetzen, useTeilGeschenke } from "./sozial.ts";
 
-export type Reiter = "neu" | Abteilung | "friseur" | "geschenke";
+export type Reiter = "neu" | "kollektionen" | Abteilung | "friseur" | "geschenke";
 const ARTEN: { id: AusstattungsArt; name: string }[] = [{ id: "hut", name: "🎩 Hüte" }, { id: "kleidung", name: "🧥 Kleidung" }, { id: "umhang", name: "🦸 Umhänge" }, { id: "begleiter", name: "🐾 Begleiter" }];
 const FEST_SYMBOL: Partial<Record<SaisonId, string>> = { weihnachten: "🎄", halloween: "🎃", ostern: "🐣" };
 const FEST_NAME: Partial<Record<SaisonId, string>> = { weihnachten: "Weihnachten" };
@@ -233,6 +234,7 @@ export function LadenAnsicht({ onZurueck, onKiez, onEditor, start }: { onZurueck
   );
 
   const inhalt = () => {
+    if (reiter === "kollektionen") return <KollektionenAnsicht />;
     if (reiter === "neu") {
       const l = neuIds.map((id) => angebot("figur", lage).concat(angebot("saison", lage), angebot("kiez", lage)).find((x) => x.id === id)).filter((x): x is Angebot => Boolean(x));
       return liste(l, "Gerade nichts Neues für dich – schau bald wieder vorbei.");
@@ -304,6 +306,7 @@ export function LadenAnsicht({ onZurueck, onKiez, onEditor, start }: { onZurueck
   };
 
   const REITER: { id: Reiter; name: string; punkt?: boolean }[] = [
+    ...(instanz.kollektionen ? [{ id: "kollektionen" as const, name: "🧭 Kollektionen" }] : []),
     ...(neuIds.length ? [{ id: "neu" as const, name: "Neu", punkt: neuIds.some((id) => !gesehen.has(`neu:${id}`)) }] : []),
     ...(fest ? [{ id: "saison" as const, name: `${FEST_SYMBOL[fest] ?? "✨"} ${FEST_NAME[fest] ?? SAISONS[fest].name}` }] : []),
     { id: "figur", name: "Figur" }, { id: "kiez", name: "Kiez" }, { id: "funkturm", name: "📡 Funkturm" },

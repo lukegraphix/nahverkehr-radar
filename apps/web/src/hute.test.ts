@@ -12,7 +12,7 @@ describe("Hüte (Punkt 7)", () => {
     const ids = new Set(MEILENSTEINE.map((m) => m.id));
     for (const h of HUETE) {
       if (h.meilenstein) { expect(h.preis).toBeNull(); expect(ids.has(h.meilenstein)).toBe(true); }
-      else if (h.kofi) expect(h.preis).toBeNull(); // Ko-fi-Dankeschön: nie im Laden
+      else if (h.kofi || h.kollektion) expect(h.preis).toBeNull(); // Ko-fi-Dankeschön und Kollektionen: nie im Laden
       else expect(h.preis).toBeGreaterThan(0);
     }
     expect(HUETE.filter((h) => h.preis === null).length).toBeGreaterThanOrEqual(6);

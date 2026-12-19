@@ -1,0 +1,69 @@
+/** Laden → Kollektionen: Karten mit Motiv, Zeitraum, Etappen, erfüllten Aufgaben und nächstem möglichen Tag. */
+import { AUFGABE_TEXT, tagBerlin, type Kollektion } from "@radar/contracts";
+import { useInstanz } from "./instanz.tsx";
+import { useKonto } from "./konto.ts";
+import { useKollektionen, type KollektionAnsicht } from "./kollektionenSpiel.ts";
+import { GESCHICHTE, KollektionMotiv, zwischenstaende } from "./kollektionenBilder.tsx";
+
+const datum = (t: string, jahr = false) => new Date(`${t}T12:00:00Z`).toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(jahr ? { year: "numeric" } : {}), timeZone: "UTC" });
+
+function zeitraum(k: Kollektion): string {
+  if (!k.startBis) return `dauerhaft ab ${datum(k.ab, true)}`;
+  const letzter = new Date(Date.parse(`${k.startBis}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  return `Start ${datum(k.ab)} – ${datum(letzter, true)} · ${k.fensterTage} Tage ab deinem Start`;
+}
+
+function statusText(v: KollektionAnsicht, heute: string): string {
+  const { a, k } = v;
+  switch (a.status) {
+    case "angekuendigt": return `Ab ${datum(k.ab, true)}`;
+    case "bereit": return "Beginnt mit deiner ersten passenden Aufgabe aus Etappe 1";
+    case "vorbei": return "Startfenster vorbei";
+    case "fertig": return "Komplett ✓";
+    case "pausiert": return "Pausiert – Fortschritt und Teile bleiben";
+    case "laeuft": {
+      const e = k.etappen[a.etappe]!;
+      const wann = a.offenAb && a.offenAb > heute ? `Etappe ${a.etappe + 1} öffnet am ${datum(a.offenAb)}`
+        : `${Math.min(a.haken.length, e.anzahl)} von ${e.anzahl} Aufgaben${a.fruehestens && a.fruehestens > heute ? ` · frühestens am ${datum(a.fruehestens)}` : ""}`;
+      return `${wann}${a.letzterTag ? ` · spielbar bis ${datum(a.letzterTag)}` : ""}`;
+    }
+  }
+}
+
+export function KollektionenAnsicht() {
+  const instanz = useInstanz();
+  const angemeldet = Boolean(useKonto().stand?.angemeldet);
+  const liste = useKollektionen();
+  const heute = tagBerlin();
+  if (!instanz.kollektionen) return <p className="leer">Kollektionen sind auf dieser Instanz ausgeschaltet. Bereits erhaltene Teile bleiben in deinem Konto.</p>;
+  return <>
+    <p className="klein">Kostenlos erspielbar: drei Etappen, mindestens 14 Tage und drei aktive Tage. Du bestimmst das Tempo – jede Etappe hat mehrere Wege, auch ohne Standort.</p>
+    {!angemeldet && <p className="hinweis info">Als Gast zählt dein Fortschritt auf diesem Gerät. Erspielte Teile behältst du dauerhaft, sobald du dich anmeldest.</p>}
+    <ul className="ko-liste">{liste.filter((v) => v.a.status !== "vorbei" || v.vergeben.some(Boolean)).map((v) => {
+      const geschafft = v.vergeben.filter(Boolean).length;
+      const nurLokal = !angemeldet ? v.offen.length : 0;
+      return (
+        <li key={v.k.id} className={`einst-karte ko-karte ko-${v.a.status}`}>
+          <KollektionMotiv id={v.k.id} stufe={geschafft} />
+          <div className="ko-kopf"><strong>{v.k.name}</strong><span className="ko-etappen" aria-label={`${geschafft} von 3 Etappen`}>{[0, 1, 2].map((i) => <span key={i} className={v.vergeben[i] ? "an" : ""} />)} {geschafft} von 3</span></div>
+          <span className="klein">{zeitraum(v.k)}</span>
+          <span className="klein ko-status" role="status">{statusText(v, heute)}{nurLokal ? ` · ${nurLokal} erspielt (anmelden zum Behalten)` : ""}</span>
+          <details className="ko-details">
+            <summary>{GESCHICHTE[v.k.id]?.titel ?? v.k.geschichte} · Etappen und Wege</summary>
+            {GESCHICHTE[v.k.id] && <p className="klein ko-geschichte">{GESCHICHTE[v.k.id]!.texte[Math.min(geschafft, 3)]}</p>}
+            {GESCHICHTE[v.k.id]?.meilensteine && (() => { const n = zwischenstaende(v); return (
+              <ul className="ko-meilensteine" aria-label={`${n} von ${GESCHICHTE[v.k.id]!.meilensteine!.length} Zwischenständen`}>
+                {GESCHICHTE[v.k.id]!.meilensteine!.map((m, i) => <li key={m} className={i < n ? "an" : ""}>{m}</li>)}</ul>); })()}
+            <ol className="ko-etappenliste">{v.k.etappen.map((e, i) => {
+              const offen = v.a.status === "laeuft" && v.a.etappe === i;
+              return (
+                <li key={e.name} className={v.vergeben[i] ? "fertig" : offen ? "offen" : ""}>
+                  <strong>{e.name}</strong> <span className="klein">{i === 0 ? "ab Start" : `ab Tag ${e.abTag + 1}`} · {e.anzahl === 1 ? "eine Aufgabe" : `${e.anzahl} verschiedene Aufgaben`} · 🎁 {e.belohnung}{v.vergeben[i] ? ` ✓ ${datum(v.vergeben[i]!)}` : ""}</span>
+                  <ul className="ko-aufgaben">{e.auswahl.map((x) => <li key={x}>{offen && v.a.haken.includes(x) ? "✓" : "○"} {AUFGABE_TEXT[x]}</li>)}</ul>
+                </li>);
+            })}</ol>
+          </details>
+        </li>);
+    })}</ul>
+  </>;
+}
