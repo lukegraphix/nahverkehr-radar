@@ -4,6 +4,12 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.3.3] – 2026-12-19
+
+### Behoben
+- Fahrtbegleitung: Ein erkannter oder bestätigter Einstieg bleibt nach Neuladen, Neustart oder App-Update erhalten. Die Figur steht danach weiter im Fahrzeug statt wieder auf dem Weg zum Einstieg.
+- Abgelaufene Begleitungen werden erst nach dem tatsächlichen Ende inklusive Verspätung beendet.
+
 ## [0.3.2] – 2026-12-18
 
 ### Behoben
