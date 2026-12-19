@@ -1,6 +1,7 @@
 /** Seite „Einstellungen“: aufgeräumte Startliste mit Unterseiten (Benachrichtigungen, Darstellung, Karte, Reise, Konto, Datenschutz, Hilfe, Über, Verwaltung). */
 import { useEffect, useState, type ReactNode } from "react";
 import { useKonto } from "./konto.ts";
+import { SpitznameEinstellung } from "./SpitznameFelder.tsx";
 import { benachrichtigungenLaden, benachrichtigungenSetzen } from "./api.ts";
 import { VM_NAME } from "./format.ts";
 import { fahrten, loeschen } from "./fahrten.ts";
@@ -61,12 +62,12 @@ function MailSchalter() {
   </>;
 }
 
-export function EinstellungenAnsicht({ konto, verwaltung, onAnleitung, onInstallieren }: { konto?: ReactNode; verwaltung?: ReactNode; onAnleitung?: () => void; onInstallieren?: () => void }) {
+export function EinstellungenAnsicht({ konto, verwaltung, onAnleitung, onInstallieren, start }: { konto?: ReactNode; verwaltung?: ReactNode; onAnleitung?: () => void; onInstallieren?: () => void; start?: Seite }) {
   const e = useEinstellungen();
   const instanz = useInstanz();
   const kst = useKonto().stand;
   const projekt = projektLinks(instanz.quellcode);
-  const [seite, setSeite] = useState<Seite | null>(null);
+  const [seite, setSeite] = useState<Seite | null>(start ?? null);
   const [loeschFrage, setLoeschFrage] = useState(false);
   const [geloescht, setGeloescht] = useState<number | null>(null);
   const THEMEN: { id: Thema; name: string; symbol: string }[] = [
@@ -182,6 +183,7 @@ export function EinstellungenAnsicht({ konto, verwaltung, onAnleitung, onInstall
           <Schalter label="Favoriten vorschlagen" an={e.favoritenVorschlagen} onChange={(b) => setzen({ favoritenVorschlagen: b })} />
         </Zeile>
       </Gruppe>}
+      {seite === "konto" && <Gruppe titel="Spitzname"><SpitznameEinstellung /></Gruppe>}
       {seite === "konto" && konto && <Gruppe titel="Konto">{konto}</Gruppe>}
       {seite === "datenschutz" && <>
         <Gruppe titel="Standort">

@@ -26,14 +26,59 @@ export interface FreundEintrag {
   standort: { lat: number; lon: number; genauigkeitM: number; um: string } | null;
 }
 
+/** Drei Spitznamen-Änderungen ohne Wartezeit, danach eine je 30 Tage. */
+export const SPITZNAME_FREI = 3;
+export const SPITZNAME_SPERRE_MS = 30 * 86_400_000;
+
 export class Freunde {
   constructor(private db: pg.Pool) {}
 
-  async profilSetzen(kontoId: string, spitzname: string, figur: unknown | null): Promise<void> {
-    await this.db.query(
-      `INSERT INTO konto_profil (konto_id, spitzname, figur) VALUES ($1, $2, $3)
-       ON CONFLICT (konto_id) DO UPDATE SET spitzname = EXCLUDED.spitzname, figur = EXCLUDED.figur, geaendert = now()`,
-      [kontoId, spitzname, figur === null ? null : JSON.stringify(figur)]);
+  /**
+   * Profil für Freunde: Figur aktualisieren. Der Spitzname wird nur beim ersten Anlegen übernommen (eindeutig);
+   * Änderungen laufen über spitznameSetzen mit den Änderungsregeln.
+   */
+  async profilSetzen(kontoId: string, spitzname: string, figur: unknown | null): Promise<"ok" | "vergeben"> {
+    const f = figur === null ? null : JSON.stringify(figur);
+    const r = await this.db.query("UPDATE konto_profil SET figur = $2, geaendert = now() WHERE konto_id = $1", [kontoId, f]);
+    if (r.rowCount) return "ok";
+    if (!(await this.spitznameFrei(spitzname, kontoId))) return "vergeben";
+    try {
+      await this.db.query("INSERT INTO konto_profil (konto_id, spitzname, figur) VALUES ($1, $2, $3) ON CONFLICT (konto_id) DO UPDATE SET figur = EXCLUDED.figur, geaendert = now()", [kontoId, spitzname, f]);
+    } catch (e) { if ((e as { code?: string }).code === "23505") return "vergeben"; throw e; }
+    return "ok";
+  }
+  async spitznameFrei(name: string, kontoId: string | null): Promise<boolean> {
+    const r = await this.db.query("SELECT 1 FROM konto_profil WHERE lower(spitzname) = lower($1) AND konto_id IS DISTINCT FROM $2", [name.trim(), kontoId]);
+    return !r.rowCount;
+  }
+  /** Eigener Spitzname mit Änderungsstand: drei Änderungen frei, danach eine je 30 Tage. */
+  async spitznameStand(kontoId: string, jetzt: Date): Promise<{ spitzname: string | null; aenderungen: number; freiOhneWarten: number; naechsteAb: string | null }> {
+    const z = (await this.db.query<{ spitzname: string; n: number; seit: Date | null }>("SELECT spitzname, spitzname_aenderungen AS n, spitzname_seit AS seit FROM konto_profil WHERE konto_id = $1", [kontoId])).rows[0];
+    if (!z) return { spitzname: null, aenderungen: 0, freiOhneWarten: SPITZNAME_FREI, naechsteAb: null };
+    const ab = z.n >= SPITZNAME_FREI && z.seit ? new Date(z.seit.getTime() + SPITZNAME_SPERRE_MS) : null;
+    return { spitzname: z.spitzname, aenderungen: z.n, freiOhneWarten: Math.max(0, SPITZNAME_FREI - z.n), naechsteAb: ab && ab > jetzt ? ab.toISOString() : null };
+  }
+  async spitznameSetzen(kontoId: string, name: string, jetzt: Date): Promise<"ok" | "gleich" | "vergeben" | { gesperrtBis: string }> {
+    const c = await this.db.connect();
+    try {
+      await c.query("BEGIN");
+      const z = (await c.query<{ spitzname: string; n: number; seit: Date | null }>("SELECT spitzname, spitzname_aenderungen AS n, spitzname_seit AS seit FROM konto_profil WHERE konto_id = $1 FOR UPDATE", [kontoId])).rows[0];
+      if (z && z.spitzname === name) { await c.query("ROLLBACK"); return "gleich"; }
+      const anderer = await c.query("SELECT 1 FROM konto_profil WHERE lower(spitzname) = lower($1) AND konto_id <> $2", [name, kontoId]);
+      if (anderer.rowCount) { await c.query("ROLLBACK"); return "vergeben"; }
+      if (!z) await c.query("INSERT INTO konto_profil (konto_id, spitzname) VALUES ($1, $2)", [kontoId, name]);
+      else if (z.spitzname.toLowerCase() === name.toLowerCase()) await c.query("UPDATE konto_profil SET spitzname = $2, geaendert = now() WHERE konto_id = $1", [kontoId, name]); // nur Schreibweise
+      else {
+        if (z.n >= SPITZNAME_FREI && z.seit && jetzt.getTime() - z.seit.getTime() < SPITZNAME_SPERRE_MS) {
+          await c.query("ROLLBACK"); return { gesperrtBis: new Date(z.seit.getTime() + SPITZNAME_SPERRE_MS).toISOString() };
+        }
+        await c.query("UPDATE konto_profil SET spitzname = $2, spitzname_aenderungen = spitzname_aenderungen + 1, spitzname_seit = $3, geaendert = now() WHERE konto_id = $1", [kontoId, name, jetzt]);
+        // öffentlicher Kiez zeigt sofort den neuen Namen
+        await c.query("UPDATE kiez_oeffentlich SET spitzname = $2 WHERE konto_id = $1", [kontoId, name]);
+      }
+      await c.query("COMMIT");
+      return "ok";
+    } catch (e) { await c.query("ROLLBACK").catch(() => {}); if ((e as { code?: string }).code === "23505") return "vergeben"; throw e; } finally { c.release(); }
   }
   async profil(kontoId: string): Promise<{ spitzname: string; figur: unknown | null } | null> {
     const r = await this.db.query<{ spitzname: string; figur: unknown }>("SELECT spitzname, figur FROM konto_profil WHERE konto_id = $1", [kontoId]);

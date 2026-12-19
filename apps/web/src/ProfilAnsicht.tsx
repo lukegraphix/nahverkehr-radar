@@ -3,6 +3,7 @@
  * Editor frei kombinierbar, keine Geschlechterpakete; Vorschläge sind nur Startpunkte.
  */
 import { kiezSzene, ORTSCHAFTEN, type Ortschaft } from "./kiez.ts";
+import { SpitznameProfil, SpitznameSchild } from "./SpitznameFelder.tsx";
 import { kollektion } from "@radar/contracts";
 import { SCHNITT_NACH_ID, schnittFarben } from "./schnitte.ts";
 import { InfoKnopf } from "./InfoKnopf.tsx";
@@ -167,20 +168,6 @@ function Inventar() {
   );
 }
 
-function Spitzname() {
-  const a = useAussehen();
-  const [text, setText] = useState(a.spitzname ?? "");
-  const wort = textPruefen(text);
-  const ok = !text.trim() || (SPITZNAME.test(text.trim()) && !wort);
-  return (
-    <div className="ed-zeile">
-      <label className="ed-label" htmlFor="ed-spitzname">Spitzname</label>
-      <input id="ed-spitzname" className="ed-text" value={text} maxLength={20} autoComplete="nickname" placeholder="z. B. Tram-Fan"
-        onChange={(e) => { setText(e.target.value); if (SPITZNAME.test(e.target.value.trim()) && !textPruefen(e.target.value)) aussehenSetzen({ spitzname: e.target.value.trim() }); else if (!e.target.value.trim()) aussehenSetzen({ spitzname: "" }); }} />
-      <span className={`klein${ok ? "" : " warn"}`}>{ok ? "Sichtbar für Freunde und Besucher – nicht dein echter Name." : wort ?? "2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, . - _"}</span>
-    </div>
-  );
-}
 
 const WO: Record<string, string> = { kino: "am Kino", stadion: "am Stadion", hochschule: "an Hochschulen", theater: "am Theater", markt: "am Markt", badestelle: "an Badestellen", zoo: "am Zoo", freizeitpark: "am Freizeitpark", sehenswuerdigkeit: "an Sehens­würdig­keiten" };
 const REGION: Record<string, string> = { leipzig: "aus Leipzig", dresden: "aus Dresden", berlin: "aus Berlin", hamburg: "aus Hamburg", kueste: "von der Küste", bayern: "aus Bayern", schwaben: "aus Schwaben", rheinland: "aus dem Rheinland", thueringen: "aus Thüringen", frankfurt: "aus Frankfurt" };
@@ -419,7 +406,7 @@ function Editor({ onFertig, kofi }: { onFertig: () => void; kofi?: KofiStufe[] }
           </button>
         </div>
         <span className="klein ed-blick" aria-live="polite">360° · {BLICK_NAME[blick]}</span>
-        {a.spitzname && !kompakt && <span className="ed-name">{a.spitzname}</span>}
+        {a.spitzname && !kompakt && <SpitznameSchild name={a.spitzname} />}
       </div>
       {outfits && <OutfitsDialog key={konto} konto={Boolean(konto)} schliessen={() => { setOutfits(false); requestAnimationFrame(() => outfitKnopf.current?.focus()); }} />}
       {kofiMeldung && <p className="klein kofi-meldung" role="status">{kofiMeldung}</p>}
@@ -427,7 +414,7 @@ function Editor({ onFertig, kofi }: { onFertig: () => void; kofi?: KofiStufe[] }
       {speichernDann && <OutfitsDialog key={`neu-${konto}`} konto={Boolean(konto)} start="neu" nachSpeichern={speichernDann} schliessen={() => setSpeichernDann(null)} />}
       {wechsel && <WechselFrage name={wechsel.name} onSpeichern={() => { const w = wechsel; setWechsel(null); setSpeichernDann(() => w.anwenden); }}
         onOhne={() => { wechsel.anwenden(); setWechsel(null); }} onAbbrechen={() => setWechsel(null)} />}
-      <Spitzname />
+      <SpitznameProfil />
       <div className="ed-chips ed-vorschlaege">
         {Object.entries(VORSCHLAEGE).map(([n, v]) => <button key={n} className="knopf" onClick={() => wechseln(n, () => s({ ...v, hut: null, eigene: { haut: a.eigene?.haut, haar: a.eigene?.haar } }))}>{n}</button>)}
         <button className="knopf" onClick={() => wechseln("Zufall", () => aussehenSetzen(zufallsAussehen()))}>🎲 Zufall</button>

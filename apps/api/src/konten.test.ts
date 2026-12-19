@@ -152,6 +152,31 @@ describe.skipIf(!URL)("Konten und Meldungen (PostGIS)", () => {
     expect((await a.inject({ url: "/api/status" })).headers["strict-transport-security"]).toBeUndefined();
   });
 
+  it("Spitzname: eindeutig, drei Änderungen frei, danach eine je 30 Tage, Profil ändert ihn nicht", async () => {
+    const a = await app("invite");
+    const k = new Konten(db);
+    const code = await k.einladungErstellen({ maxNutzungen: 3 });
+    const u1 = await anmelden(a, "nick1@example.org", code);
+    const u2 = await anmelden(a, "nick2@example.org", code);
+    const put = (c: string, spitzname: string) => a.inject({ method: "PUT", url: "/api/spitzname", headers: { cookie: c, origin: ORIGIN }, payload: { spitzname } });
+    expect((await put(u1.cookie, "Tram Fan")).statusCode).toBe(200);
+    expect((await put(u2.cookie, "tram fan")).statusCode).toBe(409); // gleich ohne Groß/klein
+    expect((await a.inject({ url: "/api/spitzname/frei?name=TRAM%20FAN", headers: { cookie: u2.cookie } })).json()).toMatchObject({ frei: false });
+    expect((await a.inject({ url: "/api/spitzname/frei?name=Bus%20Fan", headers: { cookie: u2.cookie } })).json()).toMatchObject({ frei: true });
+    // Profil-Abgleich ändert den Namen nicht mehr
+    await a.inject({ method: "PUT", url: "/api/freunde/profil", headers: { cookie: u1.cookie, origin: ORIGIN }, payload: { spitzname: "Anders", figur: null } });
+    expect((await a.inject({ url: "/api/spitzname", headers: { cookie: u1.cookie } })).json()).toMatchObject({ spitzname: "Tram Fan", aenderungen: 0, freiOhneWarten: 3 });
+    for (const n of ["Neu Eins", "Neu Zwei", "Neu Drei"]) expect((await put(u1.cookie, n)).statusCode).toBe(200);
+    const vierte = await put(u1.cookie, "Neu Vier");
+    expect(vierte.statusCode).toBe(429);
+    expect((await a.inject({ url: "/api/spitzname", headers: { cookie: u1.cookie } })).json()).toMatchObject({ spitzname: "Neu Drei", aenderungen: 3, freiOhneWarten: 0 });
+    // Schreibweise ändern zählt nicht
+    expect((await put(u1.cookie, "neu drei")).statusCode).toBe(200);
+    // nach 30 Tagen wieder möglich
+    await db.query("UPDATE konto_profil SET spitzname_seit = now() - interval '31 days' WHERE spitzname = 'neu drei'");
+    expect((await put(u1.cookie, "Neu Vier")).statusCode).toBe(200);
+  });
+
   it("Kollektionen: Etappe einmalig und transaktional, Reihenfolge und Zeitregeln, Teilbestand nur ergänzen", async () => {
     const a = await app("invite");
     const k = new Konten(db);

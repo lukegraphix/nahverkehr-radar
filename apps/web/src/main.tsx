@@ -16,6 +16,7 @@ import { kiezBesuchStarten } from "./kiezBesuch.ts";
 import { kontoBindungStarten } from "./kontoBindung.ts";
 import { extrasStarten } from "./extras.ts";
 import { kollektionenStarten } from "./kollektionenSpiel.ts";
+import { spitznameStarten } from "./spitzname.ts";
 import { installationBeobachten } from "./appInstallation.ts";
 
 /** Jeden Startschritt einzeln absichern: ein defekter lokaler Datensatz darf den Start nicht verhindern. */
@@ -35,6 +36,7 @@ sicher("aura", () => { const st = () => Math.floor(fundPunkte(spielstand().gekau
 sicher("kiezBesuch", kiezBesuchStarten);
 sicher("extras", extrasStarten);
 sicher("kollektionen", kollektionenStarten);
+sicher("spitzname", spitznameStarten);
 
 /** Letzte Sicherung: ein Fehler beim Zeichnen zeigt eine verständliche Seite statt einer leeren Fläche. */
 class Fehlerfaenger extends Component<{ children: ReactNode }, { fehler: Error | null }> {

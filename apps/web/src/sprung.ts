@@ -5,7 +5,7 @@ import type { KofiStufe } from "./kofi-extras.ts";
  * App hört auf „radar:oeffnen“, wechselt den Reiter und öffnet in Mein Radar den richtigen Bereich.
  */
 export type Sprungziel =
-  | { ziel: "kiez" } | { ziel: "freunde" } | { ziel: "erfolge" } | { ziel: "konto" }
+  | { ziel: "kiez" } | { ziel: "freunde" } | { ziel: "erfolge" } | { ziel: "konto"; seite?: "spitzname" }
   | { ziel: "laden"; reiter?: "neu" | "figur" | "kiez" | "funkturm" | "saison" | "friseur" | "geschenke" }
   | { ziel: "editor"; kofi?: KofiStufe[] };
 

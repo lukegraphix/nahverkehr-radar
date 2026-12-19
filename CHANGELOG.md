@@ -7,6 +7,8 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 ## [0.4.0] – 2026-12-19
 
 ### Neu
+- Spitzname: eindeutig und mit Konto für dich reserviert. Festlegen im Figureneditor mit Rückfrage, ändern über das Namensschild bzw. Einstellungen → Konto & Sicherung. Dreimal ohne Wartezeit, danach höchstens einmal im Monat.
+- Gleichnamige Favoriten (z. B. Hauptbahnhof und S-Bahn-Tunnel) zeigen ihre Verkehrsmittel.
 - Favoriten als Vorschläge für Von und Nach in der Routensuche, abschaltbar unter Einstellungen → Reise & Begleitung (mit dem Konto gesichert).
 - Kollektionen: Meldung beim Erreichen einer Etappe, auch beim nächsten Öffnen. Auf Wunsch zusätzlich per E-Mail (Einstellungen → Benachrichtigungen, Standard aus). Erledigte Etappen zeigen ihre erfüllten Aufgaben.
 - Einstellungen neu geordnet: kurze Startliste mit Konto und Unterstützen oben, Unterseiten für Benachrichtigungen, Darstellung, Karte, Reise & Begleitung, Konto & Sicherung, Datenschutz, Hilfe & Feedback, Über die App und (nur für Berechtigte) Verwaltung.
@@ -20,7 +22,7 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 - Hut und Editor-Mütze bzw. Schnitt und Kleid schließen sich aus, das zuletzt Gewählte gilt. Das Kopftuch bleibt mit jedem Hut kombinierbar.
 
 ### Aktualisierung
-- Datenbank: neue Migration `028_kollektionen.sql` (additiv; läuft beim Start des Workers), inklusive Spalte für die E-Mail-Benachrichtigung (Standard aus).
+- Datenbank: neue Migrationen `028_kollektionen.sql` und `029_spitzname_benachrichtigung.sql` (additiv; laufen beim Start des Workers). 029 legt einen eindeutigen Index für Spitznamen nur an, wenn keine doppelten vorhanden sind; Daten werden nicht verändert.
 - Ko-fi-Mitgliedsstufen sind jetzt standardmäßig aus. Wer die automatische Zuordnung weiter nutzen möchte, setzt `KOFI_TIERS_AKTIV=true`. Bereits vergebene Gegenstände bleiben in jedem Fall erhalten.
 
 ## [0.3.3] – 2026-12-19

@@ -1700,3 +1700,9 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .einst-version { text-align: center; color: var(--leise); margin: 0.25rem 0 0; }
 .einst-seitentitel { margin: 0.4rem 0.2rem 0; font-size: 1.25rem; }
 .favorit-vm { display: inline-flex; gap: 2px; margin-left: 0.35rem; vertical-align: middle; }
+.spitzname-knopf { min-height: 44px; padding: 0.3rem 0.8rem; border-radius: 12px; border: 1px solid var(--linie); background: var(--hg2); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.spitzname-frage { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.spitzname-frage p { flex-basis: 100%; margin: 0.2rem 0; }
+.einst-spitzname { display: grid; gap: 0.35rem; padding-bottom: 0.5rem; }
+.ed-name-knopf { border: 0; cursor: pointer; font: inherit; }
+.ed-name-frage { display: inline-flex; gap: 0.3rem; align-items: center; }

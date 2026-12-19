@@ -273,7 +273,9 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       const g = grundPruefen(p.data.spitzname);
       if (g) return reply.code(400).send(fehler("ungueltige_anfrage", g));
       if (JSON.stringify(p.data.figur).length > 4000) return reply.code(400).send(fehler("ungueltige_anfrage", "Figur zu groß"));
-      return { id: await kb.veroeffentlichen(k.id, p.data) };
+      // Öffentlicher Name = reservierter Spitzname des Kontos (eindeutig), sobald es einen gibt
+      const profil = d.freunde ? await d.freunde.profil(k.id) : null;
+      return { id: await kb.veroeffentlichen(k.id, profil ? { ...p.data, spitzname: profil.spitzname } : p.data) };
     });
     app.delete("/api/kiez", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
@@ -432,8 +434,32 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spitzname: 2–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, . _ -"));
       const g = grundPruefen(p.data.spitzname); if (g) return reply.code(400).send(fehler("ungueltige_anfrage", g));
       if (p.data.figur && JSON.stringify(p.data.figur).length > 4000) return reply.code(400).send(fehler("ungueltige_anfrage", "Figur zu groß"));
-      await fr.profilSetzen(k.id, p.data.spitzname, p.data.figur);
-      return { ok: true };
+      const r = await fr.profilSetzen(k.id, p.data.spitzname, p.data.figur);
+      if (r === "vergeben") return reply.code(409).send(fehler("ungueltige_anfrage", "Diesen Spitznamen gibt es schon – bitte einen anderen wählen"));
+      return { ok: true, profil: await fr.profil(k.id) };
+    });
+    // Spitzname: eindeutig, drei Änderungen frei, danach eine je 30 Tage
+    app.get("/api/spitzname", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      reply.header("cache-control", "private, no-store");
+      return fr.spitznameStand(k.id, d.jetzt());
+    });
+    app.get<{ Querystring: { name?: string } }>("/api/spitzname/frei", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const name = String(req.query.name ?? "").trim();
+      if (!SPITZNAME_F.test(name)) return { frei: false, grund: "2–20 Zeichen: Buchstaben, Ziffern, Leerzeichen, . - _" };
+      const g = grundPruefen(name); if (g) return { frei: false, grund: g };
+      return { frei: await fr.spitznameFrei(name, k.id) };
+    });
+    app.put("/api/spitzname", async (req, reply) => {
+      const k = brauchtKonto(req, reply); if (!k) return reply;
+      const p = z.object({ spitzname: z.string().trim().regex(SPITZNAME_F) }).strict().safeParse(req.body);
+      if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spitzname: 2–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, . _ -"));
+      const g = grundPruefen(p.data.spitzname); if (g) return reply.code(400).send(fehler("ungueltige_anfrage", g));
+      const r = await fr.spitznameSetzen(k.id, p.data.spitzname, d.jetzt());
+      if (r === "vergeben") return reply.code(409).send(fehler("ungueltige_anfrage", "Diesen Spitznamen gibt es schon – bitte einen anderen wählen"));
+      if (typeof r === "object") return reply.code(429).send(fehler("ungueltige_anfrage", `Nächste Änderung ab ${new Date(r.gesperrtBis).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })} möglich`));
+      return fr.spitznameStand(k.id, d.jetzt());
     });
     app.post("/api/freunde/code", async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;

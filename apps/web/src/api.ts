@@ -218,6 +218,10 @@ export const adminSchenken = (b: { freund?: string; email?: string; anzahl: numb
 
 // ---- Extras ----
 export const extrasLaden = () => hole<{ gegenstaende: string[] }>("/api/extras");
+export interface SpitznameAntwort { spitzname: string | null; aenderungen: number; freiOhneWarten: number; naechsteAb: string | null }
+export const spitznameHolen = () => hole<SpitznameAntwort>("/api/spitzname");
+export const spitznamePruefen = (name: string) => hole<{ frei: boolean; grund?: string }>(`/api/spitzname/frei?name=${encodeURIComponent(name.trim())}`);
+export const spitznamePut = (spitzname: string) => post<SpitznameAntwort>("/api/spitzname", { spitzname }, "PUT");
 export const benachrichtigungenLaden = () => hole<{ mailKollektion: boolean; mailMoeglich: boolean }>("/api/konto/benachrichtigungen");
 export const benachrichtigungenSetzen = (b: { mailKollektion: boolean }) => post<{ mailKollektion: boolean }>("/api/konto/benachrichtigungen", b, "PUT");
 /** Ko-fi-Mitgliedschaft simulieren (gleicher Server-Weg wie der Webhook, ohne Zahlung). */

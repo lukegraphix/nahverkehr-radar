@@ -152,6 +152,7 @@ export function App() {
   const [daten, setDaten] = useState<NearbyAntwort | null>(null);
   const [tafel, setTafel] = useState<BoardAntwort | null>(null);
   const [haltAuswahl, setHaltAuswahl] = useState<string | null>(null);
+  const [einstStart, setEinstStart] = useState<{ seite: "konto"; n: number } | null>(null);
   /** Bahnhofsansicht (eigenes Fenster über der Karte) */
   const [bahnhof, setBahnhof] = useState<string | null>(null);
   const [fahrtId, setFahrtId] = useState<string | null>(null);
@@ -253,7 +254,7 @@ export function App() {
     const auf = (e: Event) => {
       const z = (e as CustomEvent<Sprungziel>).detail;
       setFahrtId(null); setModeration(false); setBegleitungSicht(false); setPanel((x) => (x === "zu" ? "auf" : x));
-      if (z.ziel === "konto") { setTab("einstellungen"); return; }
+      if (z.ziel === "konto") { setTab("einstellungen"); setEinstStart({ seite: "konto", n: Date.now() }); return; }
       setTab("meinradar"); setKiezStart(0); setFreundeStart(0); setSprung({ ...z, n: Date.now() });
     };
     window.addEventListener("radar:oeffnen", auf);
@@ -473,7 +474,7 @@ export function App() {
   ) : tab === "meinradar" ? (
     <ProfilAnsicht key={`${kiezStart}|${freundeStart}|${profilNeu}|${sprung?.n ?? 0}`} kiezAuf={kiezStart > 0 && kiezZuletzt} freundeAuf={freundeStart > 0 && !kiezZuletzt} sprung={sprung} />
   ) : (
-    <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} onInstallieren={laeuftAlsApp() ? undefined : () => setInstallAnlass("einstellungen")} konto={<>
+    <EinstellungenAnsicht key={einstStart?.n ?? 0} start={einstStart?.seite} onAnleitung={() => setAnleitung(true)} onInstallieren={laeuftAlsApp() ? undefined : () => setInstallAnlass("einstellungen")} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
       <KontoBereich onModeration={() => setModeration(true)} onBetrieb={() => setBetriebSicht(true)} />
     </>} verwaltung={<KontoBereich teil="verwaltung" onModeration={() => setModeration(true)} onBetrieb={() => setBetriebSicht(true)} />} />
