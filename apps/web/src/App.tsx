@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { simulation, simulationAbonnieren, simUhrzeit, testFlag, TESTPARTNER, useTestmodus, useTestpartner } from "./testmodus.ts";
 import { SAISONS, saisonSimuliert } from "./wirtschaft.ts";
 import type { BoardAntwort, FahrtDetail, LiveSchritt, NearbyAntwort, Reise, Verkehrsmittel } from "@radar/contracts";
-import { ApiFehler, board, fahrt as ladeFahrt, nearby } from "./api.ts";
+import { ApiFehler, board, FAVORIT_PREFIX, fahrt as ladeFahrt, nearby } from "./api.ts";
 import { statusHinweise, uhrzeit, VM_NAME } from "./format.ts";
 import { inDeutschland, Karte } from "./Karte.tsx";
 import { FahrtAnsicht, LinienMarke, RadarAnsicht } from "./RadarAnsicht.tsx";
@@ -452,7 +452,8 @@ export function App() {
   ) : tab === "radar" ? (
     <RadarAnsicht punkt={punkt} radius={radius} setRadius={setRadius} minuten={minuten} setMinuten={setMinuten} vm={vm} setVm={setVm}
       daten={daten} tafel={tafel} haltAuswahl={haltAuswahl} laedt={laedt} alterSek={alterSek} jetzt={jetzt} gpsHinweis={gpsHinweis} onGpsHilfe={gpsFehler || ortungLaeuft ? () => setInstallAnlass("gps") : undefined}
-      onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onBahnhof={setBahnhof} onFahrt={(id, halt) => { setFahrtEinstieg(halt ?? null); setFahrtId(id); }} />
+      onStandort={standort} onHaltZurueck={() => setHaltAuswahl(null)} onBahnhof={setBahnhof} onFahrt={(id, halt) => { setFahrtEinstieg(halt ?? null); setFahrtId(id); }}
+      onFavorit={(f) => { manuellGewaehlt(); setFahrtId(null); setTab("radar"); setPunkt({ lat: f.lat, lon: f.lon, quelle: "karte" }); setHaltAuswahl(FAVORIT_PREFIX + f.schluessel); setGpsHinweis(null); }} />
   ) : tab === "route" ? (
     <RouteAnsicht key={routeFokus} autoFokus={routeFokus > 0 && !vorlage} vorlage={vorlage} standort={punkt?.quelle === "gps" ? punkt : null} bias={punkt} jetzt={jetzt} onReise={setReise} onFahrt={(id) => setFahrtId(id)}
       onBegleiten={begleiten} />
@@ -511,7 +512,7 @@ export function App() {
       <Karte
         punkt={tab === "radar" ? punkt : null} radiusM={tab === "radar" && punkt ? radius : null}
         halte={tab === "radar" ? daten?.halte ?? KEINE_HALTE : KEINE_HALTE} fahrt={fahrtDetail} reise={zeigeBegleitung ? begleitung : tab === "route" && !fahrtDetail ? reise : null}
-        gewaehlterHalt={haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} freunde={freundeAufKarte} mitfahrer={mitfahrer} fokus={fokus} onFolgen={setFolgt} onFahrzeugFolgen={setFzFolgt} dunkel={dunkel}
+        gewaehlterHalt={tafel?.halt.id ?? haltAuswahl} fahrzeugeAn={fahrzeugeAn} onFahrzeugStatus={setFzStatus} eigenePosition={eigenePos} kamera={kamera} zentrieren={zentrieren} ichZustand={ichZustand} freunde={freundeAufKarte} mitfahrer={mitfahrer} fokus={fokus} onFolgen={setFolgt} onFahrzeugFolgen={setFzFolgt} dunkel={dunkel}
         onPunkt={(lat, lon) => {
           if (tab !== "radar" || zeigeBegleitung) {
             setKartenHinweis({ lat, lon, text: zeigeBegleitung ? "Während der Begleitung ändert ein Tipp auf die Karte nichts. Abfahrten an diesem Ort ansehen?" : "Ein Ort auf der Karte wählt den Standort für „In der Nähe“. Dorthin wechseln?" });

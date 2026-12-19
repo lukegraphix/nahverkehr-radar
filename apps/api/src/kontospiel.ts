@@ -24,6 +24,19 @@ export const HEIMAT_SYNC = z.object({
 }).strict();
 export type HeimatSync = z.infer<typeof HEIMAT_SYNC>;
 
+/** Haltestellenfavoriten (privat, mit Löschmarken). Kein Standortverlauf: nur gewählte Stationen. */
+export const FAVORITEN_SYNC = z.object({
+  eintraege: z.array(z.object({
+    schluessel: z.string().min(1).max(200),
+    name: z.string().min(1).max(120),
+    lat: z.number().min(47).max(55.2),
+    lon: z.number().min(5.5).max(15.5),
+    um: z.number().int().positive(),
+    weg: z.literal(true).optional(),
+  }).strict()).max(400),
+  geaendert: z.number().int().min(0),
+}).strict();
+
 /** Geräte-Einstellungen, die mit „Mein Radar“ gesichert werden. Unbekannte Werte fallen weg (ältere/neuere App). */
 export const EINSTELLUNGEN_SYNC = z.object({
   werte: z.object({

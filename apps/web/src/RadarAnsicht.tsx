@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { FavoritenListe, FavoritStern } from "./Favoriten.tsx";
+import type { Favorit } from "./favoriten.ts";
 import { ALLE_VERKEHRSMITTEL, type BoardAntwort, type Ereignis, type FahrtDetail, type NearbyAntwort, type Reise, type ReiseAntwort, type Verkehrsmittel, type Zeitwert } from "@radar/contracts";
 import { ApiFehler, mitFahrt, type MeldungKurz } from "./api.ts";
 import { HinweisBox, HinweisMarken, useMeldungen } from "./Hinweise.tsx";
@@ -168,6 +170,8 @@ export interface RadarProps {
   /** Bahnhofsansicht für den gewählten Halt öffnen */
   onBahnhof?: (haltId: string) => void;
   onFahrt: (id: string, einstiegHaltId?: string) => void;
+  /** Favorit öffnen: Abfahrtstafel über den stabilen Halt-Schlüssel, auch ohne Standort */
+  onFavorit?: (f: Favorit) => void;
 }
 
 export function RadarAnsicht(p: RadarProps) {
@@ -209,12 +213,14 @@ export function RadarAnsicht(p: RadarProps) {
         </div>
         </details>
       )}
+      {!p.haltAuswahl && p.onFavorit && <FavoritenListe punkt={p.punkt} onWahl={p.onFavorit} />}
       {!p.punkt ? null : (
         <section aria-label="Abfahrtsliste">
           <div className="kopf">
             {haltName
               ? <><button className="zurueck" onClick={p.onHaltZurueck}><UiSymbol name="links" groesse={18} /> Alle Halte</button><h2>{haltName}</h2>
-                {p.onBahnhof && p.haltAuswahl && <button className="knopf bf-oeffnen" onClick={() => p.onBahnhof!(p.haltAuswahl!)}>🚉 Bahnhofsansicht</button>}</>
+                {p.tafel?.halt.schluessel && <FavoritStern halt={p.tafel.halt} />}
+                {p.onBahnhof && p.haltAuswahl && <button className="knopf bf-oeffnen" onClick={() => p.onBahnhof!(p.tafel?.halt.id ?? p.haltAuswahl!)}>🚉 Bahnhofsansicht</button>}</>
               : null}
             {p.laedt && <span className="klein" aria-live="polite">lädt …</span>}
           </div>

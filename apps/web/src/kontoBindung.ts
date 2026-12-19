@@ -20,7 +20,7 @@ const KEY = "radar.sync.konto";
 const GEFRAGT = "radar.kontoUebernehmen.gefragt";
 /** Mit dem Konto gesicherte Gerätedaten (Schlüssel wie in fahrten.ts, spiel.ts, figur.ts, heimat.ts, kiezBesuch.ts). */
 const FAHRTEN = ["radar.fahrten", "radar.fahrten.weg"];
-const SPIEL = ["radar.spiel", "radar.figur", "radar.figur.um", "radar.heimat", "radar.heimat.aktiv", "radar.kiez.bekannt", "radar.einstellungen.um"]; // Einstellungen selbst bleiben, nur ihr Stand: das nächste Konto gewinnt
+const SPIEL = ["radar.spiel", "radar.figur", "radar.figur.um", "radar.heimat", "radar.heimat.aktiv", "radar.kiez.bekannt", "radar.favoriten", "radar.einstellungen.um"]; // Einstellungen selbst bleiben, nur ihr Stand: das nächste Konto gewinnt
 
 /** Kurze, nicht umkehrbare Kennung der Adresse (FNV-1a) – die Adresse selbst bleibt nicht auf dem Gerät. */
 export function kennung(email: string): string {

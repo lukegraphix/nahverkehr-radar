@@ -32,7 +32,11 @@ export function nearby(lat: number, lon: number, radius: number, minuten: number
   return hole<NearbyAntwort>(`/api/nearby?${q}`, signal);
 }
 
-export const board = (haltId: string, signal?: AbortSignal) => hole<BoardAntwort>(`/api/board?halt=${encodeURIComponent(haltId)}`, signal);
+/** Haltauswahl mit Präfix „fav:“ = stabiler Halt-Schlüssel eines Favoriten (die Feed-ID wechselt mit dem Fahrplan). */
+export const FAVORIT_PREFIX = "fav:";
+export const board = (haltId: string, signal?: AbortSignal) => hole<BoardAntwort>(haltId.startsWith(FAVORIT_PREFIX)
+  ? `/api/board?schluessel=${encodeURIComponent(haltId.slice(FAVORIT_PREFIX.length))}`
+  : `/api/board?halt=${encodeURIComponent(haltId)}`, signal);
 export const fahrt = (id: string, signal?: AbortSignal) => hole<FahrtDetail>(`/api/trips/${encodeURIComponent(id)}`, signal);
 export const status = () => hole<StatusAntwort>("/api/status");
 

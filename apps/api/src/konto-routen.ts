@@ -17,7 +17,7 @@ import { ZWECK_TEXT, ZWECKE, type ZugangsAnfragen } from "./zugang.ts";
 import { FEHLER_GRENZEN, type Fehlerberichte } from "./fehlerberichte.ts";
 import { grundPruefen, KATEGORIEN, type Meldungen } from "./meldungen.ts";
 import { MAX_BYTES, type KontoFahrten } from "./kontofahrten.ts";
-import { EINSTELLUNGEN_SYNC, funkenPlausibel, HEIMAT_SYNC, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
+import { EINSTELLUNGEN_SYNC, FAVORITEN_SYNC, funkenPlausibel, HEIMAT_SYNC, SPIEL_MAX_BYTES, type KontoSpiel } from "./kontospiel.ts";
 import { OUTFIT_LIMIT, outfitAnfrage, type KontoOutfits } from "./kontooutfits.ts";
 import { KIEZ_GRENZEN, type KiezBesuche } from "./kiezbesuch.ts";
 import type { Umgebung } from "./umgebung.ts";
@@ -187,7 +187,7 @@ export async function kontoRoutenRegistrieren(app: FastifyInstance, d: KontoDeps
     app.put("/api/konto/spiel", { bodyLimit: SPIEL_MAX_BYTES + 10_000, logLevel: "warn" }, async (req, reply) => {
       const k = brauchtKonto(req, reply); if (!k) return reply;
       const p = z.object({
-        daten: z.object({ spiel: z.record(z.string(), z.unknown()), figur: z.object({ aussehen: z.record(z.string(), z.unknown()), um: z.number().int().min(0) }).strict(), heimat: HEIMAT_SYNC.optional(), einstellungen: EINSTELLUNGEN_SYNC.optional() }).strict(),
+        daten: z.object({ spiel: z.record(z.string(), z.unknown()), figur: z.object({ aussehen: z.record(z.string(), z.unknown()), um: z.number().int().min(0) }).strict(), heimat: HEIMAT_SYNC.optional(), einstellungen: EINSTELLUNGEN_SYNC.optional(), favoriten: FAVORITEN_SYNC.optional() }).strict(),
         geaendert: z.number().int().positive(),
       }).strict().safeParse(req.body);
       if (!p.success) return reply.code(400).send(fehler("ungueltige_anfrage", "Spielstand ungültig"));

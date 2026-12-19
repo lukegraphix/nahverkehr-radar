@@ -11,6 +11,7 @@ import { board } from "./api.ts";
 import { fahrzeugSvg, fahrzeugTyp } from "./fahrzeugbilder.ts";
 import { LinienMarke } from "./RadarAnsicht.tsx";
 import { uhrzeit } from "./format.ts";
+import { FavoritStern } from "./Favoriten.tsx";
 
 type Groesse = "mini" | "normal" | "gross";
 const JETZT_MS = 2 * 60_000, BIS_MS = 30 * 60_000, JE_STEIG = 3;
@@ -96,6 +97,7 @@ export function BahnhofAnsicht({ haltId, onZu, onFahrt }: { haltId: string; onZu
     <div className={`bahnhof-fenster ${groesse}`} role="dialog" aria-label={`Bahnhofsansicht ${name}`}>
       <div className="bf-kopf">
         <strong>🚉 {name}</strong>
+        {t?.halt.schluessel && <FavoritStern halt={t.halt} />}
         <span className="bf-knoepfe">
           <button className="bf-knopf" aria-label="Bahnhofsansicht minimieren" title="Minimieren" onClick={() => setGroesse("mini")}>–</button>
           <button className="bf-knopf" aria-label={groesse === "gross" ? "Bahnhofsansicht verkleinern" : "Bahnhofsansicht vergrößern"} title={groesse === "gross" ? "Verkleinern" : "Vergrößern"} onClick={() => setGroesse(groesse === "gross" ? "normal" : "gross")}>{groesse === "gross" ? "⤡" : "⤢"}</button>

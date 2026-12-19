@@ -1645,3 +1645,13 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .knopf-fahrzeug.aktiv .kf-pfeil { color: #fff; }
 /* Kompass nur, wenn die Karte gedreht ist (Kinokamera); Tipp = zurück auf Norden */
 .maplibregl-map:not(.karte-gedreht) .maplibregl-ctrl-compass { display: none; }
+
+/* Haltestellenfavoriten */
+.favorit-stern { display: inline-flex; align-items: center; gap: 0.25rem; }
+.stern-knopf { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--akzent); font-size: 1.4rem; line-height: 1; cursor: pointer; border-radius: 50%; }
+.stern-knopf:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.stern-meldung:empty { display: none; }
+.favoriten-klappe { margin: 0.25rem 0 0.5rem; }
+.favoriten-klappe > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.favoriten-liste { list-style: none; margin: 0; padding: 0; }
+.favorit-eintrag { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem; border: 0; border-bottom: 1px solid var(--linie, rgba(127,127,127,.25)); background: none; color: inherit; text-align: left; cursor: pointer; }
