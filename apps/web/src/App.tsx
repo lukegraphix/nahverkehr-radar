@@ -430,7 +430,7 @@ export function App() {
     : tab === "fahrten" ? { titel: "Meine Fahrten", info: "Gemerkte und begleitete Verbindungen" }
     : moderation ? { titel: "Moderation", info: "Fahrgastmeldungen prüfen" }
     : tab === "meinradar" ? { titel: "Mein Radar", info: "Figur, Kiez, Funken, Ziele, Sammelbuch" }
-    : { titel: "Einstellungen", info: konto.stand?.konto ? `Angemeldet · ${konto.stand.konto.email}` : "Darstellung, Konto, Reise, Legende" };
+    : { titel: "Einstellungen", info: konto.stand?.konto ? `Angemeldet · ${konto.stand.konto.email}` : "Konto, Benachrichtigungen, Datenschutz, Hilfe" };
 
   // Die Begleitung bleibt montiert, auch wenn ein anderer Reiter offen ist: GPS, Einstieg, Funde und die
   // Test-Simulation laufen weiter; sichtbar ist sie nur in der Begleitungsansicht.
@@ -474,7 +474,7 @@ export function App() {
     <EinstellungenAnsicht onAnleitung={() => setAnleitung(true)} onInstallieren={laeuftAlsApp() ? undefined : () => setInstallAnlass("einstellungen")} konto={<>
       {kontoMeldung && <p className={`hinweis ${kontoMeldung.art === "fehler" ? "fehler" : "info"}`} role="status">{kontoMeldung.text}</p>}
       <KontoBereich onModeration={() => setModeration(true)} onBetrieb={() => setBetriebSicht(true)} />
-    </>} />
+    </>} verwaltung={<KontoBereich teil="verwaltung" onModeration={() => setModeration(true)} onBetrieb={() => setBetriebSicht(true)} />} />
   );
 
   const tabWahl = (t: Tab) => { setTab(t); setFahrtId(null); setModeration(false); setBetriebSicht(false); if (t === "meinradar") { setKiezStart(0); setFreundeStart(0); setSprung(null); setProfilNeu((n) => n + 1); } setBegleitungSicht(false); if (t === "route") setVorlage(null); if (panel === "zu") setPanel("auf"); };

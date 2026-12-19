@@ -386,12 +386,14 @@ export function ModerationAnsicht({ onZurueck }: { onZurueck: () => void }) {
 }
 
 /** Inhalt der Gruppe „Konto“ in den Einstellungen. */
-export function KontoBereich({ onModeration, onBetrieb }: { onModeration: () => void; onBetrieb?: () => void }) {
+/** teil „konto“: Anmeldung, Sicherung, Löschen; teil „verwaltung“: Admin-, Moderations- und Betreiberfunktionen. */
+export function KontoBereich({ onModeration, onBetrieb, teil = "konto" }: { onModeration: () => void; onBetrieb?: () => void; teil?: "konto" | "verwaltung" }) {
   const { stand, fehler } = useKonto();
   const [frage, setFrage] = useState(false);
   const [einladen, setEinladen] = useState(false);
   if (!stand) return <p className="klein">{fehler ? "Kontostatus nicht abrufbar." : "lädt …"}</p>;
   if (!stand.konto) {
+    if (teil === "verwaltung") return null;
     return (
       <div className="konto-aus">
         <p className="klein einst-hinweis">Ein Konto brauchst du nur zum Melden von Beobachtungen{stand.zugang === "invite" ? " und während der Testphase" : ""}. Merken, Begleiten und Erinnerungen funktionieren ohne.</p>
@@ -403,14 +405,8 @@ export function KontoBereich({ onModeration, onBetrieb }: { onModeration: () => 
   const k = stand.konto;
   const mod = k.rolle === "moderator" || k.rolle === "admin";
   const betreiber = k.rolle === "betreiber";
-  return (
+  if (teil === "verwaltung") return (
     <>
-      <div className="einst-zeile">
-        <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}{k.betreiberName ? ` · ${k.betreiberName}` : ""}</span></div>
-        <div className="einst-wert"><button className="knopf" onClick={() => void abmeldenMitAufraeumen(async () => { await abgleichen(); await spielAbgleichen(); })}>Abmelden</button></div>
-      </div>
-      <FahrtenSichern />
-      <SpielSichern />
       {k.rolle === "admin" && <>
         <EinladungsmodusZeile />
         {onBetrieb && <button className="einst-link" onClick={onBetrieb}><UiSymbol name="info" groesse={18} /> Betrieb: Statistik und Serverleistung <UiSymbol name="rechts" groesse={16} /></button>}
@@ -427,6 +423,16 @@ export function KontoBereich({ onModeration, onBetrieb }: { onModeration: () => 
           <button className="einst-link" onClick={onModeration}><UiSymbol name="schild" groesse={18} /> Zugangsanfragen, Fehlerberichte, Meldungen <UiSymbol name="rechts" groesse={16} /></button>
         </>
       )}
+    </>
+  );
+  return (
+    <>
+      <div className="einst-zeile">
+        <div className="einst-text"><span className="konto-mail"><UiSymbol name="person" groesse={18} /> {k.email}</span><span className="klein">{ROLLE[k.rolle]}{k.betreiberName ? ` · ${k.betreiberName}` : ""}</span></div>
+        <div className="einst-wert"><button className="knopf" onClick={() => void abmeldenMitAufraeumen(async () => { await abgleichen(); await spielAbgleichen(); })}>Abmelden</button></div>
+      </div>
+      <FahrtenSichern />
+      <SpielSichern />
       <div className="einst-zeile">
         <div className="einst-text"><span>Konto löschen</span><span className="klein">Entfernt Adresse, Sitzungen, Meldungen und Stimmen sofort</span></div>
         <div className="einst-wert">

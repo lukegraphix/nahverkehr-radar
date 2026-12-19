@@ -1682,3 +1682,20 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .ko-figur .f-svg { display: block; }
 .ko-gespiegelt .f-svg { transform: scaleX(-1); }
 .ko-aufgaben > li.erfuellt { color: var(--akzent); font-weight: 600; }
+
+/* Einstellungen: Startliste mit Unterseiten */
+.einst-start { display: grid; gap: 0.75rem; }
+.einst-konto-karte, .einst-unterstuetzen { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 64px; padding: 0.6rem 0.9rem; border: 0; border-radius: 18px; background: var(--hg2); color: var(--text); text-align: left; text-decoration: none; font: inherit; cursor: pointer; }
+.einst-konto-karte .einst-text, .einst-unterstuetzen .einst-text, .einst-menue-zeile .einst-text { flex: 1; display: grid; gap: 0.1rem; min-width: 0; }
+.einst-konto-karte strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.einst-konto-bild { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--akzent) 18%, var(--hg2)); color: var(--akzent); flex: none; }
+.einst-unterstuetzen { background: color-mix(in srgb, #f59e0b 14%, var(--hg2)); }
+.einst-unterstuetzen > span[aria-hidden] { font-size: 1.4rem; width: 40px; text-align: center; }
+.einst-menue { padding: 0.2rem 0.4rem; }
+.einst-menue-zeile { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 58px; padding: 0.35rem 0.5rem; border: 0; border-top: 1px solid var(--linie); background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.einst-menue-zeile:first-child { border-top: 0; }
+.einst-menue-zeile:focus-visible, .einst-konto-karte:focus-visible, .einst-unterstuetzen:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.einst-menue-symbol { width: 32px; text-align: center; font-size: 1.25rem; flex: none; }
+.einst-menue-zeile .ui-symbol:last-child, .einst-konto-karte .ui-symbol:last-child, .einst-unterstuetzen .ui-symbol:last-child { color: var(--leise); }
+.einst-version { text-align: center; color: var(--leise); margin: 0.25rem 0 0; }
+.einst-seitentitel { margin: 0.4rem 0.2rem 0; font-size: 1.25rem; }

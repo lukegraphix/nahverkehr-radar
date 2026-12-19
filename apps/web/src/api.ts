@@ -218,6 +218,8 @@ export const adminSchenken = (b: { freund?: string; email?: string; anzahl: numb
 
 // ---- Extras ----
 export const extrasLaden = () => hole<{ gegenstaende: string[] }>("/api/extras");
+export const benachrichtigungenLaden = () => hole<{ mailKollektion: boolean; mailMoeglich: boolean }>("/api/konto/benachrichtigungen");
+export const benachrichtigungenSetzen = (b: { mailKollektion: boolean }) => post<{ mailKollektion: boolean }>("/api/konto/benachrichtigungen", b, "PUT");
 /** Ko-fi-Mitgliedschaft simulieren (gleicher Server-Weg wie der Webhook, ohne Zahlung). */
 export const adminExtrasEntfernen = () => hole<{ entfernt: number }>("/api/admin/extras/ich", undefined, { method: "DELETE" });
 export const adminKofiSimulieren = (b: { email: string; stufe: "fruehschicht" | "liniencrew" | "kiezatelier" }) => post<{ ergebnis: "zugeordnet" | "wartet" | "doppelt" | "ignoriert"; stufe: string }>("/api/admin/kofi/simulieren", b);
