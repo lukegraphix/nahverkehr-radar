@@ -218,6 +218,21 @@ function haarVorne(a: Aussehen, f: string): string {
     default: return freieFrisur(a.frisur, "vorne", f);
   }
 }
+/**
+ * Vorderansicht: Haar unter einer deckenden Kopfbedeckung. Die vollständige Frisur wird gezeichnet und oberhalb
+ * der Hutkante abgeschnitten – so bleiben Schläfen, Seiten und lange Haare sichtbar (passend zu Profil und Rücken),
+ * ohne dass Haar durch flache Hüte sticht. Der Hut liegt darüber.
+ */
+function haarUnterHut(a: Aussehen, f: string): string {
+  if (a.kopf === "kopftuch") return haarVorne(a, f);
+  const deckt = a.hut ? !hutOffen(a.hut) : a.kopf !== "keins";
+  if (!deckt) return haarVorne(a.hut ? { ...a, kopf: "keins" } : a, f);
+  if (a.frisur === "frisur-kupferstraehne") return haarVorne(a.hut ? { ...a, kopf: "muetze" } : a, f);
+  const kante = a.hut ? HUT_KANTE[a.hut] ?? 11.5 : a.kopf === "cap" ? 11 : 13;
+  return `<clipPath id="f-haarkante"><rect x="-10" y="${kante}" width="68" height="70"/></clipPath><g clip-path="url(#f-haarkante)">${haarVorne({ ...a, kopf: "keins" }, f)}</g>`;
+}
+/** Unterkante deckender Hüte in der Vorderansicht (Haar darunter sichtbar); Standard 11,5. */
+const HUT_KANTE: Record<string, number> = {};
 function kopfbedeckung(a: Aussehen): string {
   const c = farbe(a, "kopf");
   switch (a.kopf) {
@@ -432,7 +447,7 @@ export function figurSvg(a: Aussehen = aktuell, breite = 46, ansicht: Ansicht = 
       <circle cx="24" cy="18" r="11" fill="${haut}" stroke="#1f2937" stroke-width="1.3"/>
       ${a.ohrringe && a.kopf !== "kopftuch" ? `<circle cx="13.2" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/><circle cx="34.8" cy="22" r="1.3" fill="#fbbf24" stroke="#1f2937" stroke-width=".5"/>` : ""}
       ${bart(a, haarFarbe)}
-      ${haarVorne(a.hut && a.kopf !== "kopftuch" ? { ...a, kopf: hutOffen(a.hut) ? "keins" : "muetze" } : a, haar)}${kopfTeile}
+      ${haarUnterHut(a, haar)}${kopfTeile}
       <g class="f-augen"><circle cx="20" cy="19" r="1.7" fill="#1f2937"/><circle cx="28" cy="19" r="1.7" fill="#1f2937"/></g>
       ${a.brille ? `<g fill="none" stroke="#1f2937" stroke-width="1"><circle cx="20" cy="19" r="3.3"/><circle cx="28" cy="19" r="3.3"/><path d="M23.3 19 L24.7 19"/></g>` : ""}
       <path d="M20.5 23.6 Q24 26.6 27.5 23.6" class="f-mund"/>
