@@ -310,3 +310,4 @@ export { anzeigeName } from "./anzeigename.ts";
 export * from "./begleitung.ts";
 export { textPruefen, filterNormal } from "./filter.ts";
 export * from "./geschenke.ts";
+export * from "./kollektionen.ts";
