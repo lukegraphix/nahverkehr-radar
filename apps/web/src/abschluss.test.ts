@@ -174,3 +174,52 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     expect(ab.abschluss("r-pubi")?.eingestiegen).toBe(true);
   });
 });
+
+describe("Gesperrtes Display während der Fahrt: Start-Ziel-Beleg (Live-Fall 21.12.: drei Busfahrten ohne Funken)", () => {
+  const START = { lat: 51.345, lon: 12.381 };
+  it("am Einstieg zur Abfahrt + am Ziel nach Ankunft: alle Abschnitte, Abschluss, Tageszähler und neue Linie", async () => {
+    const { ab, spiel } = await laden();
+    ab.abschlussMerken(reise(), "#ea580c");
+    const vorher = spiel.spielstand().funken;
+    ab.startBelegPruefen("r-pubi", mess(START, -3)); // App 3 min vor Abfahrt am Halt offen, dann gesperrt
+    expect(ab.offenUndBestaetigt().map((x) => x.reiseId)).toEqual(["r-pubi"]); // Wiederöffnen fragt einmal GPS ab
+    expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 38), T0 + 38 * 60_000)).toEqual(["r-pubi"]);
+    const s = spiel.spielstand();
+    expect(s.funken - vorher).toBeGreaterThanOrEqual(2 * spiel.FUNKEN.fahrt + spiel.FUNKEN.abschluss);
+    expect(s.woche.zaehler.neueLinie).toBeGreaterThanOrEqual(1);
+    expect(s.tag.zaehler.fahrten).toBe(2);
+    expect(ab.abschluss("r-pubi")).toMatchObject({ status: "angekommen", bestaetigt: [0, 2] });
+    // erneutes Prüfen bucht nichts doppelt
+    const f = s.funken;
+    ab.abschluesseNachpruefen(mess(ZIEL_HALT, 45), T0 + 45 * 60_000);
+    expect(spiel.spielstand().funken).toBe(f);
+  });
+  it("kein Beleg: nicht am Halt, zu früh am Halt oder Ankunft schneller als möglich", async () => {
+    const { ab, spiel } = await laden();
+    ab.abschlussMerken(reise(), "#ea580c");
+    const vorher = spiel.spielstand().funken;
+    ab.startBelegPruefen("r-pubi", mess({ lat: 51.36, lon: 12.40 }, -3)); // 2 km entfernt
+    ab.startBelegPruefen("r-pubi", mess(START, -40)); // viel zu früh
+    expect(ab.abschluss("r-pubi")?.startBeleg).toBeUndefined();
+    expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 38), T0 + 38 * 60_000)).toEqual([]);
+    expect(spiel.spielstand().funken).toBe(vorher);
+    // Beleg vorhanden, aber Ankunft am Ziel schon 5 min nach dem Beleg bei 36 min Fahrzeit -> nicht plausibel (auch zu früh)
+    ab.startBelegPruefen("r-pubi", mess(START, 1));
+    expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 6), T0 + 6 * 60_000)).toEqual([]);
+    // mehr als 3 h nach Plan -> kein Beleg mehr über das Ziel
+    expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 36 + 200), T0 + 236 * 60_000)).toEqual([]);
+  });
+  it("teilweise GPS-bestätigt: fehlende Abschnitte werden nachgetragen, bestätigte nicht doppelt", async () => {
+    const { ab, spiel } = await laden();
+    ab.abschlussMerken(reise(), "#ea580c");
+    ab.abschnittBestaetigen("r-pubi", 0);
+    spiel.spielEreignis({ art: "einstieg", schluessel: "r-pubi|0", halt: { key: "Hbf@51.345,12.381", name: "Hbf" }, linie: { linie: "S1", vm: "tram", betreiber: "LVB", farbe: "#ea580c" }, umstieg: false });
+    const nachEinstieg = spiel.spielstand().funken;
+    ab.startBelegPruefen("r-pubi", mess(START, -2));
+    ab.abschluesseNachpruefen(mess(ZIEL_HALT, 38), T0 + 38 * 60_000);
+    expect(spiel.spielstand().verlauf.filter((v) => v.grund.includes("Angekommen")).length).toBe(1);
+    expect(spiel.spielstand().funken - nachEinstieg).toBeGreaterThanOrEqual(spiel.FUNKEN.fahrt + spiel.FUNKEN.abschluss);
+    expect(ab.abschluss("r-pubi")?.bestaetigt.sort()).toEqual([0, 2]);
+    expect(spiel.spielstand().tag.zaehler.fahrten).toBe(2);
+  });
+});

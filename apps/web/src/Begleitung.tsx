@@ -29,7 +29,7 @@ import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesu
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testFlag, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
 import { fundPunkte } from "./kieze.ts";
-import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, einstiegMerken, gefeiertMerken, verdachtMerken } from "./abschluss.ts";
+import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, einstiegMerken, gefeiertMerken, mitBeleg, startBelegPruefen, verdachtMerken } from "./abschluss.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
@@ -195,7 +195,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   // Ankunft: nach Fahrplan (mit Verspätung) oder früher per plausibler GPS-Zielnähe nach bestätigter Mitfahrt
   const gpsAngekommen = abschlussStand?.status === "angekommen";
   const { phase, index } = gpsAngekommen ? { phase: "beendet" as const, index: reise.abschnitte.length - 1 } : zeitPhase;
-  const abschlussOffen = abschlussStand?.status === "offen" && abschlussStand.bestaetigt.length > 0 && !abschlussStand.verdacht;
+  const abschlussOffen = abschlussStand?.status === "offen" && mitBeleg(abschlussStand);
   // GPS nur bei sichtbarer App und laufender Fahrt. Je Sitzung genau eine Beobachtung; eine
   // Einzelmessung nur als Rückfall, wenn nach 3 s nichts Brauchbares kam (gpsSitzung.ts).
   const fahrtBeendet = phase === "beendet";
@@ -228,7 +228,11 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     return () => { document.removeEventListener("visibilitychange", sicht); beenden(); };
   }, [pausiert, fahrtBeendet, abschlussOffen]);
   // Zielnähe mit jeder Messung prüfen (keine zusätzliche Abfrage)
-  useEffect(() => { const m = messungen.at(-1); if (m && abschlussOffen) abschluesseNachpruefen(m, Date.now(), reise.id); }, [messungen, abschlussOffen]);
+  useEffect(() => {
+    const m = messungen.at(-1); if (!m) return;
+    startBelegPruefen(reise.id, m); // am Einstiegshalt zur Abfahrt: Beleg für gesperrtes Display während der Fahrt
+    if (abschlussOffen) abschluesseNachpruefen(m, Date.now(), reise.id);
+  }, [messungen, abschlussOffen]);
 
   // Teilweg für die Richtungsprüfung: aktueller Fußweg oder aktuelle Fahrt
   const teilweg: LonLat[] = useMemo(() => {
