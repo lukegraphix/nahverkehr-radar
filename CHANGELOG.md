@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.4.1] – 2026-12-21
+
+### Behoben
+- Fahrtbegleitung mit gesperrtem Display: Fahrten brachten keine Funken, zählten nicht für Tages- und Wochenziele (z. B. „neue Linie“) und nicht für Kollektionen, weil unterwegs keine GPS-Messung möglich ist. Jetzt genügt ein Beleg an beiden Enden: Die App war zur Abfahrt am Einstiegshalt geöffnet und wird nach der Ankunftszeit am Ziel wieder geöffnet. Dann werden alle Abschnitte einmalig nachgebucht. Zeit allein zählt weiterhin nicht; zu frühe Ankunft, falsche Orte und GPS-Verdacht bleiben ausgeschlossen.
+
 ## [0.4.0] – 2026-12-19
 
 ### Neu
