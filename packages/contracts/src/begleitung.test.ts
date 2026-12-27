@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alarmAnpassen, einstiegPruefen, planzeitBei, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung } from "./begleitung.ts";
+import { alarmAnpassen, einstiegPruefen, planzeitBei, kursPruefen, liveSchritte, losgehzeit, phase, projektion, type LonLat, type Messung, unterwegsPruefen } from "./begleitung.ts";
 import type { Reise } from "./index.ts";
 
 describe("Losgehzeit", () => {
@@ -143,5 +143,25 @@ describe("einstiegPruefen", () => {
   });
   it("vor dem Prüffenster: warten", () => {
     expect(einstiegPruefen(STRECKE, HALT, ab, [], ab - 600_000).status).toBe("warten");
+  });
+});
+
+describe("unterwegsPruefen (Web-App, wenige Messungen nach dem Öffnen)", () => {
+  const linie: LonLat[] = [[12.0, 51.2], [12.1, 51.2], [12.2, 51.2]]; // ~14 km nach Osten
+  const m = (lon: number, s: number, genauigkeitM = 65, lat = 51.2) => ({ lon, lat, genauigkeitM, zeit: 1_000_000 + s * 1000 });
+  it("Einstieg belegt: eine Messung auf der Strecke genügt, am Einstiegshalt oder abseits nicht", () => {
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.08, 0)], true)).toBe(true);
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.001, 0)], true)).toBe(false);
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.08, 0, 65, 51.22)], true)).toBe(false);
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.08, 0, 1500)], true)).toBe(false);
+  });
+  it("ohne Beleg: nur Fahrtempo in Fahrtrichtung, nicht Stillstand oder Gegenrichtung", () => {
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.08, 0)], false)).toBe(false);
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.08, 0), m(12.08, 60)], false)).toBe(false);
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.08, 0), m(12.083, 10)], false)).toBe(true);
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.083, 0), m(12.08, 10)], false)).toBe(false);
+  });
+  it("iPhone: erst grobe Funkzelle, dann echte Position kilometerweit entfernt – kein Problem", () => {
+    expect(unterwegsPruefen(linie, linie[0]!, [m(12.0, 0, 3000), m(12.1, 4)], true)).toBe(true);
   });
 });

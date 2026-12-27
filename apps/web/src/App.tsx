@@ -82,7 +82,7 @@ export interface LiveStatus { schritt: LiveSchritt | null; erinnerungUm: string 
 function LiveLeiste({ live, jetzt, onOeffnen }: { live: LiveStatus; jetzt: number; onOeffnen: () => void }) {
   const s = live.schritt;
   if (!s) return null;
-  const min = Math.round((Date.parse(s.zeit) - jetzt) / 60_000);
+  const min = Math.round((Date.parse(s.bis ?? s.zeit) - jetzt) / 60_000);
   return (
     <button className="live-leiste" onClick={onOeffnen} aria-label={`Live: ${s.titel}, ${s.text}, ${min > 0 ? `in ${min} Minuten` : "jetzt"}. Begleitung öffnen`}>
       <span className="live-punkt" aria-hidden />
@@ -439,7 +439,7 @@ export function App() {
   // Test-Simulation laufen weiter; sichtbar ist sie nur in der Begleitungsansicht.
   const begleitungsAnsicht = begleitung ? (
     <div>
-      <Begleitung key={begleitung.id} reise={begleitung} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onFigur={setIchZustand} onReiseAendern={(r) => { fahrtMerken(r, null, true); setBegleitung(r); setReise(r); }}
+      <Begleitung key={begleitung.id} reise={begleitung} onBeenden={() => { setBegleitung(null); setBegleitungSicht(false); setEigenePos(null); }} onPosition={setEigenePos} onLive={setLive} onZeigen={() => { setBegleitungSicht(true); setTab("route"); setFahrtId(null); if (panel === "zu") setPanel("auf"); }} onFigur={setIchZustand} onReiseAendern={(r) => { fahrtMerken(r, null, true); setBegleitung(r); setReise(r); }}
         onAlternative={(pos) => { setBegleitung(null); setPunkt({ ...pos, quelle: "gps" }); setTab("route"); }} />
     </div>
   ) : null;

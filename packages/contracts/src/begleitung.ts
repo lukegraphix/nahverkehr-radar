@@ -115,6 +115,29 @@ export function kursPruefen(linie: LonLat[], messungen: Messung[], vorher: Kurs 
   return { ...basis, kurs: "auf_kurs", grund: null };
 }
 
+/**
+ * Web-App ohne Hintergrund-GPS: Nach dem Öffnen gibt es oft nur wenige, ungenaue Messungen. Mitfahrt gilt als belegt,
+ * wenn die letzte Messung auf der Strecke und klar hinter dem Einstieg liegt und entweder der Einstieg schon belegt ist
+ * (`vorbelegt`: am Einstiegshalt gewesen oder vorige Fahrt bestätigt) oder zwei Messungen Fahrtempo in Fahrtrichtung zeigen.
+ */
+export const UNTERWEGS = { maxGenauigkeitM: 200, minKorridorM: 150, wegM: 500, wegAnteil: 0.3, tempoMs: 4, minBewegungM: 80 } as const;
+export function unterwegsPruefen(linie: LonLat[], einstieg: LonLat, messungen: Messung[], vorbelegt: boolean): boolean {
+  if (linie.length < 2) return false;
+  const ok = messungen.filter((m) => m.genauigkeitM <= UNTERWEGS.maxGenauigkeitM).sort((a, b) => a.zeit - b.zeit)
+    .map((m) => ({ m, ...projektion(linie, [m.lon, m.lat]) }))
+    .filter((x) => x.abstandM <= Math.max(UNTERWEGS.minKorridorM, x.m.genauigkeitM));
+  const b = ok.at(-1);
+  if (!b || b.m.zeit !== Math.max(...messungen.map((m) => m.zeit))) return false;
+  let laenge = 0;
+  for (let i = 1; i < linie.length; i++) laenge += meterZwischen(linie[i - 1]!, linie[i]!);
+  if (b.fortschrittM - projektion(linie, einstieg).fortschrittM < Math.min(UNTERWEGS.wegM, laenge * UNTERWEGS.wegAnteil)) return false;
+  if (vorbelegt) return true;
+  return ok.some((a) => {
+    const s = (b.m.zeit - a.m.zeit) / 1000, weg = b.fortschrittM - a.fortschrittM;
+    return s >= 3 && weg >= Math.max(UNTERWEGS.minBewegungM, (a.m.genauigkeitM + b.m.genauigkeitM) / 2) && weg / s >= UNTERWEGS.tempoMs;
+  });
+}
+
 // ---------- Phasen ----------
 export type Phase = "fussweg" | "warten" | "fahrt" | "umstieg" | "beendet";
 
@@ -136,7 +159,10 @@ export function phase(abschnitte: PhasenAbschnitt[], jetzt: number, amEinstiegsh
 // ---------- Live-Schritte (Live-Leiste in der App, optionale Sperrbildschirm-Updates) ----------
 
 export interface LiveSchritt {
+  /** Zeitpunkt der Meldung (Push); Ein-/Ausstieg kommen 2 min vorher. */
   zeit: string;
+  /** Tatsächlicher Zeitpunkt (Ab-/Ankunft) für die Restzeit in der App; fehlt = zeit. */
+  bis?: string;
   art: "losgehen" | "einsteigen" | "aussteigen" | "umstieg" | "ankunft";
   titel: string;
   text: string;
@@ -162,13 +188,13 @@ export function liveSchritte(reise: Reise, losgehen: Date | null): LiveSchritt[]
   fahrten.forEach((f, i) => {
     const ab = z(f.einstieg.zeit), an = z(f.ausstieg.zeit);
     if (i === 0) {
-      s.push({ zeit: minus(ab, 2), art: "einsteigen", titel: `${f.linie} kommt gleich`, text: `Richtung ${f.richtung}, ab ${hhmm(ab)}${gleis(f.einstieg.steig, f.verkehrsmittel)}`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
+      s.push({ zeit: minus(ab, 2), bis: ab, art: "einsteigen", titel: `${f.linie} kommt gleich`, text: `Richtung ${f.richtung}, ab ${hhmm(ab)}${gleis(f.einstieg.steig, f.verkehrsmittel)}`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
     } else {
       const vorher = fahrten[i - 1]!;
       const puffer = Math.round((Date.parse(ab) - Date.parse(z(vorher.ausstieg.zeit))) / 60_000);
       s.push({ zeit: z(vorher.ausstieg.zeit), art: "umstieg", titel: `Umstieg in ${f.linie}`, text: `Ab ${f.einstieg.name} um ${hhmm(ab)}${gleis(f.einstieg.steig, f.verkehrsmittel)} · ${puffer} min Zeit`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
     }
-    s.push({ zeit: minus(an, 2), art: "aussteigen", titel: i === fahrten.length - 1 ? "Gleich aussteigen" : "Gleich umsteigen", text: `${f.ausstieg.name} um ${hhmm(an)}`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
+    s.push({ zeit: minus(an, 2), bis: an, art: "aussteigen", titel: i === fahrten.length - 1 ? "Gleich aussteigen" : "Gleich umsteigen", text: `${f.ausstieg.name} um ${hhmm(an)}`, linie: f.linie, verkehrsmittel: f.verkehrsmittel });
   });
   s.push({ zeit: reise.ende, art: "ankunft", titel: "Angekommen", text: "Gute Weiterreise!", linie: null, verkehrsmittel: null });
   return s.sort((a, b) => a.zeit.localeCompare(b.zeit));

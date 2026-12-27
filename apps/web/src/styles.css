@@ -667,7 +667,7 @@ button.einst-link .ui-symbol:last-child { margin-left: auto; color: var(--leise)
   box-shadow: var(--schatten); animation: funken-ein 0.35s ease-out, funken-aus 0.5s ease-in 5s forwards; }
 @keyframes funken-ein { from { transform: translateY(-8px) scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes funken-aus { to { transform: translateY(-6px); opacity: 0; } }
-.checkin-karte { display: grid; gap: 0.6rem; padding: 0.8rem; margin: 0.5rem 0; border-radius: 18px; background: var(--hg2); border: 2px solid #f59e0b; animation: funken-ein 0.35s ease-out; }
+.checkin-karte { position: fixed; z-index: 1000; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; box-shadow: 0 10px 36px rgb(15 23 42 / 0.35); color: var(--text); display: grid; gap: 0.6rem; padding: 0.8rem; border-radius: 18px; background: var(--hg2); border: 2px solid #f59e0b; animation: funken-ein 0.35s ease-out; }
 .ck-kopf { display: flex; gap: 0.6rem; align-items: center; }
 .ck-kopf > div { display: grid; gap: 0.15rem; }
 .ck-figur { flex: none; }
@@ -1715,3 +1715,7 @@ button:active > .dreh-links { transform: rotate(-45deg); }
 .chip.vm-tram { --chip-hg: #ea580c; } .chip.vm-bus { --chip-hg: #9333ea; } .chip.vm-faehre { --chip-hg: #0891b2; }
 .primaer .vm-symbol { --symbol-loch: #3552e6; }
 .status-chip .vm-symbol { --symbol-loch: var(--hg); }
+
+/* Tab-Leiste mit sechs Einträgen (laufende Begleitung): Breite nach Inhalt, nichts ragt über den Rand */
+.schmal .navigation:has(.nav-begleitung) { padding-left: 4px; padding-right: 4px; }
+.schmal .navigation:has(.nav-begleitung) .nav-tab { min-width: 0; flex: 1 1 auto; padding: 6px 3px; font-size: 0.66rem; }

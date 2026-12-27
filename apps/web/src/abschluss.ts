@@ -15,8 +15,8 @@ export interface Abschluss {
   ausgestempelt: number[];
   /** Einstieg in die erste Fahrt erkannt oder bestätigt – übersteht Neuladen/Update, sonst führte die App wieder zum Einstieg. */
   eingestiegen?: boolean;
-  /** GPS-Verdacht: diese Reise bringt keine Funken. */
-  verdacht: boolean;
+  /** Zuletzt beantwortete „Alles gut?“-Frage je Abschnitt (ms) – übersteht das Beenden der App durch iOS. */
+  gefragt?: Record<string, number>;
   status: "offen" | "angekommen";
   /** Jubel und Belohnung wurden sichtbar gezeigt. */
   gefeiert: boolean;
@@ -69,8 +69,8 @@ export function abschlussMerken(reise: Reise, farbe: string) {
   const erste = reise.abschnitte.find((x) => x.art === "fahrt");
   const start = erste && erste.art === "fahrt" ? { lat: erste.einstieg.lat, lon: erste.einstieg.lon, abMs: Date.parse(erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant) } : undefined;
   a[reise.id] = { reiseId: reise.id, ziel, halt: { name: h.name, lat: h.lat, lon: h.lon }, farbe,
-    bestaetigt: alt?.bestaetigt ?? [], ausgestempelt: alt?.ausgestempelt ?? [], verdacht: alt?.verdacht ?? false, eingestiegen: alt?.eingestiegen ?? false,
-    status: alt?.status ?? "offen", gefeiert: alt?.gefeiert ?? false, fahrten, ...(start ? { start } : {}), ...(alt?.startBeleg ? { startBeleg: alt.startBeleg } : {}) };
+    bestaetigt: alt?.bestaetigt ?? [], ausgestempelt: alt?.ausgestempelt ?? [], eingestiegen: alt?.eingestiegen ?? false,
+    status: alt?.status ?? "offen", gefeiert: alt?.gefeiert ?? false, fahrten, ...(start ? { start } : {}), ...(alt?.startBeleg ? { startBeleg: alt.startBeleg } : {}), ...(alt?.gefragt ? { gefragt: alt.gefragt } : {}) };
   ablegen(a);
 }
 
@@ -87,14 +87,16 @@ export function startBelegPruefen(id: string, m: Messung): void {
   });
 }
 /** Hat die Reise einen Beleg für die Mitfahrt (GPS unterwegs oder Start-Ziel-Beleg)? */
-export const mitBeleg = (a: Abschluss) => !a.verdacht && (a.bestaetigt.length > 0 || Boolean(a.startBeleg && a.fahrten?.length));
-export const verdachtMerken = (id: string) => aendern(id, (a) => ({ ...a, verdacht: true }));
+export const mitBeleg = (a: Abschluss) => a.bestaetigt.length > 0 || Boolean(a.startBeleg && a.fahrten?.length);
+export const gefragtMerken = (id: string, i: number, um = Date.now()) => aendern(id, (a) => ({ ...a, gefragt: { ...a.gefragt, [i]: um } }));
 export const gefeiertMerken = (id: string) => aendern(id, (a) => ({ ...a, gefeiert: true }));
 
-/** Start-Ziel-Beleg erfüllt? Ankunft frühestens nach dem größeren Teil der Fahrzeit, höchstens 3 h nach Plan, Start ≠ Ziel. */
+/** Reise belegt? Bestätigter Abschnitt + Ziel, sonst Start-Ziel-Beleg: Ankunft frühestens nach dem größeren Teil der Fahrzeit, höchstens 3 h nach Plan, Start ≠ Ziel. */
 function belegReicht(a: Abschluss, m: Messung): boolean {
-  if (!a.startBeleg || !a.start || !a.fahrten?.length) return false;
-  if (m.zeit > a.ziel.ankunftFahrtMs + BELEG.ankunftBisMs) return false;
+  if (!a.fahrten?.length || m.zeit > a.ziel.ankunftFahrtMs + BELEG.ankunftBisMs) return false;
+  // Eine Fahrt der Reise ist per GPS bestätigt und man ist am Ziel: die übrigen Abschnitte gehören dazu
+  if (a.bestaetigt.length) return true;
+  if (!a.startBeleg || !a.start) return false;
   if (m.zeit - a.startBeleg < Math.max(0, a.ziel.ankunftFahrtMs - a.start.abMs) * BELEG.mindestAnteilFahrzeit) return false;
   return meter(a.start, a.halt) >= BELEG.mindestAbstandM;
 }
@@ -109,9 +111,9 @@ function nachtragen(a: Abschluss): Abschluss {
   return { ...a, bestaetigt: [...a.bestaetigt, ...offen.map((f) => f.index)], eingestiegen: true };
 }
 
-/** Als angekommen markieren und – nur mit bestätigter Mitfahrt und ohne Verdacht – einmalig belohnen. */
+/** Als angekommen markieren und – nur mit bestätigter Mitfahrt – einmalig belohnen. */
 function abschliessen(a: Abschluss): Abschluss {
-  if (a.bestaetigt.length && !a.verdacht) {
+  if (a.bestaetigt.length) {
     spielEreignis({ art: "abschluss", schluessel: `abschluss|${a.reiseId}`, halt: { key: haltKey(a.halt.name, a.halt.lat, a.halt.lon), name: a.halt.name }, farbe: a.farbe });
     aktion.fahrt(a.reiseId, a.halt);
   }

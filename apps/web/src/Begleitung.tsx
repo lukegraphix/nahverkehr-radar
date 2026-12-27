@@ -3,13 +3,12 @@
  * Die genaue Position bleibt auf dem Gerät; nur für die Gehzeit geht sie kurz (im Body) an den eigenen Router.
  */
 import { kartenZeigen } from "./kartenfokus.ts";
-import { gpsPruefen } from "./gpsPruefung.ts";
 import { fahrtMitFreund, gehwegHolen, mitFahrt, reiseLive, standortFreigeben } from "./api.ts";
 import { LiveLage } from "./LiveLage.tsx";
 import { freundeAktualisieren, useFreunde } from "./freunde.ts";
 import { positionMerken } from "./standort.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EINSTIEG, RICHTUNG, abschnittZeiten, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
+import { EINSTIEG, RICHTUNG, abschnittZeiten, einstiegPruefen, kursPruefen, liveSchritte, losgehzeit, phase as phaseVon, projektion, unterwegsPruefen, type Kurs, type LiveSchritt, type LonLat, type Messung, type OffiziellerHinweis, type Reise } from "@radar/contracts";
 import { board, melden, fusswege, pushSchluessel, wacheAnlegen, wacheGehzeit, wacheLesen, wacheLive, wacheLoeschen, type WacheAntwort } from "./api.ts";
 import { uhrzeit } from "./format.ts";
 import { einstellungen } from "./einstellungen.ts";
@@ -21,7 +20,7 @@ import { MeldenBereich } from "./Meldungen.tsx";
 import { HinweisBox } from "./Hinweise.tsx";
 import { aussehen, figurSvg, type Zustand } from "./figur.ts";
 import { aktion } from "./kollektionenSpiel.ts";
-import { FUNKEN, geraetId, haltKey, spielEreignis, spielstand, tagKey } from "./spiel.ts";
+import { FUNKEN, geraetId, haltKey, hinweisZeigen, spielEreignis, spielstand, tagKey } from "./spiel.ts";
 import { gemeinsamPruefen, mitfahrerBekannt, mitfahrerEnde } from "./sozial.ts";
 import { abstandM, ANTENNE, fundOrte, fundePruefen, fundWert } from "./wirtschaft.ts";
 import { kiezeAmHalt, type OeffentlicherKiez } from "./api.ts";
@@ -29,7 +28,9 @@ import { bahnhofsKiezeFuer, testKiezeErzeugen, vorbeigefahren } from "./kiezBesu
 import { KiezBesuchDialog } from "./KiezBesuchAnsicht.tsx";
 import { simFaktor, simSpringen, simulationStarten, simulationStoppen, testFlag, testmodusAktiv, useSimulation, useTestmodus } from "./testmodus.ts";
 import { fundPunkte } from "./kieze.ts";
-import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, einstiegMerken, gefeiertMerken, mitBeleg, startBelegPruefen, verdachtMerken } from "./abschluss.ts";
+import { createPortal } from "react-dom";
+import { checkinFaellig } from "./checkin.ts";
+import { abschluss, abschlussAbonnieren, abschlussMerken, abschluesseNachpruefen, abschnittAusgestempelt, abschnittBestaetigen, einstiegMerken, gefeiertMerken, gefragtMerken, mitBeleg, startBelegPruefen } from "./abschluss.ts";
 import { kontoStand } from "./konto.ts";
 import { VM_FARBE } from "./symbole.tsx";
 import { OrtKnopf, SteigHinweisBox } from "./RouteAnsicht.tsx";
@@ -68,7 +69,9 @@ function aufLinie(linie: LonLat[], p: LonLat): { punkt: LonLat; abstandM: number
   return best;
 }
 
-export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive, onFigur, onReiseAendern }: {
+export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive, onFigur, onReiseAendern, onZeigen }: {
+  /** Begleitungsansicht nach vorn holen (z. B. Meldeformular nach „Problem …“). */
+  onZeigen?: () => void;
   reise: Reise; onBeenden: () => void; onAlternative: (von: { lat: number; lon: number }) => void;
   onPosition?: (p: KartenPosition | null) => void;
   onLive?: (l: LiveMeldung) => void;
@@ -107,6 +110,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const [zuletztGesehen, setZuletztGesehen] = useState<number | null>(null);
   const letzteGehAbfrage = useRef<{ zeit: number; pos: LonLat } | null>(null);
   const frageRef = useRef<HTMLDivElement>(null);
+  const meldenRef = useRef<HTMLDivElement>(null);
 
   const fahrten = reise.abschnitte.filter((a): a is Fahrt => a.art === "fahrt");
   const erste = fahrten[0];
@@ -203,6 +207,8 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     if (!("geolocation" in navigator)) return;
     let stop: (() => void) | null = null;
     const merken = (p: GeolocationPosition) => {
+      // iOS liefert nach dem Öffnen oft zuerst eine minutenalte Position – sie würde wie ein Sprung aussehen
+      if (Date.now() - p.timestamp > 60_000 && Date.now() - p.timestamp < 86_400_000) return;
       positionMerken(p);
       setGpsStatus("aktiv");
       setMessungen((alt) => [...alt.filter((m) => p.timestamp - m.zeit < 180_000), { lon: p.coords.longitude, lat: p.coords.latitude, genauigkeitM: p.coords.accuracy, zeit: p.timestamp }]);
@@ -246,13 +252,6 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
 
   // ---------- Gamification G1 ----------
   const aktFahrt = reise.abschnitte[index]?.art === "fahrt" ? (reise.abschnitte[index] as Fahrt) : null;
-  // GPS-Plausibilität: Fake-GPS und Sprünge bringen keine Funken. Ein einmal erkannter Verdacht gilt für die ganze Fahrt.
-  const [gpsVerdacht, setGpsVerdacht] = useState<string | null>(null);
-  useEffect(() => {
-    if (gpsVerdacht || testFlag()) return;
-    const g = gpsPruefen(messungen, phase === "fahrt" && aktFahrt ? aktFahrt.verkehrsmittel : null);
-    if (g) { setGpsVerdacht(g); verdachtMerken(reise.id); }
-  }, [messungen]);
   // Wo bin ich wirklich? Laut Fahrplan „in der Bahn“, aber weit weg von ihrer Strecke -> noch zu Fuß unterwegs.
   const fahrtLinie = useMemo((): LonLat[] => {
     if (!aktFahrt) return [];
@@ -265,11 +264,16 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   // Erste Fahrt: Laut Plan abgefahren heißt nicht eingestiegen. Ohne erkannten oder bestätigten Einstieg bleibt man
   // zu Fuß (Gehweg zum Einstieg, später zusteigen) bzw. wartet am Halt – auch wenn die Linie nah am eigenen Standort vorbeiführt.
   const ersteIndex = erste ? reise.abschnitte.indexOf(erste) : -1;
+  // Mitfahrt auch aus wenigen Messungen nach dem Öffnen (iPhone: kein GPS bei gesperrtem Display)
+  const einstiegBelegt = index === ersteIndex ? Boolean(abschlussStand?.startBeleg || abschlussStand?.eingestiegen) : Boolean(abschlussStand?.bestaetigt.some((i) => i < index));
+  const unterwegs = useMemo(() => phase === "fahrt" && aktFahrt !== null
+    && unterwegsPruefen(fahrtLinie, [aktFahrt.einstieg.lon, aktFahrt.einstieg.lat], messungen, einstiegBelegt), [phase, aktFahrt, fahrtLinie, messungen, einstiegBelegt]);
+  const mitfahrt = phase === "fahrt" && (kurs === "auf_kurs" || unterwegs);
   const einstiegFrueh = erste ? einstiegPruefen(ersteStrecke, [erste.einstieg.lon, erste.einstieg.lat], Date.parse(erste.einstieg.zeit.erwartet ?? erste.einstieg.zeit.geplant), messungen, jetzt, ersterFahrplan) : null;
   // Nach Neuladen/Update/Neustart gilt ein schon erkannter oder bestätigter Einstieg weiter (lokal gemerkt)
   const einstiegGemerkt = Boolean(abschlussStand?.eingestiegen || (ersteIndex >= 0 && abschlussStand?.bestaetigt.includes(ersteIndex)));
-  const eingestiegen = einstiegFrueh?.status === "erkannt" || einstiegManuell === "drin" || einstiegGemerkt;
-  const einstiegJetzt = einstiegFrueh?.status === "erkannt" || einstiegManuell === "drin";
+  const eingestiegen = einstiegFrueh?.status === "erkannt" || (unterwegs && index === ersteIndex) || einstiegManuell === "drin" || einstiegGemerkt;
+  const einstiegJetzt = einstiegFrueh?.status === "erkannt" || (unterwegs && index === ersteIndex) || einstiegManuell === "drin";
   useEffect(() => { if (einstiegJetzt && !einstiegGemerkt) einstiegMerken(reise.id); }, [einstiegJetzt, einstiegGemerkt]);
   const abstandEinstieg = erste && letzteM ? Math.hypot((letzteM.lon - erste.einstieg.lon) * 69_800, (letzteM.lat - erste.einstieg.lat) * 110_540) : null;
   const nochNichtDrin = phase === "fahrt" && index === ersteIndex && !eingestiegen && Boolean(letzteM && letzteM.genauigkeitM < 150);
@@ -393,7 +397,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
   const belohnt = useRef(new Set<number>(abschluss(reise.id)?.bestaetigt ?? []));
   const ausgestempelt = useRef(new Set<number>(abschluss(reise.id)?.ausgestempelt ?? []));
   useEffect(() => {
-    if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || belohnt.current.has(index) || gpsVerdacht) return;
+    if (!mitfahrt || !aktFahrt || belohnt.current.has(index)) return;
     belohnt.current.add(index);
     abschnittBestaetigen(reise.id, index);
     spielEreignis({
@@ -405,7 +409,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     aktion.einstieg(aktFahrt.einstieg, aktFahrt.linie, aktFahrt.betreiber, aktFahrt.verkehrsmittel, fahrten.indexOf(aktFahrt) > 0);
     // Gemeinsam gefahren – nur mit GPS-bestätigtem Einstieg; später einsteigende Freunde fängt das Nachsehen nach der Fahrt
     void gemeinsamPruefen(aktFahrt.fahrtId);
-  }, [phase, kurs, index]);
+  }, [mitfahrt, index]);
   // Wagen zu zweit – steigt ein Freund später zu, merkt das ein seltenes Nachsehen (alle 90 s, höchstens 8×, nur sichtbar)
   useEffect(() => {
     if (phase !== "fahrt" || !aktFahrt || !belohnt.current.has(index)) { mitfahrerEnde(); return; }
@@ -413,7 +417,7 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     let n = 0;
     const t = setInterval(() => { if (document.visibilityState === "visible" && !mitfahrerBekannt(id) && ++n <= 8) void gemeinsamPruefen(id); }, 90_000);
     return () => clearInterval(t);
-  }, [phase, kurs, index]);
+  }, [phase, mitfahrt, index]);
   useEffect(() => () => mitfahrerEnde(), []);
   const vorherIndex = useRef(index);
   useEffect(() => {
@@ -447,13 +451,13 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
     return fundOrte(halte, tagKey(new Date()), `${reise.id}|${geraetId}`);
   }, [aktFahrt]);
   useEffect(() => {
-    if (phase !== "fahrt" || kurs !== "auf_kurs" || !letzteMessung || !fundOrteHeute.length || gpsVerdacht) return;
+    if (!mitfahrt || !letzteMessung || !fundOrteHeute.length) return;
     const st = spielstand();
     const tag = tagKey(new Date());
     const schon = st.funde.tag === tag ? st.funde.keys : [];
     for (const f of fundePruefen(fundOrteHeute, letzteMessung, fundPunkte(st.gekauft), schon))
       spielEreignis({ art: "fund", key: f.key, tag, plus: fundWert(fundPunkte(st.gekauft), f.key), max: ANTENNE.maxFundeJeTag });
-  }, [letzteMessung, phase, kurs, fundOrteHeute]);
+  }, [letzteMessung, mitfahrt, fundOrteHeute]);
   // Kiez-Besuche: geöffnete Kieze an den Halten dieser Reise; beim Vorbeifahren (≤ 400 m) besuchbar
   const [kiezeStrecke, setKiezeStrecke] = useState<OeffentlicherKiez[]>([]);
   const [kiezHinweis, setKiezHinweis] = useState<OeffentlicherKiez | null>(null);
@@ -479,28 +483,32 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
       setKiezHinweis(k);
     }
   }, [letzteMessung, kiezeStrecke]);
-  const [checkin, setCheckin] = useState<{ fahrtId: string; haltName: string; um: number } | null>(null);
-  const letzterCheckin = useRef<{ fahrtId: string; bei: number }>({ fahrtId: "", bei: 0 });
+  // „Alles gut?“: gleich nach dem Öffnen während der Fahrt (und bei offener App alle paar Minuten) – die Frage bleibt
+  // stehen, bis sie beantwortet ist oder die Fahrt endet; ein gesperrtes Display lässt sie nicht verfallen.
+  const [checkin, setCheckin] = useState<{ index: number; fahrtId: string; haltId: string; haltName: string; spaet: boolean } | null>(null);
+  const gefragtBeiOeffnung = useRef<number | null>(null);
   useEffect(() => {
-    if (phase !== "fahrt" || kurs !== "auf_kurs" || !aktFahrt || checkin || gpsVerdacht) return;
-    const l = letzterCheckin.current.fahrtId === aktFahrt.fahrtId ? letzterCheckin.current.bei : 0;
-    if (passiert.length - l >= (l === 0 ? 2 : 3) && passiert.length < aktHalte.length) {
-      letzterCheckin.current = { fahrtId: aktFahrt.fahrtId, bei: passiert.length };
-      setCheckin({ fahrtId: aktFahrt.fahrtId, haltName: passiert.at(-1)!, um: Date.now() });
-    }
-  }, [passiert.length, phase, kurs]);
-  useEffect(() => { if (!checkin) return; const t = setTimeout(() => setCheckin(null), 90_000); return () => clearTimeout(t); }, [checkin?.um]);
-  function checkinAntwort(art: "puenktlich" | "abweichung" | "ueberfuellung" | "problem") {
+    if (checkin && (phase !== "fahrt" || checkin.index !== index)) { setCheckin(null); return; }
+    if (checkin || !aktFahrt || phase !== "fahrt" || document.visibilityState !== "visible") return;
+    const f = checkinFaellig({ jetzt, abMs: Date.parse(aktFahrt.einstieg.zeit.erwartet ?? aktFahrt.einstieg.zeit.geplant), anMs: Date.parse(aktFahrt.ausstieg.zeit.erwartet ?? aktFahrt.ausstieg.zeit.geplant),
+      zuletzt: abschlussStand?.gefragt?.[index] ?? null, neuGeoeffnet: gefragtBeiOeffnung.current !== wach, mitfahrt: !nichtImFahrzeug && (mitfahrt || belohnt.current.has(index) || (index === ersteIndex && eingestiegen)) });
+    if (!f) return;
+    gefragtBeiOeffnung.current = wach;
+    const name = passiert.at(-1);
+    const h = name ? aktFahrt.zwischenhalte.find((z) => z.name === name) : undefined;
+    setCheckin({ index, fahrtId: aktFahrt.fahrtId, haltId: h?.haltId ?? aktFahrt.einstieg.haltId, haltName: h?.haltId ? h.name : aktFahrt.einstieg.name, spaet: false });
+  }, [jetzt, phase, index, mitfahrt, nichtImFahrzeug, eingestiegen, wach, checkin, abschlussStand]);
+  function checkinAntwort(art: "puenktlich" | "abweichung" | "ueberfuellung" | "problem" | "spaeter", minuten: number | null = null) {
     if (!checkin || !aktFahrt) return;
-    spielEreignis({ art: "checkin", fahrtId: checkin.fahrtId });
     const c = checkin;
+    gefragtMerken(reise.id, c.index);
     setCheckin(null);
-    if (art === "problem") { setMeldenOffen(true); return; }
+    if (art === "spaeter") return;
+    spielEreignis({ art: "checkin", fahrtId: c.fahrtId });
+    if (art === "problem") { setMeldenOffen(true); onZeigen?.(); setTimeout(() => meldenRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 350); return; }
     if (!kontoStand()?.angemeldet) return;
-    void melden({
-      idempotenz: crypto.randomUUID(), fahrtId: c.fahrtId, haltId: aktFahrt.einstieg.haltId, haltName: c.haltName, linie: aktFahrt.linie, richtung: aktFahrt.richtung,
-      kategorie: art, minuten: art === "abweichung" ? (einstieg.abweichungMin ?? null) : null,
-    }).catch(() => {});
+    void melden({ idempotenz: crypto.randomUUID(), fahrtId: c.fahrtId, haltId: c.haltId, haltName: c.haltName, linie: aktFahrt.linie, richtung: aktFahrt.richtung, kategorie: art, minuten })
+      .catch(() => hinweisZeigen("Antwort nicht gesendet – keine Verbindung. Deine Funken bleiben."));
   }
   const kursDetail = teilweg.length > 1 ? kursPruefen(teilweg, messungen, kurs) : null;
 
@@ -549,11 +557,14 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         // Vor dem Einstieg nie schon „Gleich aussteigen“ zeigen: der nächste offene, sonst der letzte Schritt bis zum Einstieg
         if (phase === "fussweg" || phase === "warten") {
           const bisEin = alle.filter((x) => x.art === "losgehen" || x.art === "einsteigen");
-          return bisEin.find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? bisEin.at(-1) ?? null;
+          return bisEin.find((x) => Date.parse(x.bis ?? x.zeit) > Date.now() - 30_000) ?? bisEin.at(-1) ?? null;
         }
-        return alle.find((x) => Date.parse(x.zeit) > Date.now() - 30_000) ?? null;
+        return alle.find((x) => Date.parse(x.bis ?? x.zeit) > Date.now() - 30_000) ?? null;
       })();
-    onLive?.({ schritt: sch, erinnerungUm: wache?.daten.alarmUm ?? null, erinnerungStatus: wache?.daten.status ?? null });
+    const inMin = sch ? (Date.parse(("bis" in sch ? sch.bis : undefined) ?? sch.zeit) - Date.now()) / 60_000 : 0;
+    // „Gleich …“ erst kurz vorher
+    const schritt = sch && sch.art === "aussteigen" && inMin > 3 ? { ...sch, titel: sch.titel === "Gleich umsteigen" ? "Nächster Umstieg" : "Nächster Ausstieg" } : sch;
+    onLive?.({ schritt, erinnerungUm: wache?.daten.alarmUm ?? null, erinnerungStatus: wache?.daten.status ?? null });
   }, [liveTextSchluessel]);
   useEffect(() => { merken(`radar.live.${reise.id}`, null); fahrtAendern(reise.id, { liveAn }); }, [liveAn, reise.id]);
 
@@ -677,7 +688,6 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         </div>
       )}
 
-      {gpsVerdacht && <p className="hinweis warnung" role="status">⚠️ {gpsVerdacht}. Für diese Fahrt gibt es deshalb keine Funken. Standort-Fälschungen sind nicht erlaubt.</p>}
       {besser && naechsteFahrt && (
         <div className="hinweis besser-einstieg" role="status">
           <strong>🚏 {gehweg && besser.geh <= gehweg.gehMin - 2 ? "Kürzer zu Fuß" : "So schaffst du es noch"}: in {besser.k.name} zusteigen</strong>
@@ -760,29 +770,32 @@ export function Begleitung({ reise, onBeenden, onAlternative, onPosition, onLive
         </div>
       )}
       {kiezBesuch && <KiezBesuchDialog kiez={kiezBesuch} onZu={() => setKiezBesuch(null)} />}
-      {checkin && aktFahrt && (
+      {checkin && aktFahrt && createPortal(
         <div className="checkin-karte" role="dialog" aria-labelledby="ck-titel">
           <div className="ck-kopf">
             <span className="ck-figur" aria-hidden dangerouslySetInnerHTML={{ __html: figurSvg(aussehen(), 40) }} />
-            <div><strong id="ck-titel">Alles gut in der {aktFahrt.linie}?</strong>
-              <span className="klein">Gerade {checkin.haltName} – deine Antwort hilft allen, die noch warten. +{FUNKEN.checkin} Funken</span></div>
+            <div><strong id="ck-titel">{checkin.spaet ? "Wie viel später?" : `Alles gut in der ${aktFahrt.linie}?`}</strong>
+              <span className="klein">Deine Antwort hilft allen, die noch warten. +{FUNKEN.checkin} ✦</span></div>
           </div>
-          <div className="ck-knoepfe">
-            <button className="knopf ck-gut" onClick={() => checkinAntwort("puenktlich")}>✓ Pünktlich</button>
-            <button className="knopf" onClick={() => checkinAntwort("abweichung")}>⏱ Verspätet</button>
-            <button className="knopf" onClick={() => checkinAntwort("ueberfuellung")}>👥 Sehr voll</button>
-            <button className="knopf" onClick={() => checkinAntwort("problem")}>⚠ Problem …</button>
-          </div>
-          <button className="link" onClick={() => setCheckin(null)}>Später</button>
-        </div>
-      )}
+          {!checkin.spaet ? (
+            <div className="ck-knoepfe">
+              <button className="knopf ck-gut" onClick={() => checkinAntwort("puenktlich")}>✓ Ja, pünktlich</button>
+              <button className="knopf" onClick={() => setCheckin({ ...checkin, spaet: true })}>⏱ Verspätet</button>
+              <button className="knopf" onClick={() => checkinAntwort("ueberfuellung")}>👥 Sehr voll</button>
+              <button className="knopf" onClick={() => checkinAntwort("problem")}>⚠ Problem …</button>
+            </div>
+          ) : (
+            <div className="ck-knoepfe">{[3, 5, 10, 20].map((n) => <button key={n} className="knopf" onClick={() => checkinAntwort("abweichung", n)}>etwa {n} min</button>)}</div>
+          )}
+          <button className="link" onClick={() => (checkin.spaet ? setCheckin({ ...checkin, spaet: false }) : checkinAntwort("spaeter"))}>{checkin.spaet ? "Zurück" : "Später"}</button>
+        </div>, document.body)}
       {meldeFahrt && phase !== "beendet" && <HinweisBox offiziell={(meldeFahrt === erste ? tafelInfo?.hinweise : undefined) ?? meldeFahrt.hinweise} titel={meldeFahrt.linie} />}
       {meldeFahrt && phase !== "beendet" && (
-        <MeldenBereich offen={meldenOffen} setOffen={setMeldenOffen} k={{
+        <div ref={meldenRef}><MeldenBereich offen={meldenOffen} setOffen={setMeldenOffen} k={{
           fahrtId: meldeFahrt.fahrtId, linie: meldeFahrt.linie, richtung: meldeFahrt.richtung,
           halte: [{ id: meldeFahrt.einstieg.haltId, name: meldeFahrt.einstieg.name }, { id: meldeFahrt.ausstieg.haltId, name: meldeFahrt.ausstieg.name }],
           haltIndex: phase === "fahrt" ? 1 : 0,
-        }} />
+        }} /></div>
       )}
       {phase !== "beendet" && <MitFreundFahren reise={reise} />}
 

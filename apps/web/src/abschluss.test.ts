@@ -105,7 +105,7 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     const { ab, spiel } = await laden();
     spiel.spielEreignis({ art: "ausstieg", halt: { key: spiel.haltKey("Breisgaustraße", ZIEL_HALT.lat, ZIEL_HALT.lon), name: "Breisgaustraße" }, farbe: "#ea580c" });
     ab.abschlussMerken(reise(), "#ea580c");
-    ab.abschnittBestaetigen("r-pubi", 0);
+    ab.abschnittBestaetigen("r-pubi", 0); ab.abschnittBestaetigen("r-pubi", 2);
     const vorher = spiel.spielstand().funken;
     ab.abschluesseNachpruefen(mess(ZIEL_HALT, 40), T0 + 40 * 60_000);
     expect(spiel.spielstand().verlauf.at(-1)?.grund).toBe("Angekommen: Breisgaustraße");
@@ -131,7 +131,7 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     expect(ab.ungefeiert()).toHaveLength(0);
   });
 
-  it("Fehlanreise, fehlende Mitfahrt oder GPS-Verdacht: keine Funken; nach 24 h verworfen", async () => {
+  it("Fehlanreise oder fehlende Mitfahrt: keine Funken; nach 24 h verworfen", async () => {
     const { ab, spiel } = await laden();
     ab.abschlussMerken(reise(), "#ea580c");
     const vorher = spiel.spielstand().funken;
@@ -140,8 +140,6 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     ab.abschnittBestaetigen("r-pubi", 0);
     // woanders ausgestiegen (~2 km)
     expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 40, 20, 0.018), T0 + 40 * 60_000)).toEqual([]);
-    ab.verdachtMerken("r-pubi");
-    expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 41), T0 + 41 * 60_000)).toEqual([]);
     expect(spiel.spielstand().funken).toBe(vorher);
     ab.abschluesseNachpruefen(null, T0 + 36 * 60_000 + ABSCHLUSS.haltenMs + 1);
     expect(ab.abschluss("r-pubi")).toBeNull();
@@ -156,7 +154,7 @@ describe("Reiseabschluss lokal (Funken, Neustart, Deduplizierung)", () => {
     expect(st.woche.zaehler.fahrten).toBe(1);
     expect(st.tag.zaehler.fahrten).toBe(1);
     ab.abschlussMerken(reise(), "#ea580c");
-    ab.abschnittBestaetigen("r-pubi", 0);
+    ab.abschnittBestaetigen("r-pubi", 0); ab.abschnittBestaetigen("r-pubi", 2);
     ab.abschluesseNachpruefen(mess(ZIEL_HALT, 40), T0 + 40 * 60_000);
     ab.abschluesseNachpruefen(mess(ZIEL_HALT, 41), T0 + 41 * 60_000);
     const nach = spiel.spielstand();
@@ -221,5 +219,24 @@ describe("Gesperrtes Display während der Fahrt: Start-Ziel-Beleg (Live-Fall 21.
     expect(spiel.spielstand().funken - nachEinstieg).toBeGreaterThanOrEqual(spiel.FUNKEN.fahrt + spiel.FUNKEN.abschluss);
     expect(ab.abschluss("r-pubi")?.bestaetigt.sort()).toEqual([0, 2]);
     expect(spiel.spielstand().tag.zaehler.fahrten).toBe(2);
+  });
+});
+
+describe("Live-Fall 27.12.: Fehlalarm Standortsprung", () => {
+  it("alte gespeicherte Sperre wird ignoriert; bestätigte S-Bahn + Ziel bucht auch den Bus mit gesperrtem Display", async () => {
+    const { ab, spiel } = await laden();
+    ab.abschlussMerken(reise(), "#9333ea");
+    ab.abschnittBestaetigen("r-pubi", 0);
+    const roh = JSON.parse(speicher.get("radar.abschluesse")!); roh["r-pubi"].verdacht = true; speicher.set("radar.abschluesse", JSON.stringify(roh));
+    expect(ab.offenUndBestaetigt()).toHaveLength(1);
+    expect(ab.abschluesseNachpruefen(mess(ZIEL_HALT, 45), T0 + 45 * 60_000)).toEqual(["r-pubi"]);
+    expect(ab.abschluss("r-pubi")?.bestaetigt).toEqual([0, 2]);
+    expect(spiel.spielstand().belohnt).toEqual(expect.arrayContaining(["r-pubi|2", "abschluss|r-pubi"]));
+  });
+  it("beantwortete Frage bleibt über Neustart und Reise-Aktualisierung gemerkt", async () => {
+    let { ab } = await laden();
+    ab.abschlussMerken(reise(), "#9333ea"); ab.gefragtMerken("r-pubi", 0, 123);
+    ({ ab } = await laden()); ab.abschlussMerken(reise(5), "#9333ea");
+    expect(ab.abschluss("r-pubi")?.gefragt).toEqual({ 0: 123 });
   });
 });
