@@ -4,6 +4,15 @@ Alle wesentlichen Änderungen an Nahverkehr-Radar. Format nach [Keep a Changelog
 
 ## [Unveröffentlicht]
 
+## [0.4.2] – 2026-12-27
+
+### Behoben
+- Fahrtbegleitung: Die Prüfung auf gefälschte Standorte ist entfernt. Nach dem Öffnen liefert das Smartphone oft zuerst eine alte oder grobe Position; das galt als „unmöglicher Sprung“ und sperrte die Funken der ganzen Fahrt. Bereits gesperrte Reisen können innerhalb von 24 Stunden am Ziel noch gewertet werden.
+- Mitfahrt wird nach dem Öffnen schneller erkannt: Bei belegtem Einstieg genügt eine Position auf der Strecke, sonst zwei in Fahrtempo. Ist ein Abschnitt bestätigt und das Ziel erreicht, zählen auch die Abschnitte mit gesperrtem Display.
+- „Alles gut?“ erscheint direkt beim Öffnen der App während der Fahrt, gut sichtbar über der Leiste. Die Frage verfällt nicht mehr bei gesperrtem Display. „Verspätet“ fragt nach den Minuten.
+- Die Restzeit im Banner zählt bis zur Ab- oder Ankunft statt bis zwei Minuten davor; „Gleich umsteigen“ erscheint erst kurz vorher.
+- Tab-Leiste: „Einstellungen“ ragt bei laufender Begleitung nicht mehr über den Rand.
+
 ## [0.4.1] – 2026-12-21
 
 ### Behoben
